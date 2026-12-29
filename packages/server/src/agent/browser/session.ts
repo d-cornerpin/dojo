@@ -9,6 +9,7 @@ import { Control, bounded } from './control.js';
 import { turnContext } from '../turn-context.js';
 import { launchOptions } from '../../services/chromium.js';
 import { fill, type Change, type Field } from '../surface/fill.js';
+import { recordAct } from '../surface/receipt.js';
 import { type State, loadState, saveState, accounts, configureAccount } from './profiles.js';
 
 export type Tab = { id: string; page: Page; view: Observation; opener?: string; title?: string; saved?: boolean; rescue?: Promise<CDPSession | null>; };
@@ -539,7 +540,7 @@ export class AgentBrowser {
       if (this.events.some((e) => e.startsWith('Site ') && !asked.has(e)) || await dialogs() > open) throw new BrowserFault('A dialog opened.');
     };
     try {
-      return await fill(batch, async (f) => {
+      const { words, set, missed, failed } = await fill(batch, async (f) => {
         const { handle: h, role, name } = await view.pick(f.ref, undefined, true);
         const what = role + ' ' + JSON.stringify(name);
         try {
@@ -555,6 +556,9 @@ export class AgentBrowser {
           };
         } catch (e) { await h.dispose().catch(() => { }); throw e; }
       }, calm, (e) => e instanceof BrowserFault ? e.message : cause(String(e)) + '.');
+      if (set.length) recordAct(this.agentId, 'web_browse', `fill ${set.length} of ${batch.length}`, set, missed);
+      if (failed) throw new BrowserFault(words);
+      return words;
     } catch (e) {
       if (!this.inFlight || timeout.signal.aborted) throw e;
       throw new BrowserFault((e as Error).message + '\n' + await this.view(tab).catch(() => 'Use state.'));
@@ -671,9 +675,11 @@ export class AgentBrowser {
           receipt = 'Key sent. Check the result.';
         } else if (field) {
           await field.write();
-          receipt = await verified(field.read().then((now) => now === true),
+          const kept = field.read().then((now) => now === true);
+          receipt = await verified(kept,
             a.action === 'type' ? 'Field filled and verified.' : a.action === 'check' ? 'Checked state verified.' : 'Selection verified.',
             a.action === 'type' ? 'The site reformatted the field. Check the result before proceeding.' : undefined);
+          if (await kept.catch(() => false)) recordAct(this.agentId, 'web_browse', a.action === 'check' && !a.checked ? 'uncheck' : a.action, [(choice.role || 'control') + ' ' + JSON.stringify(choice.name || ('selector' in a ? a.selector : ''))]);
         } else {
           let input = h;
           if (!(await h.evaluate((e) => (e as unknown as { type: string; }).type === 'file'))) {

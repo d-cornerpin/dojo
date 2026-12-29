@@ -136,9 +136,13 @@ export function receiptOfSend(agentId: string, by: { callId: string; verified?: 
   return (row as { id: string } | undefined)?.id ?? null;
 }
 
+/** SQL: leaves out the receipt of a control set on a page or screen (`agent/surface/receipt.ts`), which sent nothing to anyone. */
+export const NOT_AN_ACT = "json_extract(detail, '$.set') IS NULL";
+
+/** What went out for this task, newest first. */
 export function getReceiptsForTask(taskId: string): ToolReceiptRow[] {
   const db = getDb();
   return db.prepare(
-    `SELECT * FROM tool_receipts WHERE task_id = ? ORDER BY created_at DESC`
+    `SELECT * FROM tool_receipts WHERE task_id = ? AND ${NOT_AN_ACT} ORDER BY created_at DESC`
   ).all(taskId) as ToolReceiptRow[];
 }

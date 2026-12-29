@@ -58,8 +58,11 @@ export function checkProof(
     if (r.ok) resolved.push(r.item);
     else refusals.push({ index, why: `${describe(input, index)} ${r.why}.` });
   });
-  if (refusals.length === 0 && outcome === 'finished' && !resolved.some((i) => FINISHED_KINDS.has(i.kind))) {
-    refusals.push({ index: -1, why: 'A finished hand-in needs at least one file, message to the asker, command, receipt or measure.' });
+  // A form with a field that is not as asked proves no finished task by itself.
+  const partly = (i: ResolvedItem): boolean => !!i.facts.set && !!i.facts.error;
+  if (refusals.length === 0 && outcome === 'finished' && !resolved.some((i) => FINISHED_KINDS.has(i.kind) && !partly(i))) {
+    const left = resolved.find(partly);
+    refusals.push({ index: -1, why: left ? `The form has fields ${left.facts.error}. Set what is missing and read it back, or cite what else shows the work.` : 'A finished hand-in needs at least one file, message to the asker, command, receipt or measure.' });
   }
   if (refusals.length === 0 && outcome === 'cant_be_done' && !resolved.some(showsFailure)) {
     refusals.push({ index: -1, why: "A can't be done hand-in needs proof of why: a failed attempt, a named remainder, a command that did not exit 0, or a receipt carrying an error." });
@@ -106,9 +109,16 @@ function found(workId: string, kinds: readonly Found[], byEngine = false, tiedOn
     .flatMap((c) => { const r = resolveItem(ctx, c); return r.ok && counts(r.item) ? [r.item] : []; });
 }
 
+/** What a worker may cite for this task. Its newest acts on a page come first, so a kind named without a ref is one only when nothing else is there. */
+export function onRecord(workId: string): ResolvedItem[] {
+  const all = found(workId, ['delivery', 'file', 'receipt', 'measure']);
+  return [...all.filter((i) => i.facts.set).slice(-10), ...all.filter((i) => !i.facts.set)];
+}
+
 /** THE engine's finder: deliveries to the asker, files the worker wrote that were charged to this task's
- *  ledger, receipts filed against the task, and the measure when it came down to 0. */
-export const proofFor = (workId: string): ResolvedItem[] => found(workId, ['delivery', 'file', 'receipt', 'measure']);
+ *  ledger, receipts filed against the task, and the measure when it came down to 0. A control set on a page is never
+ *  one of them: only its worker can say that the task was no more than that. */
+export const proofFor = (workId: string): ResolvedItem[] => onRecord(workId).filter((i) => !i.facts.set);
 
 /** The newest delivery to the asker tied to this task alone, else the newest tied to it and another (ambiguous): what a
  *  close points at, or null. `byEngine`: the engine's own run close. */
@@ -129,7 +139,7 @@ function summarize(i: ResolvedItem): string {
     case 'file': return `${fact(f, 'path')}, ${fact(f, 'size')} bytes, sha256 ${fact(f, 'sha256').slice(0, 12)}, modified ${fact(f, 'mtime')}`;
     case 'delivery': return `delivery ${i.ref.slice(0, 8)} to ${fact(f, 'recipient')} by ${fact(f, 'channel')} at ${fact(f, 'at')}: "${fact(f, 'excerpt')}"`;
     case 'command': return `${fact(f, 'command')}, exit ${fact(f, 'exit')}`;
-    case 'receipt': return `${fact(f, 'tool')}${f.verified === 1 ? ', confirmed by the provider' : ', not confirmed'}`
+    case 'receipt': return f.set ? `${fact(f, 'tool')}, ${fact(f, 'set').slice(0, 200)}. Read back in place; it does not show that anything was sent or saved` : `${fact(f, 'tool')}${f.verified === 1 ? ', confirmed by the provider' : ', not confirmed'}`
       + `${fact(f, 'recipient') ? `, to ${fact(f, 'recipient')}` : ''}${fact(f, 'error') ? `, error: ${fact(f, 'error')}` : ''}`;
     case 'measure': return `${fact(f, 'left')} ${fact(f, 'unit')} left, from ${fact(f, 'initial')}`;
     case 'remainder': return `${i.ref}: ${fact(f, 'reason')}`;

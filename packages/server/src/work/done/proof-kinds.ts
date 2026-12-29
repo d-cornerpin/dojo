@@ -221,10 +221,10 @@ function command(ctx: ProofContext, ref: string): Facts | string {
 }
 
 interface ReceiptRow {
-  agent_id: string; tool: string; verified: number; basis: string; recipient: string | null; detail: string | null; created_at: string; turn_number: number | null; task_id: string | null;
+  agent_id: string; tool: string; verified: number; basis: string; recipient: string | null; detail: string | null; created_at: string; turn_number: number | null; task_id: string | null; set: string | null;
 }
 const receiptRow = (ref: string): ReceiptRow | undefined => getDb().prepare(
-  'SELECT agent_id, tool, verified, basis, recipient, detail, created_at, turn_number, task_id FROM tool_receipts WHERE id = ?',
+  'SELECT agent_id, tool, verified, basis, recipient, detail, created_at, turn_number, task_id, json_extract(detail, \'$.set\') AS "set" FROM tool_receipts WHERE id = ?',
 ).get(ref) as ReceiptRow | undefined;
 
 /** The error a receipt's detail JSON carries, or ''. */
@@ -251,7 +251,7 @@ function receipt(ctx: ProofContext, ref: string): Facts | string {
   ).get(r.agent_id, r.turn_number, ref)) return 'is a call nobody has answered (yet), so it cannot prove a finished task; hand in again once it is answered';
   const error = receiptError(r.detail);
   return { tool: r.tool, verified: r.verified, basis: r.basis, recipient: r.recipient ?? '', at: r.created_at,
-    tied: r.task_id === ctx.task.id ? 'yes' : tieOf(ctx, r.agent_id, r.turn_number), ...(error ? { error } : {}) };
+    tied: r.task_id === ctx.task.id ? 'yes' : tieOf(ctx, r.agent_id, r.turn_number), ...(r.set ? { set: (error && error + '; ') + r.set } : {}), ...(error ? { error } : {}) };
 }
 
 function measure(ctx: ProofContext, ref: string): Facts | string {

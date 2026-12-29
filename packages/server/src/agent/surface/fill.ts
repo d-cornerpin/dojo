@@ -30,7 +30,7 @@ export type Change = {
 };
 
 /** Check every target, write in order up to the first surprise, then read back every field that was written.
- *  Nothing is undone: a stop leaves what was set, and the words say so field by field. */
+ *  Nothing is undone: a stop leaves what was set, and the words say so field by field. `set` names the controls that hold what was asked, `missed` the others. */
 export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change>, calm: () => Promise<void>, why: (e: unknown) => string) {
   const plan: Change[] = [];
   try {
@@ -56,17 +56,16 @@ export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change
       }
       await calm();
     } catch (e) { stop = ' Stopped: ' + why(e); }
-    let asked = 0, failed = !!stop;
-    const lines: string[] = [];
+    let failed = !!stop;
+    const lines: string[] = [], set: string[] = [], missed: string[] = [];
     for (const [i, c] of plan.entries()) {
       const now = i < begun ? await look(c) : undefined;
-      if (now === true) asked++;
+      (now === true ? set : missed).push(c.what + (batch[i].checked === false ? ' unchecked' : ''));
       if (i < begun && !kept(i, now)) failed = true;
       lines.push(i + 1 + '. ' + c.what + ': ' + (i >= begun ? 'not reached' : now === true ? 'set and read back'
         : now === undefined ? 'could not be read back' : (i < written ? 'changed by the page' : 'not set') + ', now reads ' + JSON.stringify(now)));
     }
-    const words = asked + ' of ' + plan.length + ' fields set and read back.' + stop + (failed ? ' What was set stays set.' : asked < plan.length ? ' Check what the page changed.' : '') + '\n' + outsideSpan(lines.join('\n'));
-    if (failed) throw new SurfaceFault(words);
-    return words;
+    const words = set.length + ' of ' + plan.length + ' fields set and read back.' + stop + (failed ? ' What was set stays set.' : set.length < plan.length ? ' Check what the page changed.' : '') + '\n' + outsideSpan(lines.join('\n'));
+    return { words, set, missed, failed };
   } finally { await Promise.all(plan.map((c) => c.close().catch(() => { }))); }
 }

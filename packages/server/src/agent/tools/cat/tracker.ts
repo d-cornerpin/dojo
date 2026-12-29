@@ -41,7 +41,7 @@ import { handIn, judgedForItsRun } from '../../../work/done/hand-in.js';
 import { isHousekeeping } from '../../../work/done/housekeeping.js';
 import { decideRelayed, ownerHoldRefusal, quoteRefusal, type Verdict } from '../../../work/done/decide.js';
 import { openProof } from '../../../work/done/open-proof.js';
-import { proofFor, type HandInOutcome, type ProofItemInput, type ProofKind } from '../../../work/done/proof.js';
+import { onRecord, type HandInOutcome, type ProofItemInput, type ProofKind } from '../../../work/done/proof.js';
 import { normalizeTaskStatus } from '../../../tracker/task-status-words.js';
 import { normalizeQuote, ownerSaidSince } from '../../../tracker/owner-words.js';
 import {
@@ -97,10 +97,10 @@ function normalizeRepeatDaysOfWeek(rawDays: unknown): string | null | undefined 
 }
 
 /** A hand-in's proof items as the model sent them. A file, delivery, receipt or measure item may leave its
- *  ref empty: it is then the newest of that kind the engine finds on record for the task (`proofFor`). */
+ *  ref empty: it is then the newest of that kind the engine finds on record for the task (`onRecord`). */
 function proofItemsOf(taskId: string, raw: unknown): ProofItemInput[] {
   if (!Array.isArray(raw)) return [];
-  const found = proofFor(taskId);
+  const found = onRecord(taskId);
   return raw.filter((i): i is Record<string, unknown> => typeof i === 'object' && i !== null).map((i) => {
     const kind = String(i.kind ?? '') as ProofKind;
     const given = typeof i.ref === 'string' ? i.ref.trim() : String(i.ref ?? '');
@@ -313,8 +313,8 @@ const tableOfHandlers: ToolHandlerMap = {
       items: proofItemsOf(r.id, args.proof), note: noteWithReason(args.note, noteWithReason(args.notes, args.reason)) ?? '',
     });
     if (done.kind === 'handed_in') return { content: done.text, isError: false };
-    const onRecord = proofFor(r.id).filter((i) => !judgedForItsRun(r.id, [i])).map((i) => `{kind:"${i.kind}", ref:"${i.ref}"}`);
-    return { content: onRecord.length > 0 ? `${done.text}\nRecords on file for this work that you may cite as proof: ${onRecord.join(', ')}.` : done.text, isError: true };
+    const citable = onRecord(r.id).filter((i) => !judgedForItsRun(r.id, [i])).map((i) => `{kind:"${i.kind}", ref:"${i.ref}"}${i.facts.set ? ` (${String(i.facts.set).slice(0, 200)})` : ''}`);
+    return { content: citable.length > 0 ? `${done.text}\nRecords on file for this work that you may cite as proof: ${citable.join(', ')}.` : done.text, isError: true };
   },
 
   async "work_note"({ agentId, args }) {

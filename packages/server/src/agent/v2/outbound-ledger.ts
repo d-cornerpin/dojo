@@ -6,7 +6,7 @@ import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { channelOfSendTool, type ChannelKind } from '@dojo/shared';
 import { recipientIdsMatch } from '../recipient-identity.js';
-import type { ToolReceiptRow } from '../../receipts/store.js';
+import { NOT_AN_ACT, type ToolReceiptRow } from '../../receipts/store.js';
 import { recordedInstant } from '../../memory/message-stamp.js';
 import { pendingReplies } from './channel-sender.js';
 
@@ -41,7 +41,7 @@ function rowToDelivery(r: ToolReceiptRow): OutboundDelivery {
 }
 
 /** The last `limit` deliveries in the window, newest first, any recipient, after the replies still queued: the
- *  RECENT OUTBOUND block. Calendar mails and file shares are receipted but are no messages, so they are left out. */
+ *  RECENT OUTBOUND block. Calendar mails, file shares and acts on a page are receipted but are no messages, so they are left out. */
 export function getRecentOutbound(
   agentId: string,
   windowHours: number,
@@ -55,7 +55,7 @@ export function getRecentOutbound(
       `SELECT * FROM tool_receipts
         WHERE agent_id = ?
           AND created_at >= datetime('now', ?)
-          AND tool <> 'onedrive_share' AND tool NOT GLOB 'calendar_*'
+          AND tool <> 'onedrive_share' AND tool NOT GLOB 'calendar_*' AND ${NOT_AN_ACT}
         ORDER BY created_at DESC
         LIMIT ?`,
     ).all(agentId, `-${hours} hours`, n) as ToolReceiptRow[];
