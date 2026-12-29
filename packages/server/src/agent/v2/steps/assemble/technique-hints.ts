@@ -2,9 +2,9 @@
 // One file because one shape: same fire condition, both append past the volatile boundary via the registry.
 
 import { isPMAgent } from '../../../../config/platform.js';
-import { listTechniques } from '../../../../techniques/store.js';
+import { listTechniques, type TechniqueDetail } from '../../../../techniques/store.js';
 import { mayUseTechnique } from '../../../access/read.js';
-import { SEMANTIC_STRONG_THRESHOLD, buildTechniqueMatchQuery, semanticTechniqueMatches } from '../../classifiers/technique.js';
+import { type TechniqueMatch, SEMANTIC_STRONG_THRESHOLD, buildTechniqueMatchQuery, semanticTechniqueMatches } from '../../classifiers/technique.js';
 import { injectRegistryMessage } from '../../../../prompt/registry/assembler.js';
 import type { AssemblyContext } from '../../../../prompt/registry/types.js';
 import type { AssembledContext } from '../../../../memory/assembler.js';
@@ -47,7 +47,7 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
 
       // Attachment-aware query: keep filename/kind as intent signal, strip pointer boilerplate.
       const matchQuery = buildTechniqueMatchQuery(personSaid);
-      const matches = await fitsTheAgentsIntegrations(agentId, await semanticTechniqueMatches(matchQuery, techniques));
+      const matches = await firstThatFit(agentId, await semanticTechniqueMatches(matchQuery, techniques));
       if (matches.length > 0) {
         // A strong best match (score >= threshold): the technique body as its own message after the ask, at most one
         // per turn. Every other match: a "may be relevant" note, the agent decides.
@@ -58,10 +58,8 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
         let techniqueInjection: string | null = null;
         if (strongMatch) {
           try {
-            const { getTechniqueDetail } = await import('../../../../techniques/store.js');
-            const detail = getTechniqueDetail(strongMatch.technique.id);
-            if (detail?.instructions && detail.instructions.length > 0) {
-              const md = detail.instructions;
+            const md = strongMatch.detail.instructions;
+            if (md) {
               const tooLarge = md.length > MAX_INLINE_CHARS || !techniqueFitsRoom(md.length, roomTokens);   // or more than the room left
               // A SEPARATE engine-marked message right AFTER the ask: prepending into the user's own
               // message would outrank their words; adjacency is what makes the model follow the technique.
@@ -109,9 +107,9 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
         // All matches but the one shown above.
         const otherMatches = injectedTechniqueId === null ? matches : matches.slice(1);
         if (otherMatches.length > 0) {
-          const lines = otherMatches.map((m) => {
-            const desc = m.technique.description ? `: ${m.technique.description}` : '';
-            return `- "${m.technique.name}"${desc}. use_technique('${m.technique.id}') loads it.`;
+          const lines = otherMatches.map(({ technique: t }) => {
+            const desc = t.description ? `: ${t.description.replace(/\s+/g, ' ').slice(0, WEAK_DESCRIPTION_CHARS)}` : '';
+            return `- "${t.name}"${desc}. use_technique('${t.id}') loads it.`;
           });
           const weakHint = `[Engine note: ${injectedTechniqueId ? 'other saved techniques that' : 'saved techniques that'} may be relevant to this request.]\n` +
             lines.join('\n');
@@ -150,22 +148,28 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
   }
 }
 
-/** An M365 technique NEVER rides a Gmail ask: one naming an integration's tools (from the tool-name table,
- *  never prose) is offered only when the agent can use that integration now. Never throws: offer blind. */
-async function fitsTheAgentsIntegrations<M extends { technique: { id: string; tags?: string[] } }>(agentId: string, matches: M[]): Promise<M[]> {
-  if (matches.length === 0) return matches;
+const SUGGESTED_AT_MOST = 3, WEAK_DESCRIPTION_CHARS = 160;
+const DETAILS_READ_AT_MOST = 20;   // each candidate checked reads its folder
+
+/** The best matches this agent can use as they stand now: the search took time, so each is read again and dropped when
+ *  it was switched off, unpublished, removed or no longer granted meanwhile. One naming an integration's tools (from the
+ *  tool-name table, never prose) needs that integration: an M365 technique NEVER rides a Gmail ask. */
+async function firstThatFit(agentId: string, matches: TechniqueMatch[]): Promise<Array<TechniqueMatch & { detail: TechniqueDetail }>> {
+  const fit: Array<TechniqueMatch & { detail: TechniqueDetail }> = [];
+  if (matches.length === 0) return fit;
   const usable = await usableIntegrationFamilies(agentId);
   const { getTechniqueDetail } = await import('../../../../techniques/store.js');
-  return matches.filter((m) => {
-    try {
-      const families = techniqueFamilies(getTechniqueDetail(m.technique.id)?.instructions ?? null, m.technique.tags ?? []);
-      if (families.size === 0 || [...families].some((f) => usable.has(f))) return true;
+  for (const m of matches.slice(0, DETAILS_READ_AT_MOST)) {
+    const detail = getTechniqueDetail(m.technique.id);
+    if (!detail?.enabled || detail.state !== 'published' || !detail.instructions?.trim() || !mayUseTechnique(agentId, detail.id)) continue;
+    const families = techniqueFamilies(detail.instructions, detail.tags);
+    if (families.size > 0 && ![...families].some((f) => usable.has(f))) {
       logger.info('v2 technique: not offered, it works in an integration this agent cannot use now', {
-        agentId, techniqueId: m.technique.id, families: [...families], usable: [...usable],
+        agentId, techniqueId: detail.id, families: [...families], usable: [...usable],
       }, agentId);
-      return false;
-    } catch {
-      return true;
+      continue;
     }
-  });
+    if (fit.push({ ...m, detail }) === SUGGESTED_AT_MOST) break;
+  }
+  return fit;
 }

@@ -4,12 +4,12 @@
 export interface Technique {
   id: string;
   name: string;
-  description?: string;
+  description?: string | null;
   tags?: string[];
 }
 
-export interface TechniqueMatch {
-  technique: Technique;
+export interface TechniqueMatch<T extends Technique = Technique> {
+  technique: T;
   score: number;          // 0..1
   reasons: string[];      // for logging which signals fired
 }
@@ -36,20 +36,20 @@ export function buildTechniqueMatchQuery(rawContent: string): string {
 export const SEMANTIC_STRONG_THRESHOLD = 0.62;
 export const SEMANTIC_MIN_THRESHOLD = 0.4;
 
-export async function semanticTechniqueMatches(
+export async function semanticTechniqueMatches<T extends Technique>(
   query: string,
-  techniques: Technique[],
-): Promise<TechniqueMatch[]> {
+  techniques: T[],
+): Promise<TechniqueMatch<T>[]> {
   if (techniques.length === 0 || query.trim().length === 0) return [];
   try {
     const { vectorSearch } = await import('../../../memory/vector-search.js');
     const hits = await vectorSearch(query.slice(0, 500), undefined, {
       sourceType: 'technique',
-      limit: 5,
+      limit: Infinity,   // the caller's visible set is applied below, so nothing it may not use takes a place
       minSimilarity: SEMANTIC_MIN_THRESHOLD,
     });
     const byId = new Map(techniques.map((t) => [t.id, t]));
-    const out: TechniqueMatch[] = [];
+    const out: TechniqueMatch<T>[] = [];
     for (const hit of hits) {
       const technique = byId.get(hit.sourceId);
       if (!technique) continue; // not in the caller's visible set

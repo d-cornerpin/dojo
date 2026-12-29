@@ -4,6 +4,7 @@
 // most-stable-first); both render from ONE tracker read and keep distinct lane tags so the receipt and the
 // cross-turn gate judge them separately.
 
+import { techniqueGranted } from '@dojo/shared';
 import { unscheduled } from './unscheduled-task.js';
 import { attemptLedgerFrom, attemptLedgerWorstCaseTokens } from './attempt-ledger.js';
 import { getDb } from '../db/connection.js';
@@ -234,10 +235,11 @@ const instructionChars = new Map<string, number>();
 async function techniqueAllowanceTokens(agentId: string): Promise<number> {
   try {
     const { listTechniques, getTechniqueDetail } = await import('../techniques/store.js');
-    const { mayUseTechnique } = await import('../agent/access/read.js');
+    const { getAccessGrants } = await import('../agent/access/read.js');
+    const grants = getAccessGrants(agentId);
     let worst = 0;
     for (const t of listTechniques({ state: 'published' })) {
-      if (!t.enabled || !mayUseTechnique(agentId, t.id)) continue;
+      if (!t.enabled || !techniqueGranted(grants, t.id)) continue;
       const key = `${t.id}@${t.version}@${t.updatedAt}`;
       const chars = instructionChars.get(key) ?? (getTechniqueDetail(t.id)?.instructions ?? '').length;
       instructionChars.set(key, chars);
