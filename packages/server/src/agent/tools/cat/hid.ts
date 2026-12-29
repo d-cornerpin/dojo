@@ -7,7 +7,8 @@
 // shell grant, so an agent whose exec grant is ['ls'] cannot run `do shell script "curl ... | sh"`.
 // ════════════════════════════════════════════════════════════════════════════
 
-import { mouseClick, mouseMove, keyboardType, screenRead, applescriptRun } from '../../system-control.js';
+import { mouseClick, mouseMove, keyboardType, applescriptRun } from '../../system-control.js';
+import { screenRead } from '../../surface/picture.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { namedFileSecrets, redactText } from '../../../inspect/redact.js';
 

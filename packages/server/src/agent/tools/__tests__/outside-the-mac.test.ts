@@ -28,6 +28,8 @@ it('distinguishes engine words from output through the executor', async () => {
   setCurrentCanvas(MAIN,{kind:'canvas',path:home+'/blob.docx'});
   expect(await text(MAIN,'canvas_read',{})).toContain("can't be rendered");
   await check('canvas_read',0);
+  const { dotPicture } = await import('../../surface/picture.js');
+  (await import('node:fs')).writeFileSync(home+'/image.png',dotPicture([100,100]));
   image.mockResolvedValueOnce(null).mockResolvedValueOnce(home+'/image.png');
   await check('screen_screenshot',0);
   await check('screen_screenshot',1);

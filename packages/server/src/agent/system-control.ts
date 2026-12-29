@@ -1,20 +1,16 @@
-// System control tools: mouse, keyboard, screenshot, AppleScript.
+// System control tools: mouse, keyboard, AppleScript.
 // NO SHELL HERE: every call spawns a program with an argv vector (see `run`), so
 // model-chosen bytes never reach a parser. The vectors are built, PRE-SPLIT where a
 // program takes several arguments, in the pure module `system-control-argv.ts`.
 // One runner binds every spawn to the owner's stop: `runBoundToTheStop`, imported as
 // `run` from `stop-bound-run.ts`; no call here runs unbound.
 
-import { outsideSpan, settingsPath } from '@dojo/shared';
-import fs from 'node:fs';
+import { outsideSpan } from '@dojo/shared';
 import { createLogger } from '../logger.js';
-import { askPicture, PictureModelTimeout } from './ask-picture.js';
-import { getEffectiveVisionModel } from '../services/vision-model.js';
 import {
   clickArgv, moveArgv, keyComboArgv, typeTextArgv,
 } from './system-control-argv.js';
 import { actingOnScreen, scriptShowsOnScreen } from '../screen-share/work.js';
-import { SCREEN_PERMISSION_WORDS, takeScreenPicture } from './screen-picture.js';
 import { runBoundToTheStop as run, programOnPath } from './stop-bound-run.js';   // the one runner, bound to the owner's stop
 
 const logger = createLogger('system-control');
@@ -27,6 +23,7 @@ export async function mouseClick(
   agentId: string,
   args: { x: number; y: number; click_type?: string },
 ): Promise<string> {
+  if (!['left', 'right', 'double'].includes(args.click_type ?? 'left')) return 'Error: click_type is left, right or double.';
   if (!checkCliclick()) {
     return 'Error: cliclick is not installed. Install with: brew install cliclick';
   }
@@ -106,67 +103,6 @@ export async function keyboardType(
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Keyboard input failed', { error: msg }, agentId);
     return `Error: Keyboard input failed: ${msg}`;
-  }
-}
-
-// Vision-model resolution lives in services/vision-model.ts, one helper for every image route.
-
-export async function screenRead(
-  agentId: string,
-  args: { region?: { x: number; y: number; width: number; height: number }; query?: string },
-): Promise<string> {
-  const { region, query } = args;
-  let screenshotPath: string | null = null;
-  logger.info('Taking screenshot', { region, query }, agentId);
-  try {
-    screenshotPath = await takeScreenPicture({ region, agentId });
-    if (!screenshotPath) return `Error: ${SCREEN_PERMISSION_WORDS}`;
-
-    // Read image as base64
-    const imageData = fs.readFileSync(screenshotPath);
-    const base64Image = imageData.toString('base64');
-
-    // Model choice is `getEffectiveVisionModel`: the agent's own model when it has
-    // vision, else the user's configured platform fallback; null means neither.
-    const visionModel = getEffectiveVisionModel(agentId);
-    if (!visionModel) {
-      return `Screenshot saved to: ${screenshotPath}\nNo vision-capable model is configured. Either set a fallback vision model in ${settingsPath('fallbackVision')}, or switch the calling agent to a vision-capable model in Settings → Models.`;
-    }
-    logger.info('screen_screenshot: model selected', {
-      modelId: visionModel.modelId,
-      apiModelId: visionModel.apiModelId,
-      source: visionModel.source,
-    }, agentId);
-
-    // Build the vision prompt
-    const basePrompt = query
-      ? `You are a screen reader assistant. Look at this screenshot and answer: ${query}\nFor interactive elements (buttons, links, text fields, menus), provide approximate pixel coordinates as [x,y]. Be precise about positions.`
-      : 'You are a screen reader assistant. Describe what you see on the screen. For interactive elements (buttons, links, text fields, menus), provide approximate pixel coordinates as [x,y]. Be precise about positions. List all visible text and UI elements.';
-    // The mouse tools take whole-screen coordinates, so a cut-out's answer is shifted back by its corner.
-    const visionPrompt = region
-      ? `${basePrompt}\nThis picture is the part of the screen whose top-left corner is at [${region.x},${region.y}]: add ${region.x} to every x and ${region.y} to every y you give.`
-      : basePrompt;
-
-    let answer;
-    try {
-      answer = await askPicture(agentId, visionModel,
-        { type: 'base64', media_type: 'image/png', data: base64Image },
-        visionPrompt,
-        'You are a screen reader assistant for a macOS automation platform. Be precise and thorough in describing screen contents.');
-    } catch (callErr) {
-      if (!(callErr instanceof PictureModelTimeout)) throw callErr;
-      throw new Error(`screen_screenshot ${callErr.message}. The screenshot was captured fine; the model call hung. Try again, or pick a different vision model in Settings → Models.`);
-    }
-
-    // Clean up screenshot
-    try { fs.unlinkSync(screenshotPath); } catch { /* best-effort */ }
-
-    return outsideSpan(answer.text) + answer.cutNote;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Screen read failed', { error: msg }, agentId);
-    if (screenshotPath) fs.rmSync(screenshotPath, { force: true });
-    return `Error: Screen read failed: ${msg}`;
   }
 }
 

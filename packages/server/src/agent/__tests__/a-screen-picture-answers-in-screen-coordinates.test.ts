@@ -8,7 +8,7 @@ vi.mock('../stop-bound-run.js', () => ({
   programOnPath: () => true,
   runBoundToTheStop: async (program: string, argv: string[]) => {
     mac.ran.push([program, ...argv]);
-    if (program === 'screencapture') (await import('node:fs')).writeFileSync(argv[argv.length - 1], 'png');
+    if (program === 'screencapture') (await import('node:fs')).writeFileSync(argv[argv.length - 1], dotPicture([200, 100]));
     return argv[0] === '-g' ? `/x.png\n  dpiWidth: ${mac.dpi}.000\n  pixelWidth: 2880\n` : '';
   },
 }));
@@ -18,7 +18,7 @@ vi.mock('../../services/vision-model.js', () => ({
   getEffectiveVisionModel: () => ({ modelId: 'v', apiModelId: 'v', providerId: 'p', source: 'agent' }),
 }));
 
-import { screenRead } from '../system-control.js';
+import { dotPicture, screenRead } from '../surface/picture.js';
 import { stoppedAgents } from '../shared-state.js';
 import { takeScreenPicture } from '../screen-picture.js';
 
@@ -45,10 +45,10 @@ describe('the screen picture and the mouse share one set of coordinates', () => 
     fs.rmSync(file!, { force: true });
   });
 
-  it('the model is told where a cut-out region lies on the screen', async () => {
-    await screenRead('agent-a', { region: { x: 300, y: 120, width: 200, height: 100 } });
-    const asked = JSON.stringify(callModel.mock.calls[0][0]);
-    expect(asked).toContain('top-left corner is at [300,120]');
+  it('a place in a cut-out region is given as a place on the screen', async () => {
+    const answer = (x: number, y: number) => ({ content: JSON.stringify({ description: 'x', points: [['Save', x, y]] }), stopReason: 'end_turn' });
+    callModel.mockResolvedValueOnce(answer(100, 50)).mockResolvedValueOnce(answer(1048, 514));
+    expect(await screenRead('agent-a', { region: { x: 300, y: 120, width: 200, height: 100 } })).toContain('Save [400,170]');
   });
 
   it('a description cut off at its length limit says so', async () => {

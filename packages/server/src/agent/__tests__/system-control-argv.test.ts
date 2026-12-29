@@ -34,6 +34,8 @@ describe('§2 — the argument builders hand back VECTORS, and injections are in
     expect(clickArgv(10, 20, 'right')).toEqual(['rc:10,20']);
     expect(clickArgv(10, 20, 'double')).toEqual(['dc:10,20']);
     expect(moveArgv(3.2, 4.8)).toEqual(['m:3,5']);
+    expect(clickArgv(-1000, 5)).toEqual(['c:=-1000,5']);   // on a display to the left, not 1000 steps from the mouse
+    expect(moveArgv(20, -300.4)).toEqual(['m:20,=-300']);
   });
 
   it('a mapped key combo becomes SEPARATE argv elements, not one space-joined string', () => {

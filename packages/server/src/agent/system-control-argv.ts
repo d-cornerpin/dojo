@@ -14,15 +14,18 @@ const CLICK_VERB: Readonly<Record<string, string>> = {
   double: 'dc',
 };
 
+/** A whole screen position; cliclick reads a bare minus as a step from where the mouse is, `=-5` as the place. */
+const place = (n: number): string => `${Math.round(n) < 0 ? '=' : ''}${Math.round(n)}`;
+
 /** `mouse_click` argv: one element, e.g. `['c:10,21']`; coordinates round to integers. */
 export function clickArgv(x: number, y: number, clickType = 'left'): string[] {
   const verb = CLICK_VERB[clickType] ?? CLICK_VERB.left;
-  return [`${verb}:${Math.round(x)},${Math.round(y)}`];
+  return [`${verb}:${place(x)},${place(y)}`];
 }
 
 /** `mouse_move` → e.g. `['m:3,5']`. */
 export function moveArgv(x: number, y: number): string[] {
-  return [`m:${Math.round(x)},${Math.round(y)}`];
+  return [`m:${place(x)},${place(y)}`];
 }
 
 /** The keys that have a name, by what a caller writes: each value is cliclick's own name for it. */
