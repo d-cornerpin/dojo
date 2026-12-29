@@ -117,7 +117,7 @@ export const canvasHandlers: ToolHandlerMap = {
       return { content, isError };
     }
     try {
-      const png = await captureSiteScreenshot(targetUrl, agentId);
+      const { png, note } = await captureSiteScreenshot(targetUrl, agentId);
       const shotsDir = path.join(homeDir(), '.dojo', 'data', 'canvas-shots');
       effectFs.mkdirSync(shotsDir, { recursive: true });
       const pngPath = path.join(shotsDir, `${uuidv4()}.png`);
@@ -129,7 +129,7 @@ export const canvasHandlers: ToolHandlerMap = {
       pngUrl += (pngUrl.includes('?') ? '&' : '?') + 'inline=1';
       broadcast({ type: 'dock:open', agentId, data: { kind: 'screenshot', url: pngUrl, sourceUrl: targetUrl, title } });
       setCurrentCanvas(agentId, { kind: 'screenshot', url: pngUrl, sourceUrl: targetUrl, title });
-      content = `Note for you (relay this to the user): ${targetUrl} blocks being embedded in the dock (X-Frame-Options / CSP frame-ancestors), so a live, interactive view inside the canvas is not possible. Instead the tool captured a full-page screenshot and opened it in the user's right dock. That screenshot is a STATIC snapshot (links and buttons in it are not clickable), but the dock has an "Open in new window" button that opens the real, interactive site in a new browser tab. Tell the user it is a snapshot because the site can't be embedded, and that they can click "Open in new window" to use the live site.`;
+      content = `Note for you (relay this to the user): ${targetUrl} blocks being embedded in the dock (X-Frame-Options / CSP frame-ancestors), so a live, interactive view inside the canvas is not possible. Instead the tool captured a screenshot and opened it in the user's right dock. That screenshot is a STATIC snapshot (links and buttons in it are not clickable), but the dock has an "Open in new window" button that opens the real, interactive site in a new browser tab. Tell the user it is a snapshot because the site can't be embedded, and that they can click "Open in new window" to use the live site.${note}`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       broadcast({ type: 'dock:open', agentId, data: { kind: 'iframe', url: targetUrl, title } });

@@ -15,7 +15,7 @@ import { renderOfficeToHtml, isOfficeRenderable } from '../services/office-rende
 import { getCurrentCanvas } from './canvas-state.js';
 import { resolveHomePath } from './path-resolve.js';
 import { bounded } from './browser/control.js';
-import { captureSiteScreenshot, openPage, finishPage } from './site-snapshot.js';
+import { captureSiteScreenshot, photograph, onePicture, openPage, finishPage } from './site-snapshot.js';
 
 const logger = createLogger('canvas-view');
 
@@ -32,10 +32,14 @@ const TEXT_EXTS = new Set([
 const TEXT_MAX_BYTES = 200 * 1024;
 
 // Render an HTML string or a URL to a PNG screenshot in the shared headless Chromium.
-async function renderToPng(opts: { html?: string; url?: string }): Promise<Buffer> {
+async function renderToPng(opts: { agentId: string; html?: string; url?: string }) {
+  return onePicture(signal => renderPicture(opts, signal), opts.agentId);
+}
+
+async function renderPicture(opts: { html?: string; url?: string }, signal?: AbortSignal) {
   let context: BrowserContext | undefined;
   try {
-    const opened = await openPage({ viewport: { width: 1280, height: 900 } });
+    const opened = await openPage({ viewport: { width: 1280, height: 900 } }, signal);
     context = opened.context;
     const { page } = opened;
     if (opts.html != null) {
@@ -49,7 +53,7 @@ async function renderToPng(opts: { html?: string; url?: string }): Promise<Buffe
     }
     // A short settle for fonts/late paint.
     await page.waitForTimeout(350);
-    return await page.screenshot({ type: 'png', fullPage: true });
+    return await photograph(page);
   } finally {
     // The shared browser outlives this render; only its context goes.
     await finishPage(context);
@@ -165,8 +169,8 @@ export async function viewCanvas(agentId: string, prompt?: string): Promise<stri
       if (isOfficeRenderable(ext)) {
         const officeHtml = await renderOfficeToHtml(filePath);
         if (officeHtml) {
-          const png = await renderToPng({ html: officeHtml });
-          return await describeImage(agentId, png.toString('base64'), 'image/png', prompt);
+          const { png, note } = await renderToPng({ agentId, html: officeHtml });
+          return await describeImage(agentId, png.toString('base64'), 'image/png', prompt) + note;
         }
         return `The canvas is showing ${path.basename(filePath)} (${ext}). It can't be rendered for preview; it's available to download.`;
       }
@@ -175,23 +179,23 @@ export async function viewCanvas(agentId: string, prompt?: string): Promise<stri
       // what the user sees in the dock, including a missing image that failed
       // to resolve, rather than file:// quietly loading a sibling the dock can't.
       if (ext === '.html' || ext === '.htm') {
-        const png = await renderToPng({ html: inlineHtmlAssets(filePath) });
-        return await describeImage(agentId, png.toString('base64'), 'image/png', prompt);
+        const { png, note } = await renderToPng({ agentId, html: inlineHtmlAssets(filePath) });
+        return await describeImage(agentId, png.toString('base64'), 'image/png', prompt) + note;
       }
       // PDF / other -> render the file directly.
-      const png = await renderToPng({ url: 'file://' + filePath });
-      return await describeImage(agentId, png.toString('base64'), 'image/png', prompt);
+      const { png, note } = await renderToPng({ agentId, url: 'file://' + filePath });
+      return await describeImage(agentId, png.toString('base64'), 'image/png', prompt) + note;
     }
 
     // Inline HTML.
     if (target.html != null) {
-      const png = await renderToPng({ html: target.html });
-      return await describeImage(agentId, png.toString('base64'), 'image/png', prompt);
+      const { png, note } = await renderToPng({ agentId, html: target.html });
+      return await describeImage(agentId, png.toString('base64'), 'image/png', prompt) + note;
     }
 
     // A URL: the guarded snapshot every page capture uses.
-    const png = await captureSiteScreenshot(target.url!, agentId);
-    return await describeImage(agentId, png.toString('base64'), 'image/png', prompt);
+    const { png, note } = await captureSiteScreenshot(target.url!, agentId);
+    return await describeImage(agentId, png.toString('base64'), 'image/png', prompt) + note;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.warn('canvas_read failed', { error: msg }, agentId);

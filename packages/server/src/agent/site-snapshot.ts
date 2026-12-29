@@ -1,7 +1,7 @@
 // SITE SNAPSHOT: sites refuse iframe rendering via X-Frame-Options or CSP frame-ancestors
 // (browser-enforced, no client-side override). When blocked, render in headless Chromium.
 
-import { chromium, type Browser, type BrowserContext, type BrowserContextOptions } from 'playwright';
+import { chromium, type Browser, type Page, type BrowserContext, type BrowserContextOptions } from 'playwright';
 import { createLogger } from '../logger.js';
 import { openAgentCall, STOPPED_BY_USER } from './abortable-call.js';
 import { assertPublicHttpTarget, NetGuardError } from './net-guard.js';
@@ -105,7 +105,9 @@ export async function openPage(options?: BrowserContextOptions, signal?: AbortSi
   } catch (err) {
     if (err instanceof Error && err.message === 'Timed out') {
       void retire(b).catch(error => logger.warn('Browser close failed', { error: String(error) }));
-    } else await finishPage(context);
+      throw Error('The browser for pictures stopped answering. Try once more: a new one starts.');
+    }
+    await finishPage(context);
     throw err;
   }
 }
@@ -129,15 +131,74 @@ async function openBrowser(): Promise<Browser> {
   return launching;
 }
 
-export async function captureSiteScreenshot(url: string, agentId?: string): Promise<Buffer> {
+// One full-page capture at a time. Plain checks after file_write never wait here.
+let takingPicture = false;
+const waiters = new Set<() => void>();
+const primary = new Set<() => void>();
+export async function onePicture<T>(run: (signal?: AbortSignal) => Promise<T>, agentId?: string): Promise<T> {
+  const slot = agentId === undefined ? null : openAgentCall(agentId, 'turn');
+  const signal = slot?.signal;
+  try {
+    if (signal?.aborted || slot?.refused) throw Error(STOPPED_BY_USER);
+    if (takingPicture) {
+      await new Promise<void>((resolve, reject) => {
+        const line = isPrimaryAgent(agentId) ? primary : waiters;
+        const next = () => { signal?.removeEventListener('abort', stop); line.delete(next); resolve(); };
+        const stop = () => { line.delete(next); reject(Error(STOPPED_BY_USER)); };
+        signal?.addEventListener('abort', stop, { once: true });
+        line.add(next);
+      });
+    }
+    takingPicture = true;
+    try {
+      if (signal?.aborted) throw Error(STOPPED_BY_USER);
+      const result = await run(signal);
+      if (signal?.aborted) throw Error(STOPPED_BY_USER);
+      return result;
+    } catch (error) {
+      if (signal?.aborted) throw Error(STOPPED_BY_USER);
+      const why = String(error);
+      if (/timed out|timeout/i.test(why)) {
+        throw Error(/\.goto/.test(why) ? 'The site did not answer in time.' : /\.launch/.test(why) ? 'The browser for pictures did not start.'
+          : 'The page took too long to draw. A script may never finish.');
+      }
+      throw error;
+    } finally {
+      const next = primary.values().next().value ?? waiters.values().next().value;
+      if (next) next();
+      else takingPicture = false;
+    }
+  } finally { slot?.release(); }
+}
+
+export async function photograph(page: Page) {
+  const size = await bounded(page.evaluate(() => {
+    type Extent = { scrollWidth: number; scrollHeight: number };
+    const { document, innerWidth, innerHeight } = globalThis as unknown as {
+      document: { documentElement: Extent; body?: Extent }; innerWidth: number; innerHeight: number;
+    };
+    const root = document.documentElement, body = document.body;
+    return { width: Math.max(innerWidth, root.scrollWidth, body?.scrollWidth ?? 0),
+      height: Math.max(innerHeight, root.scrollHeight, body?.scrollHeight ?? 0) };
+  }), 15_000);
+  const height = Math.min(7900, size.height);
+  const width = Math.min(4096, size.width, Math.floor(10_500_000 / height));
+  const note = size.width > width || size.height > height
+    ? ` Only the top left ${width} by ${height} of the page's ${size.width} by ${size.height} pixels are shown. For the rest, read its file or open its address with web_browse.` : '';
+  const png = await page.screenshot({ type: 'png', fullPage: true, timeout: 15_000, clip: { x: 0, y: 0, width, height } });
+  return { png, note };
+}
+
+export async function captureSiteScreenshot(url: string, agentId?: string) {
   // Checked before launch; Playwright follows redirects itself, so this covers the request only.
   await guardPageAddress(url, agentId);
-  // goto takes no AbortSignal: the stop is ENACTED by closing the capture's context, rejecting it.
-  const slot = agentId === undefined ? null : openAgentCall(agentId, 'turn');
+  return onePicture(signal => capture(url, signal), agentId);
+}
+
+async function capture(url: string, signal?: AbortSignal) {
   let context: BrowserContext | undefined;
   try {
-    if (slot?.refused) throw Error(STOPPED_BY_USER);
-    const opened = await openPage({ viewport: { width: 1280, height: 900 }, userAgent: BROWSER_UA }, slot?.signal);
+    const opened = await openPage({ viewport: { width: 1280, height: 900 }, userAgent: BROWSER_UA }, signal);
     context = opened.context;
     const { page } = opened;
     try {
@@ -147,11 +208,8 @@ export async function captureSiteScreenshot(url: string, agentId?: string): Prom
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 });
     }
     await page.waitForTimeout(600);
-    const png = await page.screenshot({ type: 'png', fullPage: true });
-    logger.info('Captured site screenshot', { url, bytes: png.length });
-    return png;
+    return await photograph(page);
   } finally {
-    slot?.release();
     await finishPage(context);
   }
 }

@@ -71,7 +71,7 @@ it.each(['context','page'])('retires a stalled %s and closes any late context', 
     : new Promise<typeof old>(done => { resolve = done; }) };
   const second = fakeBrowser();
   launch.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
-  const caught = expect(openPage()).rejects.toThrow('Timed out');
+  const caught = expect(openPage()).rejects.toThrow('The browser for pictures stopped answering.');
   await vi.advanceTimersByTimeAsync(15001);
   await caught;
   expect(first.close).toHaveBeenCalledTimes(1);
