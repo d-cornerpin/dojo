@@ -128,6 +128,17 @@ function servedTask(agentId: string) {
   return task && task.repeats === null ? task : null;   // a routine's run goes on: its question stands alone
 }
 
+/** What a task call says when the agent names its own question to the owner, by id or by its words; null for anything else. */
+export function ownerQuestionLine(agentId: string, typed: string): string | null {
+  const q = getDb().prepare(`SELECT id, state FROM work WHERE agent_id = ? AND root_kind = '${OWNER_TASK}' AND ? IN (id, substr(id, 7), title) ORDER BY opened_at DESC LIMIT 1`)
+    .get(agentId, typed) as { id: string; state: string } | undefined;
+  if (!q) return null;
+  const stands = q.state !== 'open' ? 'It has ended: nothing is left to close.'
+    : askedTasks().some((o) => o.id === q.id && wroteSince(o)) ? 'The owner has written since, which counts as their answer: it no longer waits for them, and nothing is left to close.'
+      : 'It still waits for the owner, who ends it: there is nothing for you to close.';
+  return `is a question you asked the owner, not a task, so no task call takes it. ${stands}`;
+}
+
 /** What the agent is told of the task its question holds; '' when it holds none. */
 export function heldLine(agentId: string): string {
   const held = servedTask(agentId);
