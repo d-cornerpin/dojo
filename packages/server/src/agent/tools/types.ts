@@ -74,6 +74,8 @@ export const isPreview = (tool: string, args: Record<string, unknown> | undefine
 export interface ToolFieldDeclaration {
   /** This argument carries credential material; never store, index or broadcast its value. */
   secret?: true;
+  /** Text put into a field: a log line or a notice shows its length; the agent keeps its own words. */
+  typed?: true;
   /** Required, but "" or [] is a legitimate value (file_write content ""); read by validate-args.ts. */
   allowEmpty?: true;
   /** Guidance only; enforcing it at the validation boundary would be a NEW refusal, i.e. less capability. */

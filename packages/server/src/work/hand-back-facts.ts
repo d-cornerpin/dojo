@@ -8,7 +8,7 @@ import { appendWorkEvent } from './store.js';
 import { formatTimeForAgent } from '../services/format-time.js';
 import { changesSomething } from '../agent/tools/registry.js';
 import { outboundChannelForTool, outboundRecipientForTool } from '../agent/v2/outbound.js';
-import { redactDeclaredSecretArgs } from '../credentials/secret-fields.js';
+import { argsForPeople } from '../credentials/secret-fields.js';
 import { receiptOfSend } from '../receipts/store.js';
 import { isOwnerOn } from '../services/owner-on.js';
 import { recipientIdsMatch } from '../agent/recipient-identity.js';
@@ -70,7 +70,7 @@ function toPersonServed(e: DeadTurnEffect, root: Parameters<typeof ownerWords>[0
 
 function describeEffect(e: DeadTurnEffect, served: boolean): string {
   const args = e.input && typeof e.input === 'object'
-    ? redactDeclaredSecretArgs(e.name, e.input as Record<string, unknown>) : e.input;
+    ? argsForPeople(e.name, e.input as Record<string, unknown>) : e.input;
   const shown = JSON.stringify(args ?? {}).slice(0, 200);
   if (e.finished) return `${e.name} ${shown}${e.went ? ' (went: receipt on record)' : ''}`;
   // A send writes its receipt when the provider returns, before its result row: a receipt means it went.

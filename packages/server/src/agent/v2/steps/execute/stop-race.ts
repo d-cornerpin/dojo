@@ -12,7 +12,7 @@ import { outboundChannelForTool } from '../../outbound.js';
 import type { PendingToolResult } from './index.js';
 import { NOTHING_RAN } from '../../../engine-lines.js';
 import { postAgentNotice } from '../../../agent-notice.js';
-import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
+import { argsForPeople } from '../../../../credentials/secret-fields.js';
 import { changesSomething } from '../../../tools/registry.js';
 import { identicalCallSignature } from '../../repeat-rule.js';
 import { exitStatusOf } from '../../../../work/command-status.js';
@@ -90,7 +90,7 @@ function followAbandoned(agentId: string, tc: ToolCall, work: Promise<ToolOutcom
     const cut = cutSends.get(key);
     if (cut) cut.outcome = completed ? 'finished' : 'failed';   // a dropped record is not made again
     const words = ownerWords(tc.name, completed);
-    const args = JSON.stringify(redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {}).slice(0, 200);
+    const args = JSON.stringify(argsForPeople(tc.name, tc.arguments) ?? {}).slice(0, 200);
     if (isAction) tellOwner(agentId, words);
     if (isAction) postAgentNotice({ toAgentId: agentId, fromName: 'Stop', brief: `The owner pressed Stop while your ${tc.name} call ${args} was running. The owner was told: "${words}"`, selfIntro: false });
   };

@@ -184,7 +184,7 @@ export function noteRepeatResult(agentId: string, turn: TurnContext, tool: strin
   }
   if (work && !again) w.fresh += 1;
   if (isSend(key) || n !== stopOf(w, key)) return null;
-  logger.warn('v2: repeat rule stopped a call', { agentId, call: key.slice(0, 160), times: n }, agentId);
+  logger.warn('v2: repeat rule stopped a call', { tool, times: n }, agentId);
   return `\n\n[Engine: ${seenWords(key, n)}, so the engine has stopped this call; asking again will not change the answer. ${WAYS}]`;
 }
 
@@ -249,6 +249,6 @@ export function liftRepeatStops(agentId: string, reason: unknown): { content: st
     w.refused.delete(key);
     return `${key.slice(0, key.indexOf(':'))} (stopped again at ${stopOf(w, key)})`;
   });
-  logger.info('v2: repeat stop lifted', { agentId, calls: stopped.map((key) => key.slice(0, 160)), reason }, agentId);
+  logger.info('v2: repeat stop lifted', { agentId, calls: lifted, reason }, agentId);
   return { content: `Continuing: ${lifted.join(', ')}.`, isError: false };
 }

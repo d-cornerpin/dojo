@@ -6,7 +6,7 @@ import path from 'node:path';
 import { withRoutingState, type ToolCall } from '@dojo/shared';
 import { isTrainerAgent } from '../../../../config/platform.js';
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
-import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
+import { argsForPeople, redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
 import { estimateTokens } from '../../../../memory/budget.js';
 import { changesSomething } from '../../../tools/registry.js';
 import { getFilteredTools } from '../../../tools/surface.js';
@@ -66,7 +66,7 @@ export async function recordToolResultEffects(
       if (note && typeof toolResult.content === 'string') {
         toolResult = { ...toolResult, content: toolResult.content + note };
         logger.warn('v2: failing result carries an engine note (remedy and/or repeated failure)', {
-          tool: tc.name, failCount, signature: crossTurnSig.slice(0, 120),
+          tool: tc.name, failCount, signature: canonicalToolSignature(tc.name, argsForPeople(tc.name, tc.arguments)).slice(0, 120),
         }, agentId);
       }
     }

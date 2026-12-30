@@ -12,6 +12,7 @@ import { NO_OUTPUT } from '../../../tools/process-run.js';
 import { executeTool, toolResultOf } from '../../../tools/index.js';
 import { changesSomething } from '../../../tools/registry.js';
 import { COMMANDS, LIFT_TOOL, callToRun, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
+import { argsForPeople } from '../../../../credentials/secret-fields.js';
 import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
 import { isTrackerFamilyCall } from '../../../../tools/work-verbs.js';
 import { createLogger } from '../../../../logger.js';
@@ -117,13 +118,13 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       }));
       if (!turnCtx.toolPhaseEndedByRepeats) {
         logger.warn('v2: repeat rule refused re-execution', {
-          agentId, tool: tc.name, sig: callSig.slice(0, 120),
+          agentId, sig: identicalCallSignature(tc.name, argsForPeople(tc.name, tc.arguments)).slice(0, 120),
         }, agentId);
         if (isSignatureTerminal(agentId, turnCtx, tc.name, counted)) {
           // Resubmitted unchanged past the terminal count: nothing real is blocked, stop paying for it.
           turnCtx.toolPhaseEndedByRepeats = true;
           logger.warn('v2: repeat rule ended the tool phase for this turn (identical refused call resubmitted repeatedly)', {
-            agentId, tool: tc.name, sig: callSig.slice(0, 200),
+            agentId, tool: tc.name,
           }, agentId);
         }
       }

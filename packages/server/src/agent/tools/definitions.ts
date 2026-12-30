@@ -2026,6 +2026,7 @@ export const toolDefinitions: ToolDefinition[] = [
       },
       required: [],
     },
+    fields: { text: { typed: true } },
   },
   {
     name: 'screen_screenshot',

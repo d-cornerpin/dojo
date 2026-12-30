@@ -2,7 +2,7 @@
 // arguments, malformed JSON, a look's send to others, the declared gates. It only answers: no audit row, no log line, no capability.
 import { resolveAgentRef } from '../tool-helpers.js';
 import { gatesForCall } from './gates.js';
-import { redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
+import { argsForPeople } from '../../credentials/secret-fields.js';
 import { toolDefinitions, toolDefinitionsByName } from './definitions.js';
 import { pdfToolDefinitions } from '../pdf-tools.js';
 import { getAgentDenySet, getFilteredTools } from './surface.js';
@@ -83,7 +83,7 @@ export async function firstRefusal(agentId: string, name: string, args: Record<s
   } catch { /* best effort */ }
   // Invalid-JSON args are flagged by model.ts as `__malformed_args`; answer so the model can retry.
   if (args.__malformed_args) {
-    const rawSnippet = String(redactDeclaredSecretArgs(name, args)?.__malformed_args).slice(0, 300);
+    const rawSnippet = String(argsForPeople(name, args)?.__malformed_args).slice(0, 300);
     return refused(`Error: Your tool call arguments for "${name}" were malformed JSON and could not be parsed.\n\nThe raw text was:\n${rawSnippet}\n\nPlease retry this tool call with valid JSON arguments. Call load_tool_docs(tools=["${name}"]) to see the expected parameter schema.`, 'PARSE_ERROR');
   }
   const offLook = refuseSendOnALook(agentId, name, args);

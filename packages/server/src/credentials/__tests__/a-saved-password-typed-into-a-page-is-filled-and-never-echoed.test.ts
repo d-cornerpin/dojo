@@ -40,6 +40,13 @@ describe('a saved password typed into a page is filled and never echoed', () => 
     expect(logged.join('\n')).not.toContain(VALUE.slice(0, 12));
   });
 
+  it('a text the agent wrote itself is typed, and the log says only how long it was', async () => {
+    await dojo.text(MAIN, 'keyboard_type', { text: 'zq8-own-words' });
+    expect(typed.flat().join(' ')).toContain('zq8-own-words');
+    expect(logged.join('\n')).toContain('<text, 13 characters>');
+    expect(logged.join('\n')).not.toContain('zq8');
+  });
+
   it('a send body naming a saved login is never filled', async () => {
     const { fillCredentialNames } = await import('../secret-fields.js');
     const args = { recipient: 'someone@example.com', text: '{{cred:site.password}}' };

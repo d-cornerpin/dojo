@@ -2,8 +2,8 @@
 // value shape; an undeclared field is not redacted. The declaration sits beside input_schema, not in it,
 // because input_schema goes to the provider verbatim. Only stored copies change; the executor gets real values.
 
-import { resolveToolAlias } from '../tools/aliases.js';
-import { declaredSecretFieldsByTool } from '../agent/tools/registry.js';
+import { currentToolName } from '../tools/aliases.js';
+import { declaredSecretFieldsByTool, getToolRegistry } from '../agent/tools/registry.js';
 import { openPageAddress } from '../agent/browser.js';
 import { getCredentialByService } from './store.js';
 // secret-values.ts is a leaf so credentials/tools.ts reaches it without a cycle through the tool registry.
@@ -29,22 +29,14 @@ export {
 // itself), vault_remember.content (the vault refuses credential-shaped content).
 let secretFieldMemo: ReadonlyMap<string, readonly string[]> | null = null;
 
-function secretToolFields(): ReadonlyMap<string, readonly string[]> {
+export function getSecretToolFields(): ReadonlyMap<string, readonly string[]> {
   if (!secretFieldMemo) secretFieldMemo = declaredSecretFieldsByTool();
   return secretFieldMemo;
 }
 
-export function getSecretToolFields(): ReadonlyMap<string, readonly string[]> {
-  return secretToolFields();
-}
-
-/** Declared secret fields by canonical name; aliases resolve first. */
+/** Declared secret fields by canonical name; an alias counts as the tool it stands for. */
 export function secretFieldsFor(toolName: string): readonly string[] | undefined {
-  const fields = secretToolFields();
-  const direct = fields.get(toolName);
-  if (direct) return direct;
-  const resolved = resolveToolAlias(toolName, {});
-  return resolved.tombstone ? undefined : fields.get(resolved.name);
+  return getSecretToolFields().get(toolName) ?? getSecretToolFields().get(currentToolName(toolName));
 }
 
 /** Every leaf of a declared secret field becomes the sentinel; structure stays. */
@@ -89,6 +81,24 @@ export function redactDeclaredSecretArgs(
   // Unparsed arguments keep their raw text under this key; for a tool that declares a secret it may hold one.
   if (typeof args.__malformed_args === 'string') out = { ...(out ?? args), __malformed_args: REDACTED_CREDENTIAL };
   return out ?? args;
+}
+
+const lengthOf = (v: unknown): unknown => (v == null ? v : `<text, ${(typeof v === 'string' ? v : JSON.stringify(v)).length} characters>`);
+type Shape = Record<string, { items?: { properties?: Shape } } | undefined>;
+
+/** The arguments as a log line or a notice shows them: a declared secret blanked, and for a tool that types into fields
+ *  each typed text, and any argument the tool does not declare, as its length. */
+export function argsForPeople(toolName: string, args: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const shown = redactDeclaredSecretArgs(toolName, args);
+  const def = getToolRegistry().get(currentToolName(toolName))?.def;
+  const typed = Object.entries(def?.fields ?? {}).flatMap(([path, decl]) => (decl.typed ? [path] : []));
+  if (!shown || !def || typed.length === 0) return shown;
+  const lengths = (props: Shape, given: object, at: string): Record<string, unknown> => Object.fromEntries(Object.entries(given).map(([k, v]) => {
+    const inner = props[k]?.items?.properties;
+    if (inner && Array.isArray(v)) return [k, v.map((x) => (x && typeof x === 'object' ? lengths(inner, x, `${k}[].`) : lengthOf(x)))];
+    return [k, inner || !props[k] || typed.includes(at + k) ? lengthOf(v) : v];
+  }));
+  return lengths(def.input_schema.properties as Shape, shown, '');
 }
 
 // The arguments a saved login is filled into: what a command, a web call or typing runs with. Never a stored or sent field.

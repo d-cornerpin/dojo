@@ -77,7 +77,7 @@ export function interactiveTool(original: ToolDefinition): ToolDefinition {
       { kind: 'fs_read', from: 'args.path', leaves: true },
       { kind: 'fs_write', from: 'args.destination' },
     ],
-    fields: { ...original.fields, text: { allowEmpty: true } },
+    fields: { ...original.fields, text: { allowEmpty: true, typed: true }, 'fields[].text': { typed: true } },
     input_schema: {
       type: 'object',
       required: ['action'],

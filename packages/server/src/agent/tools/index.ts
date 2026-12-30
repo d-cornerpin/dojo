@@ -26,7 +26,7 @@ import { workOperation } from '../../tools/work-verbs.js';
 import { withOutboundAsyncIfAbsent, outboundIntentForTool, triedAtDoor } from '../v2/outbound.js';
 import { firstRefusal } from './call-checks.js';
 import { isPrimaryAgent } from '../../config/platform.js';
-import { fillCredentialNames, redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
+import { argsForPeople, fillCredentialNames } from '../../credentials/secret-fields.js';
 import { redactText } from '../../inspect/redact.js';
 import { validateToolArgs, repairArgTypes } from './validate-args.js';
 import { toolDefinitions, toolDefinitionsByName, isBoundaryValidated, getAllToolDefinitions } from './definitions.js';
@@ -105,7 +105,7 @@ async function dispatchToolCall(agentId:string,toolCall:ToolCall):Promise<ToolRe
   const unread: string[] = [];
   const args = repairArgTypes(toolDefinitionsByName().get(name), toolCall.arguments ?? {}, unread);
 
-  logger.info('Executing tool', { tool: name, args: redactDeclaredSecretArgs(name, args) }, agentId);
+  logger.info('Executing tool', { tool: name, args: argsForPeople(name, args) }, agentId);
 
   let content: string = '';
   let isError = false;
@@ -163,7 +163,7 @@ async function dispatchToolCall(agentId:string,toolCall:ToolCall):Promise<ToolRe
         isError = true;
         errorCode = 'INVALID_ARGS';
       } else if (recheck) {
-        if (recheck.audit) auditLog(agentId, recheck.audit.as, JSON.stringify(args), 'denied', recheck.audit.reason);
+        if (recheck.audit) auditLog(agentId, recheck.audit.as, JSON.stringify(argsForPeople(name, args)), 'denied', recheck.audit.reason);
         content = recheck.content;
         isError = true;
         errorCode = recheck.errorCode;
