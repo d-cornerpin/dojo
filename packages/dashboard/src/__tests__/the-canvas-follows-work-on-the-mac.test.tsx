@@ -74,6 +74,26 @@ it('follows another agent in view-only mode over the same document and leaves ty
   expect(setCanvasStatus).not.toHaveBeenCalled();
 });
 
+it('says for the first seconds, until he takes control, that the Mac may ask him to sign in', async () => {
+  await start();
+  work('one');
+  await waitFor(() => expect(FakeRfb.instances).toHaveLength(1));
+  const line = () => screen.queryByText(/If the Mac shows its login screen/);
+  vi.useFakeTimers();
+  try {
+    expect(line()).toBeNull();
+    act(() => FakeRfb.last.fire('connect'));
+    expect(line()).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(15_000); });
+    expect(line()).toBeNull();
+    act(() => FakeRfb.last.fire('connect'));
+    fireEvent.click(screen.getByText('Take control'));
+    expect(line()).toBeNull();
+    fireEvent.click(screen.getByText('Release control'));
+    expect(line()).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
 it('names each agent that gets the Mac, also one that is not the agent on the page', async () => {
   await start();
   work('one');

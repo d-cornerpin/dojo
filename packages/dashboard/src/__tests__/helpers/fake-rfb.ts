@@ -2,7 +2,9 @@
 // connection would, and records every instance so a test can tell the old connection from the new.
 export class FakeRfb {
   static instances: FakeRfb[] = [];
-  static cursors: Record<string, unknown> = {};
+  _cursor = {};
+  _canvas = { style: {} };
+  _keyboard = { _allKeysUp() { /* nothing held */ } };
   listeners: Record<string, Array<(ev: Event) => void>> = {};
   sent: Array<{ username?: string; password?: string }> = [];
   disconnected = false;

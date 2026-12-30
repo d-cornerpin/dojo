@@ -1,0 +1,49 @@
+// The real viewer and the real noVNC in a real browser, against a scripted VNC server in the page. The Mac's screen is 800x600.
+import { afterAll, beforeAll } from 'vitest';
+import path from 'node:path';
+import { build } from 'esbuild';
+import { chromium, type Browser } from 'playwright';
+
+const SERVER = `
+  window.fetch = async () => new Response(JSON.stringify({ ok: true, data: { password: 'x' } }), { headers: { 'content-type': 'application/json' } });
+  window.WebSocket = class {
+    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+    readyState = 0; said = []; binaryType = 'arraybuffer'; protocol = ''; onopen = null; onmessage = null; onclose = null; onerror = null; step = 0; clicks = [];
+    constructor() { window.server = this; setTimeout(() => { this.readyState = 1; this.onopen?.({}); this.say([...'RFB 003.008\\n'].map(c => c.charCodeAt(0))); }); }
+    say(bytes) { setTimeout(() => this.onmessage?.({ data: new Uint8Array(bytes).buffer })); }
+    send(d) {
+      const b = new Uint8Array(d.buffer ?? d, d.byteOffset ?? 0, d.byteLength);
+      if (this.step >= 5 && b[0] === 5 && b[1] === 1) this.clicks.push([b[2] * 256 + b[3], b[4] * 256 + b[5]]);
+      if (this.step >= 4) this.said.push([...b]);
+      const next = [[1, 2], new Array(16).fill(7), [0, 0, 0, 0], [3, 32, 2, 88, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0, 0, 0, 0, 1, 65]][this.step++]; if (next) this.say(next); }
+    cursor(w, h, opaque) { this.say([0, 0, 0, 1, 0, 0, 0, 0, 0, w, 0, h, 255, 255, 255, 17, ...new Array(w * h * 4).fill(0), ...new Array(Math.ceil(w / 8) * h).fill(opaque ? 255 : 0)]); }
+    close() { this.readyState = 3; setTimeout(() => this.onclose?.({ code: 1000, wasClean: true })); }
+  };`;
+
+let browser: Browser;
+let page: string;
+beforeAll(async () => {
+  const { outputFiles } = await build({
+    stdin: { resolveDir: path.join(import.meta.dirname, '../..'), loader: 'tsx', contents: `
+      import { createRoot } from 'react-dom/client';
+      import { ScreenShareViewer } from './components/ScreenShareViewer';
+      createRoot(document.getElementById('root')).render(<div style={{ width: 600, height: 400 }}><ScreenShareViewer /><input aria-label="Composer" /></div>);` },
+    bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+  });
+  page = outputFiles[0].text;
+  browser = await chromium.launch();
+}, 60_000);
+afterAll(() => browser?.close());
+
+export async function open(options: Parameters<Browser['newPage']>[0] = {}) {
+  const tab = await browser.newPage(options);
+  // The layout classes the zoomed picture needs in order to scroll; the app's stylesheet is not loaded.
+  await tab.route('**/*', r => r.fulfill({ contentType: 'text/html', body: '<style>.h-full{height:100%}.w-full{width:100%}.flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1}.min-h-0{min-height:0}.overflow-auto{overflow:auto}</style><div id="root"></div>' }));
+  await tab.goto('http://localhost/');
+  await tab.evaluate(SERVER);
+  await tab.addScriptTag({ content: page });
+  await tab.getByText('Take control').waitFor();
+  return tab;
+}
+export type Tab = Awaited<ReturnType<typeof open>>;
+export type Server = { clicks: number[][]; said: number[][]; cursor(...x: unknown[]): void; close(): void };

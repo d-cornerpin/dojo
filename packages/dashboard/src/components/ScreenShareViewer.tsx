@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import RFB from '@novnc/novnc/core/rfb.js';
 import { useRightDock } from './RightDockProvider';
 import { getSavedVncPassword, saveVncPassword, forgetVncPassword } from '../lib/api';
+import { letGo, showArrow } from '../lib/mac-view';
 import { Button, Check, Icon, Note, Loading } from './ui';
 
 // Live view of the agent's Mac screen in the right dock. Connects to the JWT-
@@ -17,13 +18,8 @@ import { Button, Check, Icon, Note, Loading } from './ui';
 
 type ViewerStatus = 'connecting' | 'credential' | 'connected' | 'disconnected' | 'error';
 
-// The pointer drawn while the Mac sends no visible one. noVNC's own is a 3-pixel dot, lost over text.
-const ARROW = ['X', 'XX', 'X.X', 'X..X', 'X...X', 'X....X', 'X.....X', 'X......X', 'X.......X', 'X........X', 'X.....XXXXX',
-  'X..X..X', 'X.X X..X', 'XX  X..X', 'X    X..X', '     X..X', '      XX'];
-const PIXEL: Record<string, number[]> = { X: [255, 255, 255, 255], '.': [0, 0, 0, 255], ' ': [0, 0, 0, 0] };
-RFB.cursors.dot = { w: 12, h: 17, hotx: 0, hoty: 0, rgbaPixels: Uint8Array.from(ARROW.flatMap(row => [...row.padEnd(12)].flatMap(c => PIXEL[c]))) };
-
 const CONNECT_TIMEOUT_MS = 20_000;
+const LOGIN_LINE_MS = 15_000;
 const ZOOM_STEP = 1.5;
 const ZOOM_MAX = 16;
 
@@ -48,6 +44,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
 
   const [status, setStatus] = useState<ViewerStatus>('connecting');
   const [controlling, setControlling] = useState(false);
+  const [loginLine, setLoginLine] = useState(false);
   const [needsUsername, setNeedsUsername] = useState(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -134,8 +131,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
         setStatus('error');
         return;
       }
-      // Use the fallback only while the remote cursor is absent or transparent.
-      rfb.showDotCursor = true;
+      showArrow(rfb);
       rfb.viewOnly = true;
       rfb.scaleViewport = true;
       rfb.background = 'var(--screen)';
@@ -146,6 +142,9 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
         if (cancelled) return; // a closing old connection must not disturb the current one
         clearTimer();
         connectedRef.current = true;
+        // macOS may answer with its login screen, and nothing it sends says so.
+        setLoginLine(true);
+        timerRef.current = setTimeout(() => setLoginLine(false), LOGIN_LINE_MS);
         setStatus('connected');
         setError('');
         // Success: persist the password if the user opted in.
@@ -255,7 +254,8 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
   const control = (on: boolean) => {
     const rfb = rfbRef.current;
     if (!rfb) return;
-    if (on) keepOpen();
+    if (on) { keepOpen(); setLoginLine(false); }
+    else letGo(rfb);
     rfb.viewOnly = !on;
     setControlling(on);
     if (on) { try { rfb.focus(); } catch { /* ignore */ } }
@@ -345,6 +345,10 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
         </div>
       </div>
 
+      {status === 'connected' && loginLine && (
+        <p className="t-desc px-3 pb-1.5">If the Mac shows its login screen, sign in there with your Mac account.</p>
+      )}
+
       {status === 'credential' && (
         <form onSubmit={submit} className="flex flex-col items-start gap-2 p-3">
           <p className="t-body text-ink-2">Enter the screen-sharing password set on this Mac.</p>
@@ -363,7 +367,8 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
       {status === 'error' && <Note kind="error" className="p-3">{error || 'Connection error.'}</Note>}
 
       <div ref={outerRef} className="relative flex-1 min-h-0 overflow-auto bg-screen">
-        <div ref={screenRef} className="w-full h-full" />
+        {/* A key let go after the focus has left the picture is never heard here. */}
+        <div ref={screenRef} onBlur={() => { if (rfbRef.current) letGo(rfbRef.current); }} className="w-full h-full" />
       </div>
     </div>
   );

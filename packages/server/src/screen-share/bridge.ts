@@ -44,6 +44,14 @@ export function closeViewers(reason: string): void {
 export function createVncBridge(token: string | null) {
   let tcp: net.Socket | null = null;
   let userId = '';
+  // What the viewer holds down on the Mac, as the message that lets go of it: a key by its number, the mouse as 'mouse'.
+  const held = new Map<number | 'mouse', Buffer>();
+  const noteHeld = (m: Buffer) => {
+    const key = m.length === 8 && m[0] === 4 ? m.readUInt32BE(4) : m.length === 6 && m[0] === 5 ? 'mouse' : null;
+    if (key === null) return;
+    if (m[1]) held.set(key, Buffer.from([m[0], 0, ...m.subarray(2)]));
+    else held.delete(key);
+  };
 
   // Server->client handshake rewrite: pass the 12-byte ProtocolVersion, then
   // rewrite the security-types list to offer ONLY type 2. After that, the bridge
@@ -97,7 +105,9 @@ export function createVncBridge(token: string | null) {
   const teardown = () => {
     if (drop) openViewers.delete(drop);
     if (tcp) {
-      try { tcp.destroy(); } catch { /* ignore */ }
+      // After a letting go the Mac hangs up itself: cutting the line could overtake it.
+      if (held.size) tcp.end(Buffer.concat([...held.values()]));
+      else tcp.destroy();
       tcp = null;
     }
   };
@@ -136,7 +146,7 @@ export function createVncBridge(token: string | null) {
     message(data: unknown): void {
       if (!tcp) return;
       const buf = toBuffer(data);
-      if (buf) tcp.write(buf);
+      if (buf) { noteHeld(buf); tcp.write(buf); }
     },
 
     close(): void {
