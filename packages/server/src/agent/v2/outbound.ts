@@ -184,7 +184,7 @@ function finish(scope: OutboundScope, said: { ok: boolean; final?: boolean; deta
 
 /** The words a send's row keeps, whole and with credentials blanked. Only a delivered row holds them: other code reads a
  *  failed row with a payload as a queued reply that failed. */
-const keptWords = (outcome: DeliveryOutcome, agentId: string, text = ''): { text: string } | null =>
+export const keptWords = (outcome: DeliveryOutcome, agentId: string, text = ''): { text: string } | null =>
   (outcome === 'delivered' && text.trim() ? { text: redactHandedCredentials(agentId, text).trim() } : null);
 
 /** An ordinary send's one row: the declared identity first, what the doors saw for the rest. */

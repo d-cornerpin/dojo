@@ -982,8 +982,7 @@ export async function executeMicrosoftWriteTool(
       {
         const recips = parseRecipients(args.to as string).map(r => r.emailAddress.address);
         const foundId = await refetchOutlookSentId(agentId, agentName, slot, { subject: String(args.subject ?? ''), recipients: recips, since: sentFrom });
-        // Subject plus the first 300 characters of the body (the store bounds it further).
-        const outlookSentText = `${String(args.subject ?? '')}: ${String(args.body ?? '').slice(0, 300)}`;
+        const outlookSentText = `${String(args.subject ?? '')}: ${String(args.body ?? '')}`;
         if (foundId) {
           writeToolReceipt({ agentId, tool: 'outlook_send', tier: 2, verified: true, basis: 'refetch', providerId: foundId, recipient: args.to as string, sentText: outlookSentText, detail: { status: 'sent' } });
         } else {

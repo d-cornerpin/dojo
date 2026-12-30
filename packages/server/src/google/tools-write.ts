@@ -1209,8 +1209,7 @@ export async function executeGoogleWriteTool(
       // Capture the provider id the Gmail API returned. A 2xx with no message id means we cannot confirm the
       // send; fail the turn and write an unverified receipt so the gate blocks close.
       const sendData = result.data as { id?: string; threadId?: string } | null;
-      // sent_text = subject + first 300 chars of body (bounded further in the store).
-      const gmailSentText = `${subject}: ${(body ?? '').slice(0, 300)}`;
+      const gmailSentText = `${subject}: ${String(args.body ?? '')}`;
       if (!sendData?.id) {
         writeToolReceipt({ agentId, tool: 'gmail_send', tier: 1, verified: false, basis: 'http-status', recipient: to, sentText: gmailSentText, detail: { anomaly: 'gmail send 2xx but no message id', threadId: sendData?.threadId ?? null } });
         return `Error: the Gmail API accepted the request but returned no message id, so the send to ${to} could not be verified. It may still have gone out: check the Sent folder FIRST, and re-send only if it is not there.`;

@@ -8,10 +8,14 @@ import { withUnit } from '../db/unit.js';
 import { createLogger } from '../logger.js';
 import { getCurrentToolCallId } from '../agent/turn-state.js';
 import { turnStamp } from '../agent/turn-context.js';
-import { noteReceiptForOutbound } from '../agent/v2/outbound.js';
+import { keptWords, noteReceiptForOutbound } from '../agent/v2/outbound.js';
 
 // Bounds the sent_text copy (the pending-question header displays 300 chars).
 export const SENT_TEXT_MAX_CHARS = 500;
+
+/** The `sent_text` of a send: the start of the words its delivery row keeps, credentials blanked before the cut. */
+export const receiptWords = (agentId: string, text: string): string | null =>
+  keptWords('delivered', agentId, text)?.text.slice(0, SENT_TEXT_MAX_CHARS).trim() ?? null;
 
 const logger = createLogger('receipts');
 
@@ -28,7 +32,7 @@ export interface WriteReceiptParams {
   threadId?: string | null;
   recipient?: string | null;
   taskId?: string | null;
-  // Bounded copy of WHAT was sent; never a secret.
+  // WHAT was sent, whole; the row keeps `receiptWords` of it.
   sentText?: string | null;
   // Status / anomaly data only, never bodies or secrets.
   detail?: Record<string, unknown> | null;
@@ -75,9 +79,6 @@ export function writeToolReceipt(params: WriteReceiptParams): string {
   const detailJson = detail ? JSON.stringify(detail) : null;
   // Attributed to the declared or live turn; NULL outside one.
   const { convKey, turnNumber, root } = turnStamp(agentId);
-  const boundedSentText = sentText != null && sentText.length > 0
-    ? sentText.slice(0, SENT_TEXT_MAX_CHARS)
-    : null;
 
   try {
     const db = getDb();
@@ -101,7 +102,7 @@ export function writeToolReceipt(params: WriteReceiptParams): string {
     `).run(
       receiptId, agentId, tool, tier, verified ? 1 : 0, basis,
       providerId, threadId, recipient, taskId, detailJson, auditId, sim ? 1 : 0,
-      convKey, turnNumber, boundedSentText, liveCallId, root?.kind ?? null, root?.id ?? null,
+      convKey, turnNumber, receiptWords(agentId, sentText ?? ''), liveCallId, root?.kind ?? null, root?.id ?? null,
     );
     });
 
@@ -139,7 +140,7 @@ export function receiptOfSend(agentId: string, by: { callId: string; verified?: 
       .get(agentId, by.callId)
     : getDb().prepare(`SELECT id FROM tool_receipts WHERE agent_id = ? AND tool = ? AND recipient = ? AND sent_text = ?
         AND root_kind = ? AND root_id = ? AND created_at >= ? LIMIT 1`)
-      .get(agentId, by.tool, by.recipient, by.sentText.slice(0, SENT_TEXT_MAX_CHARS), by.rootKind, by.rootId, by.since);
+      .get(agentId, by.tool, by.recipient, receiptWords(agentId, by.sentText), by.rootKind, by.rootId, by.since);
   return (row as { id: string } | undefined)?.id ?? null;
 }
 

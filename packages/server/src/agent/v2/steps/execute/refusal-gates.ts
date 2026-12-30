@@ -18,7 +18,8 @@ import { replyChannelWords, userWords } from '../../turn-address.js';
 import { personShownALineThisTurn } from '../../person-shown-this-turn.js';
 import { createLogger } from '../../../../logger.js';
 import { getDb } from '../../../../db/connection.js';
-import { SENT_TEXT_MAX_CHARS } from '../../../../receipts/store.js';
+import { receiptWords } from '../../../../receipts/store.js';
+import { REDACTED_CREDENTIAL } from '../../../../credentials/secret-values.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
 import { outboundChannelForTool, outboundRecipientForTool, outboundWordsForTool } from '../../outbound.js';
 import { addressesIn } from '../../send-recipient.js';
@@ -73,10 +74,10 @@ function routineMakesRoutine(tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs
     content: `${NOTHING_RAN} This turn is a scheduled run, and this call makes another repeating schedule; routines that make routines can multiply. If this run's instructions call for it, repeat the exact same call in this same turn and it will be made.` };
 }
 
-/** The `sent_text` each send door stores, from the call's arguments; '' for a door that stores none. */
+/** The words each send door gives its receipt, from the call's arguments; '' for a door that stores none. */
 const sentTextOf = (tool: string, a: Record<string, unknown>): string =>
   tool === 'imessage_send' ? String(a.message ?? '') : tool === 'sms_send' ? String(a.body ?? '')
-    : tool === 'gmail_send' || tool === 'outlook_send' ? `${String(a.subject ?? '')}: ${String(a.body ?? '').slice(0, 300)}` : '';
+    : tool === 'gmail_send' || tool === 'outlook_send' ? `${String(a.subject ?? '')}: ${String(a.body ?? '')}` : '';
 
 /** One reason to hold a call that speaks to a person: its sentences and its once-key, or null when it does not apply. */
 type SendHold = (tc: ToolCall, ctx: ExecuteContext) => { why: string; key: string } | null;
@@ -86,7 +87,7 @@ const repeatSend: SendHold = (tc, { agentId, turnCtx }) => {
   const turn = turnCtx.turnNumber;
   const args = (tc.arguments ?? {}) as Record<string, unknown>;
   const tool = tc.name.replace(/^user_/, '');
-  const text = sentTextOf(tool, args).slice(0, SENT_TEXT_MAX_CHARS);
+  const text = receiptWords(agentId, sentTextOf(tool, args));
   const recipient = outboundRecipientForTool(tc.name, args);
   if (turn === undefined || !text || !recipient) return null;
   const served = servedBy(agentId, turn);
@@ -95,13 +96,13 @@ const repeatSend: SendHold = (tc, { agentId, turnCtx }) => {
     .get(run.id) as { channel: string; at: string } | undefined : undefined;
   const requests = takenUp(served);
   const prior = went || requests.length === 0 ? undefined : (getDb().prepare(
-    `SELECT turn_number AS n, recipient FROM tool_receipts WHERE agent_id = ? AND created_at >= datetime('now', '-1 day')
-        AND tool = ? AND sent_text = ? AND turn_number < ? ORDER BY turn_number DESC`,
-  ).all(agentId, tool, text, turn) as Array<{ n: number; recipient: string | null }>)
-    .find((r) => recipientIdsMatch(recipient, r.recipient) && requestsTakenUpBy(agentId, r.n).some((a) => requests.includes(a)));
+    `SELECT turn_number AS n, recipient, sent_text AS words FROM tool_receipts WHERE agent_id = ? AND created_at >= datetime('now', '-1 day')
+        AND tool = ? AND sent_text IS NOT NULL AND turn_number < ? ORDER BY turn_number DESC`,
+  ).all(agentId, tool, turn) as Array<{ n: number; recipient: string | null; words: string }>)
+    .find((r) => receiptWords(agentId, r.words) === text && recipientIdsMatch(recipient, r.recipient) && requestsTakenUpBy(agentId, r.n).some((a) => requests.includes(a)));
   if (!went && !prior) return null;
   const sent = went ? `This run was already delivered on ${went.channel} at ${renderInstant(went.at) ?? went.at}`
-    : `Turn ${prior!.n} already sent this same message to ${recipient} for this request`;
+    : `Turn ${prior!.n} already sent this same message to ${recipient} for this request${text.includes(REDACTED_CREDENTIAL) ? ' (its record leaves credentials out, so it may have held another one)' : ''}`;
   return { why: `${sent}.`, key: `repeat|${identicalCallSignature(tc.name, tc.arguments)}` };
 };
 
