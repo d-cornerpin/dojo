@@ -215,6 +215,7 @@ export interface CheckAndCompactOptions {
   force?: boolean;
   inTurn?: boolean;   // a turn's forced pass never waits on the lock; it is told (`lockBusy`) and parks
   untilItFits?: boolean;   // a boundary refusal's pass: with nothing else to fold, folds the protected part's oldest exchange
+  unsplit?: boolean;   // a turn's own fold: a piece its writer will not take is left whole, for the background to split
   // Optional abort signal: lets the background condense cancel a hung summarizer call.
   abortSignal?: AbortSignal;
   /** The rows the caller measured as leaving the live view; an unpressured call folds ONLY these. Absent, an
@@ -413,7 +414,7 @@ export async function leavingViewPass(
   if (!archiveBeforeCovering(agentId, span)) return NO_COMPACTION;
 
   const pass = (writer: string, left?: LeftBehind): Promise<number> => runLeafCompaction(agentId, writer, contextWindow,
-    { abortSignal: options?.abortSignal, throughSeq: leaving.throughSeq, floorRows, left });
+    { abortSignal: options?.abortSignal, throughSeq: leaving.throughSeq, floorRows, left, unsplit: options?.unsplit });
   // The out-of-view door walks the writers itself; every other leaving-view pass hands on.
   const leafCreated = await withCompactionActivity(agentId, async () => outOfView
     ? pass(modelId) : (await eachWriter(agentId, modelId, pass, options?.abortSignal)).leafCreated);
@@ -587,6 +588,16 @@ function spanHoldsConversation(agentId: string, messageIds: string[]): boolean {
   return false;
 }
 
+/** The pieces `rows` are folded in, one summary each: none more than `writer` holds, nor more than its summary may
+ *  keep in this agent's view. */
+export async function leafPieces(agentId: string, writer: string, contextWindow: number, rows: Message[]): Promise<{ chunks: Message[][]; span: number; viewBudget: number; keepCap: number }> {
+  const own = ownModel(agentId);
+  const viewBudget = own ? await measured(agentId, contextWindow, own).then((m) => m.view.budgetTokens, () => 0) : 0;
+  const keepCap = leafKeepCap(viewBudget, undefined, modelCharsPerToken(writer));   // in the writer's tokens
+  const span = Math.min(getLeafChunkTokens(), summaryRoom(writer), Math.ceil(keepCap / summaryShare()));
+  return { chunks: chunkMessages(rows, span), span, viewBudget, keepCap };
+}
+
 export async function runLeafCompaction(
   agentId: string,
   modelId: string,
@@ -599,6 +610,7 @@ export async function runLeafCompaction(
     floorRows?: number;
     /** Set when a row was more than this writer holds, so the fallback can offer it to one that can. */
     left?: LeftBehind;
+    unsplit?: boolean;
   },
 ): Promise<number> {
   const cw = contextWindow ?? 200000;
@@ -609,13 +621,8 @@ export async function runLeafCompaction(
     return 0;
   }
 
-  const room = summaryRoom(modelId);
-  if (room <= 0) return 0;
-  const own = ownModel(agentId);
-  const viewBudget = own ? await measured(agentId, cw, own).then((m) => m.view.budgetTokens, () => 0) : 0;
-  const keepCap = leafKeepCap(viewBudget, undefined, modelCharsPerToken(modelId));   // in the writer's tokens
-  const span = Math.min(getLeafChunkTokens(), room, Math.ceil(keepCap / summaryShare()));
-  const chunks = chunkMessages(uncompacted, span);
+  if (summaryRoom(modelId) <= 0) return 0;
+  const { chunks, span, viewBudget, keepCap } = await leafPieces(agentId, modelId, cw, uncompacted);
   const inputBudget = Math.max(0, span - Math.min(getLeafTargetTokens(), keepCap));
   const writerWasAnswering = !writerPassedOver(modelId, agentId);
 
@@ -681,7 +688,7 @@ export async function runLeafCompaction(
       // drain retries it; a placeholder here would be a lie about a span the summariser never read.
       if (!summary.ok) {
         if (summary.tooBig) {   // not dialled, more than it can hold: halved; a single row is left for a writer that can
-          if (chunk.length > 1 && !summary.noRoom) { const at = splitIndexAtGroupEdge(chunk); chunks.unshift(chunk.slice(0, at), chunk.slice(at)); }
+          if (chunk.length > 1 && !summary.noRoom && !opts?.unsplit) { const at = splitIndexAtGroupEdge(chunk); chunks.unshift(chunk.slice(0, at), chunk.slice(at)); }
           else if (opts?.left) opts.left.notTaken = true;
           if (summary.noRoom) break;   // this writer cannot run now; nothing is halved, the rest waits
           continue;
