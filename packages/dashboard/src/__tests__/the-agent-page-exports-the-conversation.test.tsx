@@ -2,7 +2,7 @@
 // API's blob to the browser under the API's filename; a failed answer saves nothing.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { ReactElement } from 'react';
 
@@ -11,9 +11,11 @@ vi.mock('../lib/api', async () => {
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 vi.mock('../lib/save-file', () => ({ saveBlobAs: vi.fn() }));
+const toast = vi.hoisted(() => ({ calls: [] as Array<{ level: string; message: string }> }));
 vi.mock('../hooks/useToast', async () => {
   const { fakeToast } = await import('./helpers/frames');
   const stub = fakeToast();
+  toast.calls = stub.calls;
   return { useToast: () => stub.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
 });
 
@@ -49,8 +51,8 @@ describe('the agent page exports the conversation', () => {
     render(tree());
     const button = await screen.findByText('Export conversation');
     await act(async () => { button.click(); await Promise.resolve(); });
+    await waitFor(() => expect(saveBlobAs).toHaveBeenCalledWith(blob, 'Config-One.txt'));
     expect(api.exportConversation).toHaveBeenCalledWith('a');
-    expect(saveBlobAs).toHaveBeenCalledWith(blob, 'Config-One.txt');
   });
 
   it('a failed answer saves nothing', async () => {
@@ -59,6 +61,7 @@ describe('the agent page exports the conversation', () => {
     render(tree());
     const button = await screen.findByText('Export conversation');
     await act(async () => { button.click(); await Promise.resolve(); });
+    await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'Agent not found' }));
     expect(saveBlobAs).not.toHaveBeenCalled();
   });
 });

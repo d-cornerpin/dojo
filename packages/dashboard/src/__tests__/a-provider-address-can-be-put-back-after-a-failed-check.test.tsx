@@ -48,6 +48,7 @@ describe('a provider address whose check failed', () => {
     await waitFor(() => expect(api.getProviders).toHaveBeenCalledTimes(2));
     await saveAddress(NEW, OLD);
     await waitFor(() => expect(api.updateProvider).toHaveBeenLastCalledWith('box', { baseUrl: OLD }));
+    await screen.findByText(/the connection did not answer/);
     expect(server.baseUrl).toBe(OLD);
   });
 

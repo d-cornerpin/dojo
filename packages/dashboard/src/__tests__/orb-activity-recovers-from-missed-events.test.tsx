@@ -1,7 +1,7 @@
 // The orb's task glyph recovers from frames missed while the socket was down, ignores job lists
 // that arrive out of order, and is told again when the orb engine is replaced.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render, act, waitFor } from '@testing-library/react';
 
 const mk = vi.hoisted(() => () => ({ startTask: vi.fn(), endTask: vi.fn(), setEmotion: vi.fn() }));
 const state = vi.hoisted(() => ({ orb: null as unknown as { startTask: ReturnType<typeof vi.fn>; endTask: ReturnType<typeof vi.fn>; setEmotion: ReturnType<typeof vi.fn> } }));
@@ -67,23 +67,24 @@ describe('the orb activity hook', () => {
   it('tells a replaced orb engine about the running job again', async () => {
     jobs.mockResolvedValue({ ok: true, data: [{ id: 'j1', kind: 'image' }] });
     const { rerender } = render(<Probe />);
-    await settle();
-    expect(state.orb.startTask).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(state.orb.startTask).toHaveBeenCalledTimes(1));
     const fresh = mk();
     state.orb = fresh;
     rerender(<Probe />);
-    await settle();
-    expect(fresh.startTask).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fresh.startTask).toHaveBeenCalledTimes(1));
   });
 
   it('follows the Dreamer and Healer ids from settings, not fixed names', async () => {
     render(<Probe />);
-    await settle();
+    // Sent again until the glyph starts: the hook knows the role ids only once the settings have answered.
+    await waitFor(() => {
+      act(() => emitFrame('agent:status', { agentId: 'dz-1', status: 'working' }));
+      expect(state.orb.startTask).toHaveBeenCalledWith('dreamer', expect.anything());
+    });
+    act(() => emitFrame('agent:status', { agentId: 'dz-1', status: 'idle' }));
+    state.orb.startTask.mockClear();
     act(() => emitFrame('agent:status', { agentId: 'dreamer', status: 'working' }));
     expect(state.orb.startTask).not.toHaveBeenCalled();   // a literal name that is not the role id means nothing
-    act(() => emitFrame('agent:status', { agentId: 'dz-1', status: 'working' }));
-    expect(state.orb.startTask).toHaveBeenCalledWith('dreamer', expect.anything());
-    act(() => emitFrame('agent:status', { agentId: 'dz-1', status: 'idle' }));
     act(() => emitFrame('agent:status', { agentId: 'hl-1', status: 'working' }));
     expect(state.orb.startTask).toHaveBeenLastCalledWith('healer', expect.anything());
   });
@@ -94,8 +95,7 @@ describe('the orb activity hook', () => {
     await settle();
     setReconnectCount(1);
     rerender(<Probe />);
-    await settle();
-    expect(state.orb.startTask).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(state.orb.startTask).toHaveBeenCalledTimes(1));
     expect(state.orb.startTask).toHaveBeenCalledWith('healer', expect.anything());
   });
 });

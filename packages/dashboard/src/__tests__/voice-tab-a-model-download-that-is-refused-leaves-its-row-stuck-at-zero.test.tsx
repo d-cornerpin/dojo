@@ -47,6 +47,6 @@ describe('a refused speech-model download', () => {
     render(<VoiceTab />);
     fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
     await screen.findByText('refused');
-    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Download' })).toBeTruthy();
   });
 });

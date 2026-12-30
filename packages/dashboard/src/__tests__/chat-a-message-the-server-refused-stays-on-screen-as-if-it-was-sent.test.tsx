@@ -124,7 +124,7 @@ describe('a refused chat message', () => {
     await act(async () => { refuse[0]({ ok: false, error: 'busy', status: 400 }); });
     await act(async () => { refuse[1]({ ok: false, error: 'busy', status: 400 }); });
     await act(async () => { uploaded({ ok: false, error: 'upload broke' }); });
-    expect(box().value).toBe('first words\n\nsecond words\n\nthird with a file');
+    await waitFor(() => expect(box().value).toBe('first words\n\nsecond words\n\nthird with a file'));
   });
 
   it('a sent message keeps its bubble', async () => {

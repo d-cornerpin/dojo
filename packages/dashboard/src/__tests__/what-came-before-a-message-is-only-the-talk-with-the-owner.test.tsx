@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
-import { item, press, row, serve, show, stub } from './helpers/activity';
+import { screen, waitFor } from '@testing-library/react';
+import { item, press, serve, show, stub } from './helpers/activity';
 
 const said = (id: string, role: string, content: string, more = {}) =>
   ({ id, agentId: 'helper', role, content, createdAt: '2026-06-01T09:00:00Z', ...more });
@@ -15,9 +15,9 @@ it('shows the last two owner-visible lines, never tool traffic or a contact\'s w
     said('g', 'assistant', 'An answer to the contact', { conversationId: 'k' }),
   ] });
   await show();
-  await press(row('Message 1'));
+  await press(await screen.findByRole('button', { name: /Message 1/ }));
+  const lines = () => [...document.querySelectorAll('.arrival__before p')].map((p) => p.textContent);
+  await waitFor(() => expect(lines()).toEqual(['You Which train?', 'Helper I am looking.']));
   expect(stub.history).toHaveBeenCalledWith('helper', 40, 'm1');
-  const lines = [...document.querySelectorAll('.arrival__before p')].map((p) => p.textContent);
-  expect(lines).toEqual(['You Which train?', 'Helper I am looking.']);
   expect(screen.queryByText(/secret-query|raw-result/)).toBeNull();
 });

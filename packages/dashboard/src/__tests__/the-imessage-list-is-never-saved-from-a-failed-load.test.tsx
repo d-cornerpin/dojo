@@ -47,6 +47,7 @@ describe('the iMessage approved-senders card', () => {
     await waitFor(() => expect(setSetting).toHaveBeenCalled());
     expect(setSetting.mock.calls[0][0]).toBe('imessage_approved_senders');
     expect(setSetting.mock.calls[0][2]).toBe(STORED);
+    await screen.findByText('Saved');
   });
 
   it('a refused list save shows the server message and writes nothing else', async () => {
@@ -94,6 +95,7 @@ describe('the owner star', () => {
     expect(JSON.parse(value).map((s: { is_primary: boolean }) => s.is_primary)).toEqual([false]);
     expect(opts).toEqual({ ownerChange: true });
     await waitFor(() => expect(setSetting).toHaveBeenCalledWith('imessage_default_sender', ''));
+    await screen.findByText('Saved');
   });
 
   it('declining the confirm removes nothing', async () => {
@@ -112,6 +114,7 @@ describe('the owner star', () => {
     const [, value, , opts] = setSetting.mock.calls[0];
     expect(JSON.parse(value)).toHaveLength(1);
     expect(opts).toEqual({ ownerChange: false });
+    await screen.findByText('Saved');
   });
 
   it('a list that arrives with no starred entry is shown without an owner and saved without one', async () => {
@@ -121,5 +124,6 @@ describe('the owner star', () => {
     fireEvent.click(await screen.findByText('Save'));
     await waitFor(() => expect(setSetting).toHaveBeenCalled());
     expect(JSON.parse(setSetting.mock.calls[0][1])[0].is_primary).toBe(false);
+    await screen.findByText('Saved');
   });
 });
