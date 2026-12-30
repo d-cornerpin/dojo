@@ -49,6 +49,18 @@ func owners(_ all:Bool)->[(pid:Int32,name:String)] {
         (w["kCGWindowOwnerPID"] as? Int32).map{($0,w["kCGWindowOwnerName"] as? String ?? "")}
     }
 }
+/** The windows on the screen that can be seen, front first. */
+func shownWindows()->[(number:Int,pid:Int32,box:CGRect,layer:Int)] {
+    windows().compactMap{ n in
+        guard let number=n["kCGWindowNumber"] as? Int,let pid=n["kCGWindowOwnerPID"] as? Int32,let b=n["kCGWindowBounds"] as? [String:Double],
+            let x=b["X"],let y=b["Y"],let w=b["Width"],let h=b["Height"],n["kCGWindowAlpha"] as? Double != 0 else {return nil}
+        return (number,pid,CGRect(x:x,y:y,width:w,height:h),n["kCGWindowLayer"] as? Int ?? 0)
+    }
+}
+func onDisplay(_ p:CGPoint)->Bool {
+    var id=CGDirectDisplayID(),n:UInt32=0
+    return CGGetDisplaysWithPoint(p,1,&id,&n) == .success && n>0
+}
 func program(_ pid:Int32)->NSRunningApplication? {NSRunningApplication(processIdentifier:pid)}
 func scriptable(_ app:NSRunningApplication)->Bool {
     let bundle=app.bundleURL.flatMap{Bundle(url:$0)}
@@ -105,13 +117,7 @@ func focus(_ program:Int32?,_ menu:Bool)throws->Window {
     let details=props(window,["AXTitle","AXPosition","AXSize"]), frame=rect(details)
     guard usable(frame) else {throw Fault("no_window")}
     let title=details["AXTitle"] as? String ?? ""
-    let numbers=windows().compactMap{ n->Int? in
-        guard n["kCGWindowOwnerPID"] as? Int32==pid,let b=n["kCGWindowBounds"] as? [String:Double],
-            let x=b["X"],let y=b["Y"],let w=b["Width"],let h=b["Height"] else{return nil}
-        let r=CGRect(x:x,y:y,width:w,height:h)
-        guard usable(r),ints(r)==ints(frame) else{return nil}
-        return n["kCGWindowNumber"] as? Int
-    }
+    let numbers=shownWindows().filter{$0.pid==pid && usable($0.box) && ints($0.box)==ints(frame)}.map{$0.number}
     let dialog=sheet != nil || x["AXRole"] as? String=="AXSheet" || (x["AXSubrole"] as? String ?? "").contains("Dialog")
     let target=menu ? element(a["AXMenuBar"]):window
     guard let target else {throw Fault("no_menu")}

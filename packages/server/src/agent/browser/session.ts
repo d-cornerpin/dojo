@@ -10,7 +10,7 @@ import { turnContext } from '../turn-context.js';
 import { launchOptions } from '../../services/chromium.js';
 import { fill, type Change, type Field } from '../surface/fill.js';
 import { recordAct } from '../surface/receipt.js';
-import { tookBack } from '../surface/late.js';
+import { tookBack, watch } from '../surface/late.js';
 import { type State, loadState, saveState, accounts, configureAccount } from './profiles.js';
 
 export type Tab = { id: string; page: Page; view: Observation; opener?: string; title?: string; saved?: boolean; rescue?: Promise<CDPSession | null>; };
@@ -52,8 +52,6 @@ async function held(h: Picked['handle'], action: 'type' | 'check' | 'select') {
   await h.evaluate((e) => { if (!e.isConnected) throw new Error('The control is gone.'); });
   return now;
 }
-/** The same words, whatever the letter case, spaces and signs a page writes them with. */
-const plain = (words: string) => words.toLowerCase().replace(/[\p{P}\p{S}\s]/gu, '');
 const noPage = () => new BrowserFault('No browser session. Use navigate.');
 const noWindow = () => new BrowserFault('The Mac window could not open. The original tab is still available.');
 const log = createLogger('agent-browser');
@@ -546,13 +544,9 @@ export class AgentBrowser {
       // The same control set again, or another choice of the same radio group: the earlier one is no longer what the agent wants.
       const same = await Promise.all(watched.map((f) => on.evaluate((e, old) => e === old || [e, old].every((x) => x.matches('input[type=radio], [role=radio]'))
         && (e as unknown as { name?: string; }).name === (old as unknown as { name?: string; }).name, f.on as typeof h).catch(() => false)));
-      if (plain(await state(on).catch(() => before)) === plain(before)) {
-        const first = watched[same.indexOf(true)], undone = first?.undo;
-        if (first) first.undo = () => { undone(); undo(); };
-        return;
-      }
       // Once the owner has had the page, what changed on it is theirs.
-      turn.watched = watched.filter((_, i) => !same[i]).concat({ what, on, undo, back: async () => gen === this.generation && await bounded(state(on), 650) === before });
+      watch(turn, { what, place: 'page', on, undo, back: async () => gen === this.generation && await bounded(state(on), 650) === before },
+        watched.filter((_, i) => same[i]), before, await state(on).catch(() => before));
     };
   }
   private async record(action: string, set: Pick<Change, 'what' | 'watch'>[], missed: string[] = []) {

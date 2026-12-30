@@ -76,6 +76,19 @@ private func shortcut(_ code:UInt16,_ flags:UInt64)throws {
     for (k,m) in modifierKeys where flags&m != 0 {held|=m;try postModifier(k,true,held)}
     if code<media {try postKey(code,flags,[])} else {try postMedia(Int(code-media),flags)}
 }
+/** The window of a picture is still where it was, and nothing lies over it at this point. It may need a moment to come to the front. */
+private func reachable(_ p:CGPoint,_ number:Int,_ box:[Int])throws {
+    guard onDisplay(p) else {throw Fault("off_screen")}   // macOS would press at the nearest edge
+    var why=""
+    for _ in 0..<10 {
+        let shown=shownWindows()
+        why=shown.contains{$0.number==number && ints($0.box)==box} ? "covered":"moved"
+        // From 20 on lie the Dock and the menu bar, whose windows can be as large as the screen and let a press through.
+        if why=="covered",shown.first(where:{($0.layer<20 || $0.number==number) && $0.box.contains(p)})?.number==number {return}
+        Thread.sleep(forTimeInterval:0.05)
+    }
+    throw Fault(why)
+}
 func input(_ q:Obj)throws->Obj {
     let combo=try (q["key"] as? String).map(key)
     goal=nil
@@ -91,6 +104,7 @@ func input(_ q:Obj)throws->Obj {
     if let (code,flags)=combo {try ours{try shortcut(code,flags)}}
     if let x=q["x"] as? Double,let y=q["y"] as? Double {
         let p=CGPoint(x:x,y:y), clicks=q["clicks"] as? Int ?? 0
+        if let number=q["window"] as? Int,let box=q["frame"] as? [Int] {try reachable(p,number,box)}
         try ours{try postMove(p)}
         for n in 0..<clicks {try ours{try postClick(p,q["right"] as? Bool ?? false,n+1)}}
     }

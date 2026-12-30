@@ -20,7 +20,7 @@ const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('press'), app: words.optional(), key: words }),
   z.object({ action: z.literal('hover'), x: z.number(), y: z.number() }),
   z.object({ action: z.literal('scroll'), ...point, scroll_direction: z.enum(['up', 'down']).default('down'), scroll_amount: z.number().int().min(1).max(1000).default(5) }),
-  z.object({ action: z.literal('display'), query: z.string().optional(), region: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }).optional() }),
+  z.object({ action: z.literal('display'), app: words.optional(), query: z.string().optional(), region: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }).optional() }),
 ]);
 export type MacAction = z.output<typeof actions>;
 
@@ -34,6 +34,7 @@ export function macCall(raw: Record<string, unknown>): MacAction | string {
       return c.action + ' needs a ref, or both x and y.';
     if (c.action === 'type' && !c.ref && !c.text && !c.key) return 'type needs text.';
     if (c.action === 'type' && c.ref && c.key) return 'A key goes to where the keyboard is, not to a ref. Nothing was done. Set the text first, then use press with key.';
+    if (c.action === 'display' && c.app && c.region) return 'display takes app or region, not both.';
     return c;
   }
   const { path: [key, step], message } = call.error.issues[0];
@@ -75,7 +76,7 @@ export const macTool: ToolDefinition = {
   name: 'mac_control',
   writes: true,
   description:
-    'Read and work the windows, keyboard and pointer of this Mac. Start with state: it lists the controls of the window in front, each with an ID such as r425 and the action it takes. Then act on an ID from the latest list, e.g. {"action":"click","ref":"r425"}. fill sets up to 20 controls in one call: {"action":"fill","fields":[{"ref":"r12","text":"Rome"},{"ref":"r15","checked":true}]}. menu lists the menu bar commands, to click one. open starts an app or brings it to the front. For what no list shows: display has a picture model describe the screen to you, with [x,y] points of what query names (a model call); then click, hover or scroll at x and y. Without a ref, type goes where the keyboard is; press sends a key. For a step only the user can do, hand_over gives them this Mac: reason says what to finish; take_back ends that. To let the user see this Mac use screen_broadcast. For a website use web_browse. When a command, a file or applescript_run can do the job, use that first.',
+    'Read and work the windows, keyboard and pointer of this Mac. Start with state: it lists the controls of the window in front, each with an ID such as r425 and the action it takes. Then act on an ID from the latest list, e.g. {"action":"click","ref":"r425"}. fill sets up to 20 controls in one call: {"action":"fill","fields":[{"ref":"r12","text":"Rome"},{"ref":"r15","checked":true}]}. menu lists the menu bar commands, to click one. open starts an app or brings it to the front. For what no list shows: display has a picture model describe the screen to you, with [x,y] points of what query names (a model call); then click, hover or scroll at x and y. With app it is only that app\'s window, and each place has an ID for one click or scroll. Without a ref, type goes where the keyboard is; press sends a key. For a step only the user can do, hand_over gives them this Mac: reason says what to finish; take_back ends that. To let the user see this Mac use screen_broadcast. For a website use web_browse. When a command, a file or applescript_run can do the job, use that first.',
   effects: [
     { kind: 'proc', from: 'derived:dojo-screen' }, { kind: 'proc', from: 'derived:screencapture' },
     { kind: 'fs_write', from: 'derived:the screenshot temp directory', aside: true },
@@ -87,8 +88,8 @@ export const macTool: ToolDefinition = {
     required: ['action'],
     properties: {
       action: { type: 'string', enum: actions.options.map((o) => o.shape.action.value) },
-      app: string('App name as apps shows it. Without it: the app in front'),
-      ref: string('ID from the latest list'),
+      app: string('App name as apps shows it. Without it: the app in front, for display the whole screen'),
+      ref: string('ID from the latest list or picture'),
       query: string('For state and menu: only lines with these words. For display: what to look for'),
       cursor: { type: 'string' },
       reason: { type: 'string' },

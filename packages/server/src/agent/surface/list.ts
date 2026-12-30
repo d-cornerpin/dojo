@@ -8,6 +8,8 @@ export const label = (v: unknown, max = 160) => {
 };
 export type Row = { text: string; key: string; role: string; name: string; ref?: string; disabled: boolean; urgent: boolean; near?: string; listed?: boolean; value?: string; };
 let serial = randomInt(10000, 900000);
+/** An ID that was never given before. */
+export const nextRef = () => 'r' + ++serial;
 /** The roles that take a text, a state or a choice; any other act goes to any control. */
 const takes = { text: /^(textbox|searchbox|combobox|spinbutton)$/, checked: /^(checkbox|radio|switch)$/, option: /^(combobox|listbox)$/ };
 const plain = (s: string) => s.toLowerCase().replace(/[\s:*]+/g, ' ').trim();
@@ -60,7 +62,7 @@ export abstract class Surface<T extends Row = Row> {
     const lines: string[] = [];
     let used = 0;
     for (const row of ordered.slice(offset)) {
-      const k = 'r' + ++serial;
+      const k = nextRef();
       const changed = !!this.prior.size && !this.prior.has(row.key);
       // What a frame is still sending is shown without a ref: a second press would send it twice.
       const offered = !!row.ref && !(await this.isSending(row.ref));
@@ -99,7 +101,7 @@ export abstract class Surface<T extends Row = Row> {
       : await this.isSending(one.ref!) ? 'Still being sent, so check for confirmation before repeating: ' : '';
     if (why) throw new SurfaceFault(why + JSON.stringify(name) + '. Nothing was done.' + (two ? ' Choose one by its ref.' : '') + '\n' +
       await this.read(two && found.every((r) => r.name === one.name) ? JSON.stringify(one.name) : ''));
-    act.ref = [...this.shown].find(([, r]) => r.key === one.key)?.[0] ?? 'r' + ++serial;
+    act.ref = [...this.shown].find(([, r]) => r.key === one.key)?.[0] ?? nextRef();
     this.shown.set(act.ref, one);
   }
   protected async resolve(ref?: string, selector?: string) {

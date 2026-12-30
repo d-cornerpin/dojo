@@ -16,6 +16,8 @@ const shapes = {
     app: z.string(), title: z.string(), sheet: z.string().optional(), rows: z.array(row).max(2500),
     unanswered: z.number().int(), omitted: z.number().int(), hiddenPage: z.boolean().optional(),
   }),
+  window: z.object({ app: z.string(), frame: row.shape.frame, number: z.number().int().optional() }),
+  held: z.object({ rows: z.array(row).max(100) }),
   inspect: z.object({ rows: z.array(row).min(1).max(2500) }),
   act: z.object({
     status: z.enum(['already', 'changed', 'reformatted', 'unchanged', 'gone', 'sent']),
@@ -31,12 +33,12 @@ type Op = keyof typeof shapes;
 export type Reply<T extends Op> = z.output<(typeof shapes)[T]>;
 export type Target = z.output<typeof row>;
 
-/** A person's hand is on the app. */
-export class PersonFault extends SurfaceFault { }
 const UNCERTAIN = 'The app did not answer in time. It may have happened. Use state before repeating.';
 const STOPPED = 'Stopped. The last act may have happened. Use state.';
 const person = (begun?: boolean) => 'A person is using the Mac right now, so this step ' + (begun ? 'stopped part way. Look at what is there before you repeat it.' : 'was not done.')
   + ' You can go on at once: your next calls in this turn go on beside them.';
+/** A person's hand is on the app. */
+export class PersonFault extends SurfaceFault { constructor(readonly begun = false) { super(person(begun)); } }
 export const FAULTS: Record<string, string> = {
   no_app: 'No app is in front. Use apps, then state with app.',
   missing: 'This app is not running, or its name is different. Use apps for the names, or open.',
@@ -51,6 +53,9 @@ export const FAULTS: Record<string, string> = {
   unsupported: 'This control does not take that action. This step was not done. Use the action shown beside it.',
   stale: 'STALE. The app or the control changed. This step was not done. Use state.',
   key: 'Unknown key. Nothing was sent. Give one key, with its modifiers before it: return, escape, arrow-down, f5, cmd+shift+z.',
+  moved: 'The window moved, closed or changed its size since that picture. Nothing was clicked. Use display with app for a new picture.',
+  covered: 'Another window lies over that place. Nothing was clicked. Use display without app to see what lies there.',
+  off_screen: 'That place of the window is off the screen. Nothing was clicked. Move the window onto the screen, then use display with app for a new picture.',
   cancelled: STOPPED,
 };
 const SETTINGS = 'System Settings, Privacy & Security, "Device Control and Data Access" (older macOS: "Accessibility")';
@@ -123,7 +128,7 @@ async function ask<T extends Op>(op: T, args: Record<string, unknown>, ms: numbe
   finally { await afterItsEnd(helper, op); }
   const head = z.object({ id: z.literal(id), error: z.string().optional(), begun: z.boolean().optional(), front: z.string().optional() }).safeParse(answer);
   const error = head.data?.error;
-  if (error === 'person') throw new PersonFault(person(head.data?.begun));
+  if (error === 'person') throw new PersonFault(head.data?.begun);
   if (error === 'front') throw new SurfaceFault(JSON.stringify(args.app) + ' is not in front: ' + (head.data?.front ? JSON.stringify(label(head.data.front)) + ' is. ' : 'no app is. ')
     + (head.data?.begun ? 'This step stopped part way. Look at what is there before you repeat it.' : 'Nothing was sent. Use apps for the names.'));
   if (error === 'no_accessibility') throw new SurfaceFault(hadAccess

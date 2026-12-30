@@ -130,6 +130,21 @@ def front(scene,**kw):
 check('an app that does not come to the front gets no key, and the one in front is named',front(two,app='Notes',key='cmd+s')==('front','Trips',False,[]))
 check('nor one that is not there',front(two,app='Nowhere',text='x')==('front','Trips',False,[]))
 check('another app that comes in front stops a text part way',front(dict(two,leaves=1),app='Trips',text='x'*90)==('front','Mail',True,['text '+'x'*18]))
+check('the window of a picture is named with its number and place, and the list stays good',(lambda r:({k:v for k,v in req('window').items() if k!='id'},act(r).get('status')))(look(quiet)['rows'][0])==(dict(pid=12,title='Trip',app='Trips',frame=[-800,0,800,600],number=7),'changed'))
+check('the window of an app by its name; none and an unknown app are said',(req('window',app='Notes',scene=two).get('pid'),req('window',app='Nots').get('error'),req('window',scene=dict(quiet,closed=1)).get('error'))==(31,'missing','no_window'))
+check('two windows at one place have no number','number' not in req('window',scene=dict(quiet,numbers=[7,8])))
+at=dict(app='Trips',window=7,frame=[-800,0,800,600],x=-400.0,y=300.0,clicks=1)
+pic=lambda *shown,**kw:sends(dict(two,shown=[list(w) for w in shown],**kw.pop('world',{})),**dict(at,**kw))
+trip=(7,0,-800,0,800,600);done=('sent',['move -400,300','left 1'],0)
+check('a place in a picture is pressed, on a display left of the main one too',pic(trip)==done)
+check('a window that moved, changed its size or closed: nothing is sent',[pic(*w) for w in [[(7,0,-790,0,800,600)],[(7,0,-800,0,800,580)],[]]]==[('moved',[],0)]*3)
+check('another window over the place: nothing is sent; one beside it does not matter',(pic((9,0,-500,200,200,200),trip),pic((9,3,-500,200,200,200),trip),pic((9,0,-800,0,100,100),trip))==(('covered',[],0),('covered',[],0),done))
+check('a window that needs a moment to come to the front gets it',pic((9,0,-500,200,200,200),trip,world=dict(leaving=5))==done)
+check('the Dock and the menu bar, as wide as the screen, do not count',pic((9,20,-800,0,1800,800),(8,24,-800,0,800,24),trip)==done)
+half=(7,0,-1200,0,800,600);cut=dict(frame=[-1200,0,800,600])
+check('a window partly off the screen: its places on the screen are pressed, the others are not',(pic(half,x=-700.0,**cut),pic(half,x=-1000.0,**cut))==(('sent',['move -700,300','left 1'],0),('off_screen',[],0)))
+check('a window over two displays has places on both',(pic((7,0,-300,0,800,600),frame=[-300,0,800,600],x=-100.0)[0],pic((7,0,-300,0,800,600),frame=[-300,0,800,600],x=200.0)[0])==('sent','sent'))
+check('a click at a point of the screen asks for no window',sends(dict(quiet,shown=[]),x=5000.0,y=5.0,clicks=1)[0]=='sent')
 check('without an app the keys go to the one in front',sends(dict(two,front=99),key='tab')[0]=='sent')
 time.sleep(.03)
 check('a hand on the Mac stops the switch too',(req('input',scene=dict(two,comes=0,remote=0),app='Notes',key='tab').get('error'),facts()['opened'])==('person',[]))
@@ -207,6 +222,19 @@ for label,change in [('another window in front',dict(win=9)),('a sheet over it',
  first=act(r[0],'type','LIS')['status']
  got=act(r[1],'type','OPO',scene=dict(s,**change)).get('error')
  check(label+' between two fields: the second is not written',first=='changed' and got in ('stale','no_window') and facts()['writes']==n+1 and inspect(r).get('error')==got)
+def held(rows,**kw):return [(x['name'],x.get('value','')) for x in req('held',tokens=[r['token'] for r in rows],**kw)['rows']]
+s=scene(dict(field,title='From',value=''),dict(field,title='To',value=''),dict(box,title='News',value='1'));r=look(s)['rows']
+act(r[0],'type','LIS');act(r[1],'type','OPO');act(r[2],'check','0')
+s['nodes'][2]['value']='';s['nodes'][3]['value']='OPO';s['nodes'][4]['value']='0'
+look(s);walks=facts()['writes']
+check('controls that were set are found again after a new list, whatever is in front',held(r,scene=dict(s,win=9,front=99))==[('From',''),('To','OPO'),('News','0')] and facts()['writes']==walks)
+check('one that was not set is not kept',held(look(s)['rows'])==[])
+check('a closed, hidden or frozen window answers nothing',[held(r,scene=dict(s,**w)) for w in [dict(closed=1),dict(shown=[]),dict(frozen=1)]]==[[]]*3)
+check('a window that moved is still read',len(held(r,scene=dict(s,nodes={k:dict(v,box=[100,100,100,22]) if k in (2,3,4) else v for k,v in s['nodes'].items()},shown=[[7,0,50,0,800,600]])))==3)
+s['nodes'][3]['title']='Cc';check('another control under the same handle is not that one',[n for n,_ in held(r,scene=s)]==['From','News'])
+s['nodes'][2]['secure']=True;n=facts()['secretReads'];check('one that turned secure is not read',[x for x,_ in held(r,scene=s)]==['News'] and facts()['secretReads']==n)
+del s['nodes'][2]['secure'];again=look(s)['rows'];act(again[0],'type','FAO')
+check('set again, a control answers only for its newest token',(held(r[:1]),held(again[:1]))==([],[('From','FAO')]))
 r=look(scene(dict(field,title='To',value='')))['rows'][0];n=facts()['writes']
 check('a field that moved is not written',act(r,'type','OPO',scene=scene(dict(field,title='To',value='',box=[-740,140,100,22]))).get('error')=='changed' and facts()['writes']==n)
 def rss():return int(subprocess.check_output(['ps','-o','rss=','-p',str(p.pid)]).strip())

@@ -80,7 +80,7 @@ export function identicalCallSignature(tool: string, args: unknown): string {
 
 /** The result with clock-shaped text masked, and fence codes and the IDs of a page or window out, so none makes an answer new; counts and other ids stay. */
 export function fingerprint(text: string, blocks?: unknown, tool?: string): string {
-  const masked = maskClock(stripFenceCodes(tool === 'web_browse' || tool === 'mac_control' ? text.replace(/\[r\d+\]|\bcursor p\d+\b/g, '#') : text)).replace(/\s+/g, ' ');
+  const masked = maskClock(stripFenceCodes(tool === 'web_browse' || tool === 'mac_control' ? text.replace(/\[r\d+\]|\bcursor p\d+/g, '#') : text)).replace(/\s+/g, ' ');
   return createHash('sha1').update(masked + (blocks ? stripFenceCodes(JSON.stringify(blocks)) : '')).digest('hex').slice(0, 16);
 }
 

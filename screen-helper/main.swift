@@ -4,7 +4,9 @@ import Foundation
 typealias Obj = [String:Any]
 struct Fault:Error { let code:String; init(_ code:String){self.code=code} }
 struct Window {
-    let el:Element, app:String, title:String, pid:Int32, box:[Int], sheet:String?, numbers:[Int]
+    let el:Element, app:String, title:String, pid:Int32
+    var box:[Int]
+    let sheet:String?, numbers:[Int]
 }
 struct Info {
     let role:String, subrole:String, title:String, label:String?, placeholder:String?
@@ -99,10 +101,15 @@ func apps()->[Obj] {
     return owners(false).filter{seen.insert($0.pid).inserted}.compactMap{ o in asked{program(o.pid)} }
         .map{["name":$0.localizedName ?? "","front":$0.isActive,"scriptable":scriptable($0)]}
 }
-func target()throws->Window {
-    guard let selected else {return try focus(nil,menu)}
-    guard let pid=appNamed(selected) else {throw Fault("missing")}
-    return try focus(pid,menu)
+func target(_ app:String?=selected,_ bar:Bool=menu)throws->Window {
+    guard let app else {return try focus(nil,bar)}
+    guard let pid=appNamed(app) else {throw Fault("missing")}
+    return try focus(pid,bar)
+}
+func face(_ w:Window)->Obj {
+    var r:Obj=["pid":w.pid,"title":w.title,"app":w.app,"frame":w.box]
+    if w.numbers.count==1 {r["number"]=w.numbers[0]}
+    return r
 }
 
 func read(_ q:Obj)throws->Obj {
@@ -113,9 +120,8 @@ func read(_ q:Obj)throws->Obj {
     let w=try target()
     window=w
     let rows=scan(w).map{ c -> Obj in serial+=1;saved[serial]=c;return c.render(serial) }
-    var reply:Obj=["pid":w.pid,"title":w.title,"app":w.app,"frame":w.box,"rows":rows,"unanswered":unanswered,"omitted":omitted]
+    var reply=face(w).merging(["rows":rows,"unanswered":unanswered,"omitted":omitted]){$1}
     if let s=w.sheet {reply["sheet"]=s}
-    if w.numbers.count==1 {reply["number"]=w.numbers[0]}
     if !page && omitted==0 && !menu && w.sheet==nil && hidesPages(w.pid) {reply["hiddenPage"]=true}
     return reply
 }
@@ -127,6 +133,24 @@ func type(_ el:Element,_ text:String,_ other:Element?)throws->Bool {
     guard editing,let other else {return false}
     let left=focusField(other)
     return focusField(el) && left
+}
+/** The controls that were set last, with their windows: `held` finds them again after any number of reads. */
+var kept=[(token:Int,at:Window,c:Control)]()
+/** What these controls hold now, whatever is in front. One that is gone, hidden or out of sight is not in the answer. */
+func held(_ tokens:[Int])->Obj {
+    deadline=ProcessInfo.processInfo.systemUptime+1.12
+    defer { deadline=Double.infinity }
+    let shown=shownWindows()
+    var walks=[Element:[Control]]()
+    return ["rows":kept.filter{tokens.contains($0.token)}.compactMap{ k->Obj? in
+        if walks[k.at.el]==nil {
+            var w=k.at
+            let there=shown.first{w.numbers.contains($0.number)}
+            if let there {w.box=ints(there.box)}
+            walks[k.at.el]=there==nil && !w.numbers.isEmpty ? []:scan(w)
+        }
+        return walks[k.at.el]!.first{$0.el==k.c.el && $0.info.role==k.c.info.role && $0.name==k.c.name && !$0.info.secure}?.render(k.token)
+    }]
 }
 func act(_ q:Obj)throws->Obj {
     guard let before=window,let kind=q["kind"] as? String else {throw Fault("stale")}
@@ -159,6 +183,11 @@ func act(_ q:Obj)throws->Obj {
     if person(w){throw Fault("person")}
     let childCount=kind=="click" ? children(c.el,false).count:0
     reply=["acted":true,"status":"unchanged"]
+    if kind != "click" {   // set again, a control has only its newest token
+        kept.removeAll{$0.c.el==c.el}
+        kept.append((token,w,c))
+        if kept.count>100 {kept.removeFirst()}
+    }
     if kind=="type" {
         let other=all.first{$0.el != c.el && $0.info.editable && $0.info.enabled && !$0.info.secure && $0.info.role != "AXComboBox"}
         reply["taken"]=try type(c.el,text,other?.el)
@@ -209,6 +238,8 @@ func handle(_ q:Obj)throws->Obj {
     switch op {
     case "open": guard openApp(q["app"] as? String ?? "") else {throw Fault("missing")};return ["status":"opened"]
     case "read": return try read(q)
+    case "window": return face(try target(q["app"] as? String,false))
+    case "held": return held(q["tokens"] as? [Int] ?? [])
     case "act": return try act(q)
     case "input": return try input(q)
     case "release": releaseModifiers();return ["status":"released"]

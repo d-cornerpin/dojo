@@ -1,11 +1,14 @@
 // `mac_control`: the windows of Mac apps as one list of controls, looked at and worked through the resident helper.
 import { outsideSpan } from '../../tools/external-content.js';
 import { type Change, type Field, byWords, fill } from '../surface/fill.js';
-import { screenRead } from '../surface/picture.js';
+import { tookBack, watch } from '../surface/late.js';
+import { type Named, screenRead } from '../surface/picture.js';
 import { recordAct } from '../surface/receipt.js';
-import { type Row, Surface, SurfaceFault, label } from '../surface/list.js';
+import { type Row, Surface, SurfaceFault, label, nextRef } from '../surface/list.js';
 import { actingOnScreen } from '../../screen-share/work.js';
 import { isPrimaryAgent } from '../../config/platform.js';
+import { getEffectiveVisionModel } from '../../services/vision-model.js';
+import { bounded } from '../browser/control.js';
 import { endMacRequest, handMacOver, macRequests } from '../browser/handoff.js';
 import { untilUserStop } from '../stop-waiters.js';
 import { type TurnContext, turnContext } from '../turn-context.js';
@@ -13,7 +16,7 @@ import { type MacAction, macCall, macLooks } from './contract.js';
 import { atDesk, leaveDesk } from './desk.js';
 import { FAULTS, PersonFault, type Reply, type Target, generation, request } from './helper.js';
 
-type Ask = <T extends 'read' | 'inspect' | 'act' | 'apps' | 'open' | 'input'>(op: T, args?: Record<string, unknown>, ms?: number) => Promise<Reply<T>>;
+type Ask = <T extends 'read' | 'inspect' | 'act' | 'apps' | 'open' | 'input' | 'window'>(op: T, args?: Record<string, unknown>, ms?: number) => Promise<Reply<T>>;
 type Scope = { app?: string; menu?: boolean };
 type Entry = Row & { target: Target; takes: '' | 'text' | 'checked' | 'option' };
 const ROLES: Record<string, string> = {
@@ -56,11 +59,18 @@ class Mac extends Surface<Entry> {
   private window!: Reply<'read'>;
   private scope: Scope = {};
   private about = '';
+  /** The window the latest picture shows, until an agent acts or the turn ends, and the places named in it. */
+  shot?: { app: string; window: number; frame: number[] };
+  private places = new Map<string, Named>();
+  /** The controls asked about at this moment: one question to the helper answers for all of them. */
+  private asked?: { tokens: number[]; reply: Promise<Reply<'held'>> };
+  constructor(private readonly id: string) { super(); }
   /** Acted on without a visible result: the next list shows it without an ID, so that it is not done twice. */
   quiet?: Entry;
+  private field(r: Entry) { return [this.window.app, r.role, r.near, r.name]; }
   /** Whether the app may not have this field's text yet; `taken` sets it. */
   unsaved(r: Entry, taken?: boolean) {
-    const field = JSON.stringify([this.window.app, r.role, r.near, r.name]);
+    const field = JSON.stringify(this.field(r));
     if (taken !== undefined) untaken[taken ? 'delete' : 'add'](field);
     return untaken.has(field);
   }
@@ -73,14 +83,15 @@ class Mac extends Surface<Entry> {
     return [label(w.app) + ' · ' + label(w.title, 300), w.sheet !== undefined && 'Dialog: ' + label(w.sheet, 300), this.about].filter(Boolean).join('\n');
   }
   private notes() {
-    const w = this.window;
+    const w = this.window, short = w.hiddenPage || w.omitted || !w.rows.some((r) => r.press || r.editable);
     return [
-      w.hiddenPage && 'Part of this window is drawn as a web page, and its controls cannot be listed here. If it is a website, open it with web_browse. If it is the app itself, use display, then click at x and y.',
-      w.omitted && 'Some controls are missing from this list: the window has too many. Use display for the rest.',
+      w.hiddenPage && 'Part of this window is drawn as a web page, and its controls cannot be listed here. If it is a website, open it with web_browse.',
+      w.omitted && 'Some controls are missing from this list: the window has too many.',
       w.unanswered && w.unanswered + ' parts of the window did not answer. Use state again in a few seconds.',
+      short && getEffectiveVisionModel(this.id) && 'For what this list does not show, use display with app: a picture of this window, with IDs to click.',
     ].filter(Boolean).map((n) => '\n' + n).join('');
   }
-  protected override stale() { return new SurfaceFault('STALE. This is not from your latest list. Use state and choose again.'); }
+  protected override stale() { return new SurfaceFault('STALE. This is not from your latest list or picture, or the screen was used since that picture. Use state, or display for a new picture, and choose again.'); }
   /** Without a scope: the window of the app looked at last. `about` is the act before, in the app's words,
    *  so that they stand in the one part that is marked as the app's. */
   async show(ask: Ask, scope: Scope = { app: this.scope.app }, about = '', query = '', cursor?: string) {
@@ -90,6 +101,45 @@ class Mac extends Surface<Entry> {
     const view = await this.read(query, cursor);
     this.quiet = undefined;
     return view + this.notes();
+  }
+  /** A picture of one window. Its places are good for one act: what the act changes is not in the picture. */
+  async picture({ number, frame, app: name }: Reply<'window'>, query?: string) {
+    this.shot = undefined;
+    if (!number) throw new SurfaceFault('This window cannot be pictured on its own: it is not on the screen, or another one lies exactly there. Use open with app and try again, or display without app.');
+    const [x, y, width, height] = frame;
+    return screenRead(this.id, { query, window: { id: number, box: { x, y, width, height }, ids: (points) => {
+      this.shot = { app: name, window: number, frame };
+      turnContext(this.id)?.atEnd.set('picture', () => { this.shot = undefined; });
+      this.places = new Map(points.map((p) => [nextRef(), p]));
+      return [...this.places].map(([ref, [what, px, py]]) => `[${ref}] ${label(what)}` + (points.filter((p) => p[0] === what).length > 1 ? ` (at ${px}, ${py})` : '')).join(', ');
+    } } });
+  }
+  place(ref?: string) { return this.shot && ref ? this.places.get(ref) : undefined; }
+  override meaning(id: string) { return this.places.get(id)?.[0] ?? super.meaning(id); }
+  /** What one agent did may have changed the window in another's picture too. */
+  override spend() { super.spend(); for (const m of macs.values()) m.shot = undefined; }
+  /** To the end of the turn: the app may take back what it was seen to hold. Once a person has worked beside the agent, a change may be theirs. */
+  watch(r: Entry, wanted: string, what: string, undo: () => void) {
+    const turn = turnContext(this.id), { token, value: before = '' } = r.target, life = generation();
+    if (!turn) return;
+    // Another choice among radio buttons undoes the first one, and which of them belong together is not known.
+    const on = JSON.stringify(r.role === 'radio' ? [this.window.app, r.role] : this.field(r));
+    const back = async () => {
+      if (turn.goesOnBesideOwner || life !== generation()) return false;
+      const now = await this.now(token);
+      return !!now && (now.value ?? '') === before;
+    };
+    watch(turn, { what, place: 'app', on, undo, back }, (turn.watched ?? []).filter((f) => f.on === on), before.slice(0, 80), wanted.slice(0, 80));
+  }
+  private async now(token: number) {
+    const tokens: number[] = [], stop = new AbortController();
+    const all = this.asked ??= { tokens, reply: Promise.resolve().then(() => {
+      this.asked = undefined;
+      // In the screen's order, but the reply does not wait for another agent's turn: then nothing is said.
+      return bounded(atDesk(this.id, undefined, false, stop, () => request('held', { tokens })), 1500).finally(() => stop.abort());
+    }) };
+    all.tokens.push(token);
+    return (await all.reply).rows.find((r) => r.token === token);
   }
   tokens(refs: string[]) { return refs.flatMap((r) => this.shown.get(r)?.target.token ?? []); }
   async pick(ref: string, ask: Ask, look?: Look) {
@@ -101,8 +151,10 @@ class Mac extends Surface<Entry> {
     this.check(expected, now, await this.capture(), false);
     return { ...expected, frame: now.target.frame };
   }
-  /** The middle of a control on the screen. An app looked at by its name must be in front, so that no other window lies there. */
+  /** The middle of a control on the screen, or a place in the picture. An app looked at by its name must be in front, so that no other window lies there. */
   async point(ref: string, ask: Ask) {
+    const place = this.place(ref);
+    if (place) return { x: place[1], y: place[2], ...this.shot! };
     const { frame: [x, y, w, h] } = await this.pick(ref, ask);
     if (this.scope.menu) throw new SurfaceFault('A command of the menu bar takes only a plain click.');
     return { x: x + w / 2, y: y + h / 2, app: this.scope.app && this.window.app };
@@ -113,7 +165,7 @@ let helperLife = -1;
 /** Each agent has a list of its own, and its app. All of them end with the helper that gave the IDs. */
 function listOf(id: string): Mac {
   if (helperLife !== generation()) { macs.clear(); helperLife = generation(); }
-  return macs.get(id) ?? macs.set(id, new Mac()).get(id)!;
+  return macs.get(id) ?? macs.set(id, new Mac(id)).get(id)!;
 }
 /** For the repeat rule: a call by its controls' words, and what an act left in the window. */
 export const countedArgs = (agentId: string, args: Record<string, unknown>) => byWords(args, (id) => listOf(agentId).meaning(String(id)));
@@ -125,7 +177,7 @@ const begun = new WeakSet<TurnContext>();
 function helperFor(id: string, signal: AbortSignal): Ask {
   const turn = turnContext(id);
   return async (op, args, ms) => {
-    const begin = op !== 'apps' && (!turn || !begun.has(turn));
+    const begin = op !== 'apps' && op !== 'window' && (!turn || !begun.has(turn));
     if (begin && turn) begun.add(turn);
     try { return await request(op, { ...args, begin, anyway: turn?.goesOnBesideOwner }, signal, ms); }
     catch (e) {
@@ -177,7 +229,7 @@ async function prepare(mac: Mac, f: Partial<Field> & { ref: string }, ask: Ask, 
       told = undefined;
       return holds(value) || reads(value);
     },
-    watch: async () => { },
+    watch: async (name, undo) => mac.watch(row, wanted, name, undo),
     close: async () => { },
   } satisfies Change & Record<string, unknown>;
 }
@@ -191,7 +243,10 @@ async function act(id: string, a: Extract<MacAction, { action: 'click' | 'type' 
   if (now === null) return 'Typed. Its text is hidden, so it was not read back.';
   done.about += now === true ? ' is ' + c.wanted + ' now, was ' + c.was : ' is ' + JSON.stringify(now) + ' now, asked for ' + c.wanted;
   if (now === true) {
-    if (!done.unsaved.length) recordAct(id, 'mac_control', a.action === 'check' && !a.checked ? 'uncheck' : a.action, [c.what]);
+    if (!done.unsaved.length) {
+      const undo = recordAct(id, 'mac_control', a.action === 'check' && !a.checked ? 'uncheck' : a.action, [c.what]);
+      await c.watch(c.what, () => undo(c.what));
+    }
     return 'Set and read back.';
   }
   if (a.action === 'type' && now) return 'The app changed the text.';
@@ -203,13 +258,14 @@ type Hand = Extract<MacAction, { action: 'press' | 'hover' | 'scroll' | 'click' 
 /** Keys, pointer and wheel as a hand uses them: they reach what lies there, so nothing is read back. */
 async function byHand(mac: Mac, a: Hand, ask: Ask): Promise<string> {
   const at = 'ref' in a && a.ref ? await mac.point(a.ref, ask) : 'x' in a ? { x: a.x, y: a.y } : { app: 'app' in a ? a.app : undefined };
+  const shot = mac.shot;
   mac.spend();
   const text = a.action === 'type' && a.text ? a.text : undefined, key = 'key' in a ? a.key : undefined;
   const { focus } = await ask('input', {
     ...at, text, key,
     ...(a.action === 'click' && { clicks: { left: 1, right: 1, double: 2, triple: 3 }[a.button], right: a.button === 'right' }),
     ...(a.action === 'scroll' && { lines: a.scroll_direction === 'up' ? a.scroll_amount : -a.scroll_amount }),
-  }, (at.app ? 15_000 : 5000) + 10 * (text?.length ?? 0));
+  }, (at.app ? 15_000 : 5000) + 10 * (text?.length ?? 0)).catch((e) => { if (e instanceof PersonFault && !e.begun) mac.shot = shot; throw e; });   // nothing was done: the picture still serves
   const place = at.x === undefined ? '' : ` at (${Math.round(at.x)}, ${Math.round(at.y!)})`;
   const did = a.action === 'click' ? `Clicked ${a.button}${place}.` : a.action === 'hover' ? `The pointer is${place}.`
     : a.action === 'scroll' ? `Scrolled ${a.scroll_direction} ${a.scroll_amount} lines${place}.`
@@ -222,12 +278,14 @@ async function perform(id: string, a: Work, signal: AbortSignal, moved = false):
   if (a.action === 'apps') return 'Apps with a window, * is in front:\n' + outsideSpan((await ask('apps')).apps.map((v) => (v.front ? '* ' : '') + label(v.name) + (v.scriptable ? ' (scriptable)' : '')).join('\n'));
   if (a.action === 'state' || a.action === 'menu') return mac.show(ask, { app: a.app, menu: a.action === 'menu' }, '', a.query, a.cursor);
   if (a.action === 'display') {
-    const seen = await screenRead(id, a);
+    const seen = await (a.app ? mac.picture(await ask('window', { app: a.app }), a.query) : screenRead(id, a));
     if (seen.startsWith('Error: ')) throw new SurfaceFault(seen.slice(7));
     return seen;
   }
-  if (a.action === 'press' || a.action === 'hover' || a.action === 'scroll' || (a.action === 'click' && (!a.ref || a.button !== 'left')) || (a.action === 'type' && !a.ref)) {
-    if (moved && !('ref' in a && a.ref) && !('app' in a && a.app)) throw new SurfaceFault('Another agent used the screen since your last step, so another window may be in front. This step was not done. Use state, then go on.');
+  const ref = 'ref' in a ? a.ref : undefined, place = mac.place(ref);
+  if (place && a.action !== 'click' && a.action !== 'scroll') throw new SurfaceFault('This is a place in a picture: it takes only click and scroll. Nothing was done. Click it, then use type without a ref.');
+  if (a.action === 'press' || a.action === 'hover' || a.action === 'scroll' || (a.action === 'click' && (!ref || place || a.button !== 'left')) || (a.action === 'type' && !ref)) {
+    if (moved && !ref && !('app' in a && a.app)) throw new SurfaceFault('Another agent used the screen since your last step, so another window may be in front. This step was not done. Use state, then go on.');
     return byHand(mac, a, ask);
   }
   if (a.action === 'open') {
@@ -246,8 +304,10 @@ async function perform(id: string, a: Work, signal: AbortSignal, moved = false):
     if (a.action !== 'fill') return await after(await act(id, { ...a, ref: a.ref! }, ask, done));
     const form = looking(ask, mac.tokens(a.fields.map((f) => f.ref!)));
     const { words, failed } = await fill(a.fields, (f) => prepare(mac, { ...f, ref: f.ref! }, ask, done, form), async () => { if (signal.aborted) throw new SurfaceFault('Stopped.'); }, fail, async (set, missed) => {
-      const kept = set.map((c) => c.what).filter((c) => !done.unsaved.includes(c));   // a text the app may not have is on record as missed
-      if (kept.length) recordAct(id, 'mac_control', 'fill', kept, [...missed, ...done.unsaved.filter((c) => !missed.includes(c))]);
+      const kept = set.filter((c) => !done.unsaved.includes(c.what));   // a text the app may not have is on record as missed
+      if (!kept.length) return;
+      const undo = recordAct(id, 'mac_control', 'fill', kept.map((c) => c.what), [...missed, ...done.unsaved.filter((c) => !missed.includes(c))]);
+      for (const c of kept) await c.watch(c.what, () => undo(c.what));
     }, 'app');
     if (failed) throw new SurfaceFault(words);
     return await after(words);
@@ -293,13 +353,19 @@ function beside(id: string, acts: boolean): string {
   return `The owner may be using this Mac now: the hand-over ${JSON.stringify(open.map((r) => r.reason).join('; '))} is still open. This call went on beside them. If they are done, use take_back.\n`;
 }
 
+/** What these acts change in a window is the agent's own doing, or the owner's. */
+const presses = (a: MacAction) => a.action === 'click' || a.action === 'press' || a.action === 'hand_over' || (a.action === 'type' && !a.ref);
+
 export async function control(id: string, args: Record<string, unknown>) {
   const call = macCall(args);
   if (typeof call === 'string') return { isError: true, content: 'Error: ' + call };
   const stop = untilUserStop(id), ac = new AbortController();
   if (stop.already) { stop.dispose(); return { isError: true, content: 'Error: Not started: the agent was stopped.' }; }
   void stop.stopped.then(() => ac.abort());
-  try { return { isError: false, content: await take(id, call, ac) }; }
-  catch (e) { return { isError: true, content: 'Error: ' + fail(e) }; }
+  try {
+    const before = presses(call) ? await tookBack(id, true) : '';
+    const said = await take(id, call, ac).then((content) => ({ isError: false, content }), (e) => ({ isError: true, content: 'Error: ' + fail(e) }));
+    return { ...said, content: said.content + before + (ac.signal.aborted ? '' : await tookBack(id)) };
+  }
   finally { stop.dispose(); }
 }

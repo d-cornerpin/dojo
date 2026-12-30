@@ -291,12 +291,12 @@ export async function runReplyFloors(
   const mayLookAgain = ctx.turnCtx.kind === 'user' && ctx.counterparty.kind === 'user'
     && !ctx.isEngineTurn && !interAgentTurn && !ctx.turnCtx.servedJob && !onLiveCall(ctx.latestUserSource, ctx.inboundChannel)
     && !state.owedInterruptGrant?.afterReply && mayHold(state.steerQueue, 'one-more-look');
-  // A field a page took back is a fact, told before any judgment of the reply is asked for; the record is corrected with no reply too.
+  // A field a page or an app took back is a fact, told before any judgment of the reply is asked for; the record is corrected with no reply too.
   const gone = result.toolCalls.length === 0 ? await tookBack(agentId) : '';
   if (gone && persistedContent && !isBareNoReplySentinel(persistedContent) && !interAgentTurn) {
     const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db }, {
       floor: 'surface-changed', text: persistedContent, unsent: !onLiveCall(ctx.latestUserSource, ctx.inboundChannel),
-      steer: fenceMarkedSpan(gone.trim(), 'web page', 'the page open in web_browse') + '\n[Engine: if your reply is right as it is, write it again and it is sent.]' });
+      steer: fenceMarkedSpan(gone.trim(), 'document', 'the page or window you set it in') + '\n[Engine: if your reply is right as it is, write it again and it is sent.]' });
     if (held) return held;
   }
   if (mayExamine(state.steerQueue)) await askReplyClaims(state, ctx, persistedContent, mayLookAgain);

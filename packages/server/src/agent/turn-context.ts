@@ -146,7 +146,7 @@ export interface TurnContext {
   /** Told once this turn that a person is using the Mac: from then on its calls go on beside them. */
   goesOnBesideOwner?: boolean;
 
-  /** Fields this turn set that the page may still take back (`surface/late.ts`). */
+  /** Fields this turn set that the page or the app may still take back (`surface/late.ts`). */
   watched?: import('./surface/late.js').Fact[];
 
   /** What is let go when this turn ends, whichever way it ends. */

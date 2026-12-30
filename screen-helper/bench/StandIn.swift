@@ -32,6 +32,15 @@ func focus(_ program:Int32?,_ menu:Bool)throws->Window {
     return Window(el:win,app:"Trips",title:world["title"] as? String ?? "Trip",pid:program ?? 12,box:[-800,0,800,600],
         sheet:world["sheet"] as? String, numbers:world["numbers"] as? [Int] ?? [7])
 }
+// "shown": the windows on the screen, front first, as [number, layer, x, y, width, height]; the first one leaves after "leaving" looks.
+// "displays": where a point can be pressed.
+func shownWindows()->[(number:Int,pid:Int32,box:CGRect,layer:Int)] {
+    if let n=world["leaving"] as? Int {world["leaving"]=n>0 ? n-1:nil;if n==0 {world["shown"]=Array((world["shown"] as! [[Double]]).dropFirst())}}
+    return (world["shown"] as? [[Double]] ?? [[7,0,-800,0,800,600]]).map{(Int($0[0]),12,CGRect(x:$0[2],y:$0[3],width:$0[4],height:$0[5]),Int($0[1]))}
+}
+func onDisplay(_ p:CGPoint)->Bool {
+    (world["displays"] as? [[Double]] ?? [[-800,0,800,600],[0,0,1000,800]]).contains{CGRect(x:$0[0],y:$0[1],width:$0[2],height:$0[3]).contains(p)}
+}
 func attributes(_ el:Element) -> Info? {
     let n = node(el)
     if world["frozen"] != nil { unanswered += 1; return nil }

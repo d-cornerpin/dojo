@@ -69,7 +69,7 @@ describe('a filled field and the task', () => {
     const turn = openTurnContext(WORKER);
     turn.servedWork = { taskId: TASK, runId: null, taskKind: null, originConvKey: null };
     const undo = recordAct(WORKER, 'web_browse', 'check', ['checkbox "Renewals"']);
-    turn.watched = [{ what: 'checkbox "Renewals"', on: null, back: async () => true, undo: () => undo('checkbox "Renewals"') }];
+    turn.watched = [{ what: 'checkbox "Renewals"', place: 'page', on: null, back: async () => true, undo: () => undo('checkbox "Renewals"') }];
     const refused = await handIn([{ kind: 'receipt', ref: '' }]);
     endTurnContext(WORKER);
     expect(refused.isError).toBe(true);

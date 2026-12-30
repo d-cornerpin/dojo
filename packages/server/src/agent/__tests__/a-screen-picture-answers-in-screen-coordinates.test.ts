@@ -3,10 +3,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 
-const mac = vi.hoisted(() => ({ dpi: 72, ran: [] as string[][] }));
+const mac = vi.hoisted(() => ({ dpi: 72, refuses: false, ran: [] as string[][] }));
 vi.mock('../stop-bound-run.js', () => ({
   runBoundToTheStop: async (program: string, argv: string[]) => {
     mac.ran.push([program, ...argv]);
+    if (program === 'screencapture' && mac.refuses) throw Object.assign(new Error('screencapture failed (exited with code 1)'), { status: 1 });
     if (program === 'screencapture') (await import('node:fs')).writeFileSync(argv[argv.length - 1], dotPicture([200, 100]));
     return argv[0] === '-g' ? `/x.png\n  dpiWidth: ${mac.dpi}.000\n  pixelWidth: 2880\n` : '';
   },
@@ -38,11 +39,16 @@ describe('the screen picture and the mouse share one set of coordinates', () => 
     expect(resamples()).toEqual([]);
   });
 
-  it('a window picture, which nothing clicks on, keeps every pixel', async () => {
+  it('a window picture keeps every pixel', async () => {
     mac.dpi = 144;
     const file = await takeScreenPicture({ windowId: 7 });
     expect(resamples()).toEqual([]);
     fs.rmSync(file!, { force: true });
+  });
+
+  it('a capture that macOS refuses is answered with the permission it needs', async () => {
+    mac.refuses = true;
+    expect(await screenRead('agent-a', {}).finally(() => { mac.refuses = false; })).toMatch(/^Error: Screen read failed: Screenshot capture failed.*Screen Recording\.$/);
   });
 
   it('a place in a cut-out region is given as a place on the screen', async () => {
