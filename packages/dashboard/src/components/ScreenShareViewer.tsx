@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import RFB from '@novnc/novnc/core/rfb.js';
 import { useRightDock } from './RightDockProvider';
+import { ReturnMac } from './MacHandover';
+import { useYours } from '../hooks/useYours';
 import { type MacSignIn, getSavedVncPassword, saveVncPassword, forgetVncPassword } from '../lib/api';
 import { LOW, useViewport } from '../hooks/useViewport';
 import { holdKey, letGo, pressKey, showArrow, trackpad, turnWheel } from '../lib/mac-view';
@@ -40,6 +42,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
   const screenRef = useRef<HTMLDivElement | null>(null);
   const rfbRef = useRef<RFB | null>(null);
   const touch = useViewport('(pointer: coarse)');
+  const handovers = useYours().filter((i) => i.mac);
   const arrowRef = useRef<HTMLSpanElement | null>(null);
   const pointRef = useRef<() => void>();
   const connectedRef = useRef(false);
@@ -138,7 +141,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
     submittedRef.current = false;
     triedSavedRef.current = false;
     pendingSaveRef.current = null;
-    setError(''); setControlling(false); setButtons(true); setStatus('connecting');
+    setError(''); setNeedsUsername(true); setControlling(false); setButtons(true); setStatus('connecting');
 
     let cancelled = false, asked = false;
     let ro: ResizeObserver | null = null;
@@ -333,12 +336,14 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
     setButtons(!on);
     if (on) { pointRef.current?.(); try { rfb.focus(); } catch { /* ignore */ } }
   };
-  // He gave the Mac back in Activity: from here he only watches.
+  // He gave the Mac back here, or the hand-over ended elsewhere (another device, his answer in the chat): from now on he only watches.
+  const lent = handovers.length > 0;
   useEffect(() => {
     const givenBack = () => control(false);
+    if (!lent) givenBack();
     window.addEventListener('dojo-mac-returned', givenBack);
     return () => window.removeEventListener('dojo-mac-returned', givenBack);
-  }, []);
+  }, [lent]);
 
   // Ask the vault to forget the password; only a yes clears it from the screen. A refusal keeps
   // the "Forget password" button and says why, because the next connect would auto-fill it again.
@@ -379,8 +384,8 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
   useEffect(() => { if (automatic === 'offered' && status === 'error') close(); }, [automatic, status, close]);
 
   const keyboardKey = (
-    <Button small kind={typing ? 'main' : 'quiet'} aria-pressed={typing} tip="Type on the Mac with this phone's keyboard"
-      onClick={() => typing ? fieldRef.current?.blur() : fieldRef.current?.focus()}>Keyboard</Button>
+    <Button small kind={typing ? 'main' : 'quiet'} aria-pressed={typing} aria-label="Keyboard" tip="Type on the Mac with this phone's keyboard"
+      onClick={() => typing ? fieldRef.current?.blur() : fieldRef.current?.focus()}><Icon name="keyboard" /></Button>
   );
   const signInLine = macSignIn && SIGN_IN_LINE[macSignIn];
   const showCancel = status === 'connecting' || status === 'credential';
@@ -390,14 +395,14 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
 
   return (
     <div className={`flex flex-col h-full ${full ? 'mac-full' : ''}`}>
-      {/* While he types, the keys stand here instead: a phone has no room for both. */}
+      {/* While he types, the keys stand here instead: a phone has no room for both. Under a finger the bar is one line of buttons: a pinch zooms there. */}
       <div data-away={!buttons} className={`mac-buttons flex flex-wrap items-center gap-2 px-2.5 py-1.5 ${typing ? 'hidden' : ''}`}>
-        {status === 'connected' && <span className="badge badge--good">{automatic ? 'Live' : 'Connected'}</span>}
+        {!touch && status === 'connected' && <span className="badge badge--good">{automatic ? 'Live' : 'Connected'}</span>}
         {status === 'connecting' && <Loading inline label="Connecting..." />}
         {status === 'disconnected' && <span className="t-desc">Disconnected</span>}
         {noteError && <span className="t-desc text-error-ink">{noteError}</span>}
 
-        {!automatic && status === 'connected' && (
+        {!touch && !automatic && status === 'connected' && (
           <div className="flex items-center gap-1">
             <Button kind="icon" small tip="Zoom out" onClick={zoomOut} disabled={zoom <= 1}><Icon name="minus" small /></Button>
             <Button kind="word" small aria-pressed={zoom <= 1} tip="Fit to window" onClick={zoomFit}>
@@ -409,17 +414,19 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
 
         <div className="flex flex-wrap items-center gap-1 ml-auto">
           {automatic && <Button kind="word" small tip="Keep watching after the agent finishes and show all controls" onClick={keepOpen}>Keep open</Button>}
-          {hasSaved && !(touch && controlling) && ((!automatic && status === 'connected') || status === 'error') && (
+          {/* Only where that password was asked for, and only while he watches. */}
+          {hasSaved && !needsUsername && ((!automatic && status === 'connected' && !controlling && !handovers.length) || status === 'error') && (
             <Button kind="word" small tip="Forget the saved VNC password on this Dojo" onClick={forgetSaved}>
               Forget password
             </Button>
           )}
           {status === 'connected' && (
             <>
-              {!automatic && <Button kind="danger" small tip="End the screen share and close" onClick={cancel}>Disconnect</Button>}
+              {!automatic && <Button kind="danger" small aria-label="Disconnect" tip="End the screen share and close" onClick={cancel}>{touch ? <Icon name="x" /> : 'Disconnect'}</Button>}
               {touch && controlling && keyboardKey}
-              <Button kind={controlling ? 'main' : 'quiet'} small tip={controlling ? 'Stop sending mouse/keyboard' : 'Send mouse/keyboard to this Mac'} onClick={() => control(!controlling)}>
-                {controlling ? 'Release control' : 'Take control'}
+              {handovers.map((item) => <ReturnMac key={item.id} item={item} label={handovers.length > 1 ? `Return to ${item.agentName}` : undefined} />)}
+              <Button kind={controlling && !handovers.length ? 'main' : 'quiet'} small aria-label={controlling ? 'Release control' : 'Take control'} tip={controlling ? 'Stop sending mouse/keyboard' : 'Send mouse/keyboard to this Mac'} onClick={() => control(!controlling)}>
+                {!controlling ? 'Take control' : touch ? 'Release' : 'Release control'}
               </Button>
             </>
           )}

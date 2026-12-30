@@ -330,7 +330,7 @@ async function take(id: string, a: MacAction, stop: AbortController): Promise<st
   if (a.action === 'hand_over') {
     handMacOver(id, a.reason);
     if (turn) leaveDesk(turn);
-    return 'This Mac is with the owner, and the request stands in their Activity, so open no task for it. Tell them in one reply what to finish, and to press Return to agent in Activity. Then end your turn: you are called when they do.';
+    return 'This Mac is with the owner, and the request is open with them already, so open no task for it. Tell them in one reply what to finish, and that they give the Mac back with Return to agent or by answering in the chat. Then end your turn: you are called when they do.';
   }
   const acts = !macLooks(a);
   const go = async (moved = false) => beside(id, acts) + await perform(id, a, stop.signal, moved);

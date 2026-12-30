@@ -1,7 +1,9 @@
+import { Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ActivityItem } from '@dojo/shared';
 import { useAgentHues } from '../hooks/useAgentHues';
 import { AgentName, lineOf } from './ActivityRow';
+import { MacHandover } from './MacHandover';
 import { Button, Icon, When } from './ui';
 
 /** Where the chat comes to rest: at its end, or at the welcome with a strip of the earlier conversation above it. A
@@ -14,8 +16,8 @@ export function restingTop(box: HTMLElement): number {
   return welcome.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - strip;
 }
 
-/** While you were away: up to three messages, as the last thing in the chat. */
-export function Welcome({ items }: { items: ActivityItem[] }) {
+/** While you were away: up to three messages, as the last thing in the chat. `yours` is what waits on him now. */
+export function Welcome({ items, yours }: { items: ActivityItem[]; yours: ActivityItem[] }) {
   const navigate = useNavigate();
   const hueOf = useAgentHues();
   return (
@@ -27,8 +29,9 @@ export function Welcome({ items }: { items: ActivityItem[] }) {
           {items.map((item) => {
             const line = lineOf(item);
             const first = /^.{20,}?[.?!](?=\s)/.exec(line)?.[0] ?? line;
-            return (
-              <button type="button" key={item.id} className="welcome__row" onClick={() => navigate(`/activity?open=${encodeURIComponent(item.id)}`)}>
+            const handover = yours.find((i) => i.mac && i.id === item.id);
+            return <Fragment key={item.id}>
+              <button type="button" className="welcome__row" onClick={() => navigate(`/activity?open=${encodeURIComponent(item.id)}`)}>
                 <span className="welcome__from">
                   <AgentName name={item.agentName} hue={hueOf(item.agentId)} /><When at={new Date(item.at).toISOString()} />
                   {item.files.length > 0 && <Icon name="clip" />}
@@ -36,7 +39,8 @@ export function Welcome({ items }: { items: ActivityItem[] }) {
                 <span className="welcome__line">{first}<span>{line.slice(first.length)}</span></span>
                 <Icon name="right" />
               </button>
-            );
+              {handover && <div className="col-span-full flex flex-wrap gap-1.5 pb-3.5"><MacHandover item={handover} /></div>}
+            </Fragment>;
           })}
         </div>
         <Button onClick={() => navigate('/activity')}>View all activity<Icon name="arrow" /></Button>

@@ -5,6 +5,7 @@ import { getChatHistory } from '../lib/api';
 import { askedBy, waitingForReply } from '../lib/channel-display';
 import { lastWords } from '../lib/chat-history';
 import { clockTime } from '../lib/dates';
+import { MacHandover } from './MacHandover';
 import { Markdown } from './Markdown';
 import { useRightDock } from './RightDockProvider';
 import { Button, Icon, NewDot, When } from './ui';
@@ -49,8 +50,8 @@ function Before({ item }: { item: ActivityItem }) {
 }
 
 /** One message an agent brought: closed its words in two lines, open all of it, what led to it, its files and the answer. */
-export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onReply, onDone, onReturn }: {
-  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onSeen: () => void; onReply: () => void; onDone: () => void; onReturn: () => void;
+export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onReply, onDone }: {
+  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onSeen: () => void; onReply: () => void; onDone: () => void;
 }) {
   const dock=useRightDock();
   const row = useRef<HTMLElement>(null);
@@ -62,8 +63,7 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onRe
     {browser && <Button small kind="main" onClick={()=>{onSeen();dock.open({kind:'browser',agentId:item.agentId,request:browser.id});}}>
       <Icon name="globe" small/>Continue in browser
     </Button>}
-    {mac?.live && <Button small kind="main" onClick={() => { onSeen(); dock.open({ kind: 'screen' }); }}><Icon name="screen" small />Open the Mac</Button>}
-    {mac && <Button small kind={mac.live ? 'quiet' : 'main'} onClick={() => { window.dispatchEvent(new Event('dojo-mac-returned')); onReturn(); }}>Return to agent</Button>}
+    {mac && <MacHandover item={item} />}
     {asks.questions.length > Number(!!browser) + Number(!!mac) && <>{!open && <Button small kind={browser || mac ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}
     <span className="t-desc">{untold ? `${askedBy(asks.channel)}: ${untold}` : browser ? askedBy(asks.channel) : waitingForReply(asks.channel)}</span>
     {mac && !mac.live && <p className="t-desc w-full">To open this Mac here, turn on Screen Sharing in <Link to="/settings?tab=integrations" className="link">Settings, Integrations</Link>.</p>}

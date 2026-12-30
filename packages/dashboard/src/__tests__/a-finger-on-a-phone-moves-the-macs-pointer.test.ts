@@ -30,7 +30,7 @@ it('the pointer moves by as much as the finger, no button down, and a tap anywhe
 
   const before = (await pointer(tab)).length;
   await touch(tab, [[[box.x + 5, box.y + 5]]]);
-  await touch(tab, [[[box.x - 10, box.y + 5]]]);   // on the black beside the picture
+  await touch(tab, [[[box.x + 5, box.y - 10]]]);   // on the black above the picture
   const clicks = (await pointer(tab)).slice(before);
   expect(presses(clicks)).toEqual([1, 0, 1, 0]);
   for (const c of clicks) near(c, nudged.x, nudged.y);

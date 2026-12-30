@@ -38,11 +38,13 @@ import { AttachmentChips } from '../components/AttachmentChips';
 import { TakeBackPill } from '../components/TakeBackPill';
 import { ThinkingBubble } from '../components/ThinkingBubble';
 import { AnswerFooter } from '../components/AnswerFooter';
+import { MacHandover } from '../components/MacHandover';
 import { PurposePicks } from '../components/PurposePicks';
 import { Dojo3Stage } from '../components/Dojo3Stage';
 import { PresenceProvider } from '../components/PresenceProvider';
 import { useAgentState } from '../hooks/useAgentScopedState';
 import { useNowDoing } from '../hooks/useNowDoing';
+import { useYours } from '../hooks/useYours';
 import { useWaitingSends } from '../hooks/useWaitingSends';
 import { backfillUntilRenderable, rowsAbove, toMessage, withSaved } from '../lib/chat-history';
 
@@ -1199,12 +1201,16 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
   const showWorkingUi = isWorking
     && (wordyMode || awaitingUserReply || (turnKind !== 'a2a' && turnUserFacing !== false));
 
-  // underOf gives exactly the rows turnEnds keyed one footer slot; a streaming row waits for its footer.
+  // underOf gives exactly the rows turnEnds keyed one footer slot; a streaming row waits for its footer. The message
+  // that handed him the Mac holds the two buttons for it, whatever turn it ends.
   const newestId = [...messages].reverse().find((m) => m.role === 'user' || m.role === 'assistant')?.id;
   const answerThreads = useAnswerThreads(AGENT_ID);
-  const underOf = (m: ChatMessage): ReactNode =>
-    !ends.has(m.id) || m.isStreaming ? undefined : (
-      <AnswerFooter
+  const yours = useYours();
+  const underOf = (m: ChatMessage): ReactNode => {
+    const handover = yours.find((i) => i.mac && i.id === m.id);
+    return <>
+      {handover && <div className="flex flex-wrap gap-1.5 mt-1.5"><MacHandover item={handover} /></div>}
+      {ends.has(m.id) && !m.isStreaming && <AnswerFooter
         msg={m}
         isNewest={m.id === newestId}
         working={showWorkingUi}
@@ -1212,8 +1218,9 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         calls={ends.get(m.id)!}
         threadIds={answerThreads.get(m.id) ?? []}
         onPick={(s) => { void sendRef.current(s); }}
-      />
-    );
+      />}
+    </>;
+  };
 
   // ── The stop control and the thinking dots come apart here ──
   // showWorkingUi drives the dots/orb and must stay false for a background render, but
@@ -1424,7 +1431,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     return <AssistantBubble stamp={stamp(msg)} key={msg.id} msg={msg} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={outboundChannelByAssistantId.get(msg.id) ?? null} under={underOf(msg)} />;
   };
   const rows = useMemo(() => list.map(row), [ // eslint-disable-line react-hooks/exhaustive-deps -- all that row reads
-    list, wordyMode, modelNames, activeAgentName, agentName, welcome.items, waitingIds, answerThreads, showWorkingUi, liveTurnCutoff,
+    list, wordyMode, modelNames, activeAgentName, agentName, welcome.items, waitingIds, answerThreads, yours, showWorkingUi, liveTurnCutoff,
   ]);
   return (
     <PresenceProvider>
@@ -1471,7 +1478,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         </div>
         )}
         {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble step={nowDoing} />}
-        {!loading && welcome.items.length > 0 && <Welcome items={welcome.items} />}
+        {!loading && welcome.items.length > 0 && <Welcome items={welcome.items} yours={yours} />}
         {!loading && isPrimary && !techSession.active && <BrowserRequest agentId={AGENT_ID}/>}
         {report}
         </div>

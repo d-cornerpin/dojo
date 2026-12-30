@@ -13,7 +13,7 @@ vi.mock('../components/ActiveAgentProvider', () => ({ useActiveAgent: () => ({
 }) }));
 vi.mock('../lib/api', () => ({
   getToken: () => null, getCanvas: vi.fn(async () => ({ ok: true, data: null })),
-  setCanvasStatus: vi.fn(), getSavedVncPassword: async () => ({ ok: true, data: { password: null } }),
+  getActivity: async () => ({ ok: true, data: { items: [] } }), setCanvasStatus: vi.fn(), getSavedVncPassword: async () => ({ ok: true, data: { password: null } }),
 }));
 
 class Socket {

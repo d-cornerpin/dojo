@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { ActivityItem, Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
+import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
 import type { WsEvent, TrackerTaskUpdatedEvent, TrackerProjectUpdatedEvent, TrackerRowDeletedEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
-import { useActivity } from '../components/ActivityProvider';
+import { useYours } from '../hooks/useYours';
 import { askedBy } from '../lib/channel-display';
 import { cardMover } from './tracker-card-move';
 import { DropPlace, KanbanBoard } from '../components/KanbanBoard';
@@ -20,10 +20,8 @@ import { Button, LoadFailed, Loading, Menu, Question, Icon, Row } from '../compo
 const isFinished = (t: Task): boolean => (FINISHED_COLUMNS as readonly (KanbanColumnKey | null)[]).includes(columnKeyForStatus(t.status));
 /** What waits on the owner, from Activity's own list; nothing when nothing does. */
 function Yours() {
-  const activity = useActivity();
   const navigate = useNavigate();
-  const [items, setItems] = useState<ActivityItem[]>([]);
-  useEffect(() => { void api.getActivity('yours', '').then((r) => { if (r.ok) setItems(r.data.items); }); }, [activity]);
+  const items = useYours();
   if (!items.length) return null;
   return (
     <section aria-label="Yours" className="mb-6">

@@ -12,17 +12,17 @@ it('turned on its side it fills the screen; the buttons go with Take control, co
   await tab.setViewportSize({ width: 844, height: 390 });
   await expect.poll(() => frame(tab)).toEqual(FULL);
   await tab.getByText('Take control').tap();
-  await tab.getByText('Release control').waitFor({ state: 'hidden' });
+  await tab.getByRole('button', { name: 'Release control' }).waitFor({ state: 'hidden' });
   await tab.getByRole('button', { name: 'Show the buttons' }).tap();
-  await tab.getByText('Release control').waitFor();
+  await tab.getByRole('button', { name: 'Release control' }).waitFor();
   await tab.getByRole('button', { name: 'Hide the buttons' }).tap();
-  await tab.getByText('Release control').waitFor({ state: 'hidden' });
+  await tab.getByRole('button', { name: 'Release control' }).waitFor({ state: 'hidden' });
   // Given back in Activity: the buttons are there again, so that he sees he only watches.
   await tab.evaluate(() => { window.dispatchEvent(new Event('dojo-mac-returned')); });
   await tab.getByText('Take control').waitFor();
   // So they are after a lost connection, too.
   await tab.getByText('Take control').tap();
-  await tab.getByText('Release control').waitFor({ state: 'hidden' });
+  await tab.getByRole('button', { name: 'Release control' }).waitFor({ state: 'hidden' });
   await tab.evaluate(() => (window as never as { server: Server }).server.close());
   await tab.getByText('Reconnect').tap();
   await tab.getByRole('button', { name: 'Hide the buttons' }).waitFor();

@@ -13,7 +13,7 @@ const ASKS = [[1, 2], new Array(16).fill(7), [0, 0, 0, 0]];
 export const SIGNED_IN = [[1, 1, 0, 0, 0, 0], []];
 
 const SERVER = (before: number[][]) => `
-  window.fetch = async () => new Response(JSON.stringify({ ok: true, data: { password: 'x' } }), { headers: { 'content-type': 'application/json' } });
+  window.fetch = async () => new Response(JSON.stringify({ ok: true, data: { password: 'x', items: window.yours ?? [] } }), { headers: { 'content-type': 'application/json' } });
   window.WebSocket = class {
     static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
     readyState = 0; said = []; binaryType = 'arraybuffer'; protocol = ''; onopen = null; onmessage = null; onclose = null; onerror = null; step = 0; clicks = [];
@@ -39,7 +39,8 @@ beforeAll(async () => {
     stdin: { resolveDir: src, loader: 'tsx', contents: `
       import { createRoot } from 'react-dom/client';
       import { ScreenShareViewer } from './components/ScreenShareViewer';
-      createRoot(document.getElementById('root')).render(<div style={{ width: 600, maxWidth: '100%', height: 400 }}><ScreenShareViewer /><input aria-label="Composer" /></div>);` },
+      import { ToastProvider } from './hooks/useToast';
+      createRoot(document.getElementById('root')).render(<ToastProvider><div style={{ width: 600, maxWidth: '100%', height: 400 }}><ScreenShareViewer /><input aria-label="Composer" /></div></ToastProvider>);` },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
   });
   page = outputFiles[0].text;
@@ -47,11 +48,12 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => browser?.close());
 
-export async function open(options: Parameters<Browser['newPage']>[0] = {}, before = ASKS, shows = 'Take control') {
+/** The live view of the scripted Mac; `yours` is what waits on the owner. */
+export async function open(options: Parameters<Browser['newPage']>[0] = {}, before = ASKS, shows = 'Take control', yours: object[] = []) {
   const tab = await browser.newPage(options);
   await tab.route('**/*', r => r.fulfill({ contentType: 'text/html', body: `<meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><div id="root"></div>` }));
   await tab.goto('http://localhost/');
-  await tab.evaluate(SERVER(before));
+  await tab.evaluate(`window.yours = ${JSON.stringify(yours)};${SERVER(before)}`);
   await tab.addScriptTag({ content: page });
   await tab.getByText(shows).waitFor();
   return tab;

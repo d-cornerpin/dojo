@@ -7,7 +7,7 @@ import { PanelHead } from '../components/PanelHead';
 import { useActivityList } from '../hooks/useActivityList';
 import { useAgentHues } from '../hooks/useAgentHues';
 import { useToast } from '../hooks/useToast';
-import { markAskDone, returnMac } from '../lib/api';
+import { markAskDone } from '../lib/api';
 import { dayName } from '../lib/dates';
 import { useEscape } from '../lib/escape';
 import { Button, Count, Icon, LoadFailed, Loading, Search, Tabs, type IconName } from '../components/ui';
@@ -94,8 +94,8 @@ export function Activity() {
     selectAgent(item.agentEnded || item.agentId === primaryId ? null : { id: item.agentId, name: item.agentName, hue: hueOf(item.agentId) ?? undefined });
     navigate('/');
   };
-  const done = async (item: ActivityItem, send = markAskDone) => {
-    const r = await send(item.id);
+  const done = async (item: ActivityItem) => {
+    const r = await markAskDone(item.id);
     if (r.ok) seen(item); else toast.error(r.error);
   };
   const seeAll = async () => {
@@ -136,7 +136,7 @@ export function Activity() {
             <div className="activity__group">
               {day.items.map((item) => (
                 <ActivityRow key={item.id} item={item} hue={hueOf(item.agentId)} mainAgent={primaryName}
-                  open={item.id === openId} onToggle={() => (item.id === openId ? close() : setOpenId(item.id))} onSeen={() => seen(item)} onReply={() => reply(item)} onDone={() => void done(item)} onReturn={() => void done(item, returnMac)} />
+                  open={item.id === openId} onToggle={() => (item.id === openId ? close() : setOpenId(item.id))} onSeen={() => seen(item)} onReply={() => reply(item)} onDone={() => void done(item)} />
               ))}
             </div>
           </section>

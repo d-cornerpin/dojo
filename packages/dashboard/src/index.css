@@ -1450,7 +1450,7 @@ button.arrival__file .icon { color: var(--accent-ink); }
 .welcome .t-label { margin-bottom: 8px; letter-spacing: .13em; color: var(--accent-ink); }
 .welcome__list { margin: 17px 0 16px; }
 .welcome__row { display: grid; grid-template-columns: minmax(0,1fr) 24px; gap: 3px 12px; align-items: center; width: 100%; padding: 14px 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; transition: color var(--turn); }
-.welcome__row + .welcome__row { border-top: 1px solid var(--hair); }
+.welcome__list > * + .welcome__row { border-top: 1px solid var(--hair); }
 .welcome__row > .icon { grid-area: 1 / 2 / 3 / 3; justify-self: center; color: var(--ink-3); transition: color var(--turn), translate var(--turn); }
 .welcome__row:is(:hover,:hover > .icon) { color: var(--accent-ink); }
 .welcome__row:hover > .icon { translate: 2px 0; }
@@ -1480,7 +1480,7 @@ button.arrival__file .icon { color: var(--accent-ink); }
   .room:has(.dojo3-notes) .welcome__row { padding-block: 3px; }
 }
 /* A notice takes its room from the third message, which stands in Activity. */
-@media (max-width: 420px) and (max-height: 650px) { .room:has(.dojo3-notes) .welcome__row:nth-child(3) { display: none; } }
+@media (max-width: 420px) and (max-height: 650px) { .room:has(.dojo3-notes) .welcome__row:nth-of-type(3):not(:has(+ div)) { display: none; } }
 @media (max-width: 359px) {
   .welcome { scroll-margin-top: 30px; padding-block: 6px; }
   .welcome__list { margin-block: 3px; }

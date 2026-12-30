@@ -6,7 +6,7 @@ import { FakeRfb } from './helpers/fake-rfb';
 vi.mock('@novnc/novnc/core/rfb.js', async () => ({ default: (await import('./helpers/fake-rfb')).FakeRfb }));
 vi.mock('../components/RightDockProvider', () => ({ useRightDock: () => ({ close: vi.fn() }) }));
 vi.mock('../hooks/useAuth', () => ({ useAuth: () => ({ logout: vi.fn() }) }));
-vi.mock('../lib/api', () => ({ getDataExits: async () => ({ ok: true, data: [] }), listCredentials: async () => ({ ok: true, data: { count: 0, credentials: [] } }), getScreenShareStatus: vi.fn(), saveMacAccount: vi.fn(), removeMacAccount: vi.fn(), getSavedVncPassword: vi.fn() }));
+vi.mock('../lib/api', () => ({ getActivity: async () => ({ ok: true, data: { items: [] } }), getDataExits: async () => ({ ok: true, data: [] }), listCredentials: async () => ({ ok: true, data: { count: 0, credentials: [] } }), getScreenShareStatus: vi.fn(), saveMacAccount: vi.fn(), removeMacAccount: vi.fn(), getSavedVncPassword: vi.fn() }));
 
 import * as api from '../lib/api';
 import { ScreenShareSettings } from '../components/ScreenSharePanel';

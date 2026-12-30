@@ -27,7 +27,7 @@ it.each([['a mouse', {}, ARROW], ['a touch screen beside it', { hasTouch: true }
     await tab.waitForTimeout(50);
     await tab.mouse.move(100 + w, 200);
     expect(await pointer(tab)()).toEqual(arrow);
-    await tab.getByText('Release control').waitFor();
+    await tab.getByRole('button', { name: 'Release control' }).waitFor();
   }
   await reconnect(tab);
   await seen(pointer(tab)).toEqual(arrow);

@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { ScreenShareViewer } from '../components/ScreenShareViewer';
+import { ToastProvider } from '../hooks/useToast';
 import { FakeRfb } from './helpers/fake-rfb';
 import { item, press, row, serve, show, stub } from './helpers/activity';
+import { ScreenShareViewer } from '../components/ScreenShareViewer';   // after the helper, whose mocks it loads
 
 vi.mock('@novnc/novnc/core/rfb.js', async () => ({ default: (await import('./helpers/fake-rfb')).FakeRfb }));
 
@@ -52,11 +53,11 @@ it('Return to agent puts the live view back to viewing only, so his pointer over
   serve(item(1, { asks: { questions: ['Finish the sign-in'], channel: 'dashboard' }, mac: { live: true } }));
   stub.back.mockResolvedValue({ ok: true, data: null });
   await show();
-  await act(async () => { render(<ScreenShareViewer />); });
+  await act(async () => { render(<ToastProvider><ScreenShareViewer /></ToastProvider>); });
   await act(async () => FakeRfb.last.fire('connect'));
   await press(screen.getByRole('button', { name: 'Take control' }));
   expect(FakeRfb.last.viewOnly).toBe(false);
-  await press(screen.getByRole('button', { name: 'Return to agent' }));
+  await press(screen.getAllByRole('button', { name: 'Return to agent' })[0]);   // the message's; the view has its own
   expect([FakeRfb.last.viewOnly, FakeRfb.last.disconnected]).toEqual([true, false]);
   await press(screen.getByRole('button', { name: 'Take control' }));   // his again when he asks for it
   expect(FakeRfb.last.viewOnly).toBe(false);

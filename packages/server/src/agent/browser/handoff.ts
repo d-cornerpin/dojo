@@ -14,7 +14,7 @@ import type { AgentBrowser } from './session.js';
 import { label, origin } from './observe.js';
 
 export interface OpenRequest { id: string; agentId: string; turn: number; reason: string; site: string; work: EngineEventWork; }
-export const FROM_MAC = '[SOURCE: AGENT NOTICE from Dojo Mac]';
+const FROM_MAC = '[SOURCE: AGENT NOTICE from Dojo Mac]';
 export const requestKey = (agentId: string): string => `browser-request:${agentId}`;
 export const openRequest = (agentId: string): OpenRequest | null => JSON.parse(getConfigValue(requestKey(agentId)) ?? 'null') as OpenRequest | null;
 
@@ -63,6 +63,9 @@ export function endMacRequest(r: MacRequest, how?: keyof typeof MAC_ENDED): void
   changed();
   if (how) void wake(r.agentId).catch(() => { /* the durable inbox owns delivery */ });
 }
+/** What the request lent him whose end this event tells; null for any other event. */
+export const returnedHand = (eventId: string | null | undefined): 'Mac' | 'browser' | null => !eventId?.startsWith('browser-return:') ? null
+  : getDb().prepare('SELECT intent FROM work WHERE id = ?').pluck().get(eventId.slice('browser-return:'.length)) === 'mac' ? 'Mac' : 'browser';
 /** He pressed Return at the message that asked for his hand on the Mac. */
 export function returnMac(messageId: string): boolean {
   const r = macRequests().find((q) => q.messageId === messageId);

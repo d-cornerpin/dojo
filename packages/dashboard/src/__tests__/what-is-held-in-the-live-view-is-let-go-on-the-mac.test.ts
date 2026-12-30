@@ -14,16 +14,16 @@ const onPicture = async (tab: Tab) => {
   const box = (await tab.locator('.bg-screen canvas').boundingBox())!;
   await tab.mouse.move(box.x + 60, box.y + 50);
 };
-const returned = (tab: Tab) => tab.evaluate(() => { window.dispatchEvent(new Event('dojo-mac-returned')); });
-const released = (tab: Tab) => tab.evaluate(() => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Release control')!.click(); });
+// Pressed without the mouse, whose button is held.
+const press = (tab: Tab, name: string) => tab.evaluate((n) => { [...document.querySelectorAll('button')].find(b => b.textContent === n)!.click(); }, name);
 
-it.each([['Return to agent', returned], ['Release control', released]])('%s lets go of a held key and a held button, and sends nothing after', async (_name, giveBack) => {
-  const tab = await open();
+it.each(['Return to agent', 'Release control'])('%s lets go of a held key and a held button, and sends nothing after', async (name) => {
+  const tab = await open({}, undefined, undefined, [{ id: 'm1', agentName: 'Desk', seen: true, mac: { live: true } }]);
   await onPicture(tab);
   await tab.keyboard.down('Shift');
   await tab.mouse.down();
   await expect.poll(() => heard(tab)).toEqual({ shift: [1], button: [1] });
-  await giveBack(tab);
+  await press(tab, name);
   await tab.getByText('Take control').waitFor();
   expect(await heard(tab)).toEqual({ shift: [1, 0], button: [1, 0] });
   const count = () => tab.evaluate(() => (window as never as { server: Server }).server.said.filter(m => m[0] === 4 || m[0] === 5).length);

@@ -33,7 +33,7 @@ const { insertEngineEventIfAbsent } = await import('../../../memory/message-stor
 const { macRequests, recoverBrowserRequests, waitsForHand } = await import('../../browser/handoff.js');
 const { closeHelper } = await import('../../mac/helper.js');
 const { executeTool, toolResultOf } = await import('../../tools/index.js');
-const { endTurnContext, openTurnContext } = await import('../../turn-context.js');
+const { endTurnContext, openTurnContext, turnContext } = await import('../../turn-context.js');
 const { runV2Turn } = await import('../loop.js');
 const { AGENT, db, freshDesk, model, reopenDesk } = await import('./helpers/scripted-turn.js');
 
@@ -58,7 +58,7 @@ const by = async (who: string, action: string, rest: object = {}) =>
 const later = () => new Promise((r) => setTimeout(r, 1100));
 async function handedOver() {
   await says('Get the statement.');
-  await turn(call('hand_over', { reason: REASON }), TELL);
+  return turn(call('hand_over', { reason: REASON }), TELL);
 }
 
 beforeEach(() => {
@@ -74,6 +74,12 @@ beforeEach(() => {
   wake.mockClear();
 });
 afterAll(() => { closeHelper(); vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }); });
+
+it('tells the agent how he gives the Mac back, and sends him to no one page for it', async () => {
+  const [told] = await handedOver();
+  expect(told).toContain('with Return to agent or by answering in the chat');
+  expect(told).not.toContain('Activity');
+});
 
 it('stands in Activity as one question with its Return, which calls the agent once to go on', async () => {
   await handedOver();
@@ -183,7 +189,9 @@ it('a silent hand-over is told to the owner, and a silent return owes them its r
   await turn(call('hand_over', { reason: REASON }), {}, TELL);
   expect(waiting()).toHaveLength(1);
   await back();
-  await turn({}, { content: 'The statement is saved.' });
+  const steers: string[] = [];
+  await turn({ content: '[no-reply]' }, { content: 'The statement is saved.', during: () => { steers.push(...turnContext(AGENT)!.state!.steerQueue.fired.map((e) => e.content)); } });
+  expect(steers).toEqual(['[Engine: the owner returned the Mac and needs the result or the next step. Write it now.]']);
   expect(listActivity({ filter: 'all', q: '', before: null }).items.some((i) => i.text.includes('statement is saved'))).toBe(true);
 });
 
