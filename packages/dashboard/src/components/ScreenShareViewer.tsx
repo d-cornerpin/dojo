@@ -35,7 +35,7 @@ const ZOOM_MAX = 16;
 const ARROWS = [['ArrowLeft', 'back', 'Left'], ['ArrowUp', 'up', 'Up'], ['ArrowDown', 'down', 'Down'], ['ArrowRight', 'right', 'Right']] as const;
 const stay = (e: React.MouseEvent) => e.preventDefault();   // a tap on a key leaves the phone's keyboard open
 
-export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'asked' }) {
+export function ScreenShareViewer({ automatic, handed }: { automatic?: 'offered' | 'asked'; handed?: boolean }) {
   const { close, open } = useRightDock();
   const keepOpen = () => { if (automatic) open({ kind: 'screen' }); };
   const outerRef = useRef<HTMLDivElement | null>(null);
@@ -391,7 +391,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
   const showCancel = status === 'connecting' || status === 'credential';
 
   // A view that opened by itself never covers the chat: it fills the screen once he keeps it or takes control.
-  const full = sideways && !automatic && status === 'connected';
+  const full = sideways && !automatic && (!handed || controlling) && status === 'connected';
 
   return (
     <div className={`flex flex-col h-full ${full ? 'mac-full' : ''}`}>

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: () => ({ reconnectCount: 0 }) }));
 vi.mock('../components/ActiveAgentProvider', () => ({ useActiveAgent: () => ({ agentId: 'main' }) }));
-vi.mock('../lib/api', () => ({ getCanvas: vi.fn(async () => ({ ok: true, data: null })), setCanvasStatus: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../lib/api', () => ({ getActivity: async () => ({ ok: true, data: { items: [] } }), getCanvas: vi.fn(async () => ({ ok: true, data: null })), setCanvasStatus: vi.fn(async () => ({ ok: true })) }));
 
 import { AttachmentChips } from '../components/AttachmentChips';
 import { RightDockProvider, useRightDock, type RightDockApi } from '../components/RightDockProvider';

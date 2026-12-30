@@ -4,6 +4,7 @@ import { persistedToDockSpec } from './right-dock-canvas';
 import { useActiveAgent } from './ActiveAgentProvider';
 import { useToast } from '../hooks/useToast';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { useYours } from '../hooks/useYours';
 
 // Which docks collapse + persist (canvas, iframe, screenshot); the rest, a borrowed document among them, just close.
 function isCollapsibleDock(d: DockSpec | null): boolean {
@@ -27,8 +28,8 @@ export type DockSpec =
   | { kind: 'iframe'; title?: string; url: string }
   | { kind: 'screenshot'; title?: string; url: string; sourceUrl: string }
   | { kind: 'browser'; agentId: string; request?:string; title?: string }
-  // `automatic`: it follows an agent's work on the Mac; `asked` when the person called it back himself.
-  | { kind: 'screen'; title?: string; automatic?: 'offered' | 'asked'; behind?: DockSpec | null }
+  // `automatic`: it follows an agent's work on the Mac; `asked` when the person called it back himself. `handed`: it stayed because the work ended with the Mac handed to him.
+  | { kind: 'screen'; title?: string; automatic?: 'offered' | 'asked'; handed?: boolean; behind?: DockSpec | null }
   | { kind: 'panel'; title?: string; content: ReactNode };
 
 // Media docks (everything but 'panel') get the resize grabber and the refresh/close header.
@@ -99,7 +100,8 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   let socket;
   try { socket = useWebSocket(); } catch { /* no socket above (a bare mount) */ }
   const reconnectCount = socket?.reconnectCount ?? 0;
-  const work = socket?.screenWork;
+  const live = socket?.screenWork;
+  const yours = useYours();
   const [visible, setVisible] = useState(() => !document.hidden);
   useEffect(() => {
     const sync = () => setVisible(!document.hidden);
@@ -116,11 +118,19 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   const [asked, setAsked] = useState<string>();
   // The screen he opened or kept. Like the automatic view it stands before a canvas, which stays as he left it.
   const [screen, setScreen] = useState<DockSpec | null>(null);
+  // The work that ended with the Mac handed to him: its view stays as the hand-over's, until the Mac is worked on again or he closes it.
+  const [last, setLast] = useState(live);
+  const [held, setHeld] = useState<typeof live>(null);
+  if (live !== last) {
+    setLast(live);
+    setHeld(!live && last && !dismissed.includes(last.runId) && yours.some((i) => i.mac && i.agentId === last.agentId) ? last : null);
+  }
+  const work = live ?? held;
   const available = work && visible && !screen && (!dock || isCollapsibleDock(dock));
   const following = available && !dismissed.includes(work.runId);
   const shownDock = useMemo<DockSpec | null>(() => screen ? { ...screen, behind: dock } : following
-    ? { kind: 'screen', automatic: work?.runId === asked ? 'asked' : 'offered', title: `${work?.agentName} is using the Mac`, behind: dock }
-    : dock, [screen, following, dock, work, asked]);
+    ? { kind: 'screen', behind: dock, ...(live ? { automatic: live.runId === asked ? 'asked' : 'offered', title: `${live.agentName} is using the Mac` } : { handed: true }) }
+    : dock, [screen, following, dock, live, asked]);
   const watchMac = useCallback(() => { setAsked(work?.runId); dismiss(dismissedRef.current.filter((r) => r !== work?.runId)); }, [work?.runId, dismiss]);
   const runRef = useRef<string>();
   runRef.current = following || screen ? work?.runId : undefined;
@@ -140,6 +150,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
 
   const open = useCallback((spec: DockSpec) => {
     const before = dockRef.current;   // read here: the updater may run after the ref has moved on
+    setHeld(null);
     if (spec.kind === 'screen') { setScreen(spec); if (!isCollapsibleDock(before)) setDock(null); return; }
     setScreen(null);
     // A dock that is no canvas (the Technique Mat) only stands before the canvas, which stays to come back to.
@@ -153,7 +164,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   const close = useCallback(() => {
     const cur = dockRef.current;
     if (runRef.current) dismiss([...dismissedRef.current, runRef.current].slice(-20));
-    if (runRef.current || screenRef.current) { setScreen(null); return; }
+    if (runRef.current || screenRef.current) { setScreen(null); setHeld(null); return; }
     if (isCollapsibleDock(cur)) {
       setCollapsed(cur);
       const forAgent = agentIdRef.current;

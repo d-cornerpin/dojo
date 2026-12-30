@@ -66,7 +66,7 @@ function DockContents({ dock, size }: DockProps) {
       </div>
     );
   } else if (dock.kind === 'screen') {
-    frame = <ScreenShareViewer automatic={dock.automatic} />;
+    frame = <ScreenShareViewer automatic={dock.automatic} handed={dock.handed} />;
   }
 
   return (
