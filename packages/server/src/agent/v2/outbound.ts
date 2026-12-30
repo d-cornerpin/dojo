@@ -55,6 +55,8 @@ export interface DoorObservation {
   /** The receipt the door's executor wrote, for an unscoped crossing (a scope links its own through
    *  `noteReceiptForOutbound`); it is how a ledger send names the message it delivered. */
   receiptId?: string | null;
+  /** For an unscoped crossing: the words that went, when no message row holds them. */
+  text?: string;
 }
 
 const SEEN_KEYS = ['recipientId', 'recipientDisplay', 'provider', 'threadRoot', 'messageId'] as const;
@@ -180,6 +182,11 @@ function finish(scope: OutboundScope, said: { ok: boolean; final?: boolean; deta
   return { delivered: !scope.failed, final: !said.ok && said.final === true, detail, receiptId: scope.receiptId };
 }
 
+/** The words a send's row keeps, whole and with credentials blanked. Only a delivered row holds them: other code reads a
+ *  failed row with a payload as a queued reply that failed. */
+const keptWords = (outcome: DeliveryOutcome, agentId: string, text = ''): { text: string } | null =>
+  (outcome === 'delivered' && text.trim() ? { text: redactHandedCredentials(agentId, text).trim() } : null);
+
 /** An ordinary send's one row: the declared identity first, what the doors saw for the rest. */
 function writeScopeRow(scope: OutboundScope, v: FoldedVerdict): void {
   const { intent: i, seen } = scope;
@@ -193,9 +200,7 @@ function writeScopeRow(scope: OutboundScope, v: FoldedVerdict): void {
     messageId: i.messageId ?? seen.messageId ?? null,
     // A mail reply names its thread and addressee only now: it is filed under theirs, which need not be the turn's.
     conversationId: seen.threadRoot ? null : i.conversationId ?? null, receiptId: v.receiptId,
-    outcome, detail: v.detail,
-    // Only a delivered row holds its words: other code reads a failed row with a payload as a queued reply that failed.
-    ...(outcome === 'delivered' && i.text?.trim() ? { payload: { text: redactHandedCredentials(i.agentId, i.text).trim() } } : {}),
+    outcome, detail: v.detail, payload: keptWords(outcome, i.agentId, i.text),
   })), `${i.tool}: the send's row`, { agentId: i.agentId });
 }
 
@@ -229,6 +234,7 @@ export function recordAtDoor(observed: DoorObservation): LedgerOutcome {
       receiptId: observed.receiptId ?? null,
       outcome: observed.outcome,
       detail: observed.detail ?? null,
+      payload: keptWords(observed.outcome, observed.agentId ?? PLATFORM_SENDER, observed.text),
     });
   }
   if (observed.outcome === 'failed') scope.failed = true;

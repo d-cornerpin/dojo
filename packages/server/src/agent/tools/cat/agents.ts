@@ -389,6 +389,7 @@ export async function sendToAgent(agentId: string, input: {
       messageId: result.messageId ?? null,
       receiptId: sendReceiptId,   // the receipt names the delivery, so the peer message is findable from the send
       detail: `A2A ${effectiveIntent}`,
+      text: result.engineTookReply ? payload : undefined,   // no message row holds a reply the engine took
     }), 'send_to_agent: hand-off to a peer', {
       from: agentId, to: targetCheck?.id ?? agentRef, thread: result.threadId,
     });

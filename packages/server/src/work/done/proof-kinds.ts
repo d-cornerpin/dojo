@@ -126,13 +126,17 @@ function ownRow(ctx: ProofContext, agentId: string, atMs: number): string | null
   return null;
 }
 
+/** SQL: the words of a delivery `d`, from its message `m`, else its own copy, else the start its receipt `r` kept. */
+export const DELIVERY_WORDS = `COALESCE(m.content, CASE WHEN json_valid(d.payload_json)
+  THEN COALESCE(json_extract(d.payload_json, '$.text'), json_extract(d.payload_json, '$.answered')) END, r.sent_text)`;
+
 type Resolver = (ctx: ProofContext, ref: string, input: ProofItemInput) => Facts | string;
 
 function delivery(ctx: ProofContext, ref: string): Facts | string {
   const d = getDb().prepare(
     `SELECT d.agent_id, d.tool, d.channel, d.recipient_id, d.recipient_display, d.conversation_id, d.outcome, d.created_at, d.detail,
             d.turn_number, d.message_id, m.display_kind, m.origin_intent,
-            COALESCE(m.content, r.sent_text, CASE WHEN json_valid(d.payload_json) THEN COALESCE(json_extract(d.payload_json, '$.text'), json_extract(d.payload_json, '$.answered')) END) AS text
+            ${DELIVERY_WORDS} AS text
        FROM deliveries d LEFT JOIN messages m ON m.id = d.message_id LEFT JOIN tool_receipts r ON r.id = d.receipt_id
       WHERE d.id = ?`,
   ).get(ref) as { agent_id: string; tool: string; channel: string; recipient_id: string | null; detail: string | null;
