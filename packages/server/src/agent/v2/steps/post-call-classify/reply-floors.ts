@@ -13,7 +13,7 @@ import { detectDeliveryDenial } from '../../classifiers/grounding.js';
 import { claimedSendSteer, decideClaimedSend } from '../../claimed-delivery.js';
 import { decideRefusedDelivery, refusedDeliverySteer } from '../../refused-delivery.js';
 import { decideUncommittedPromise, openedBoardWorkSince, uncommittedPromiseSteer } from '../../recorded-commitment.js';
-import { askReplyClaims, replyClaim } from '../../reply-claims.js';
+import { askReplyClaims, openedWorkThisTurn, replyClaim } from '../../reply-claims.js';
 import { tsToMs } from '../../../../work/tracker-view.js';
 import { findToolResult } from '../../../../memory/kept-results.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
@@ -96,11 +96,12 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   // A claimed send with no send for this request: the decision model's verdict plus the ledger. One steer per row.
   {
     floor: 'ungrounded-claim',
-    decide: (state, ctx) => {
+    decide: (state, ctx, reply) => {
       const { agentId, counterparty, turnNumber, turnCtx } = ctx;
       const claim = decideClaimedSend({
         agentId, turnNumber,
         claimsSend: { thirdParty: replyClaim(ctx, 'claims_sent_to_third_party'), counterparty: replyClaim(ctx, 'claims_sent_to_counterparty') },
+        ordersSend: replyClaim(ctx, 'told_to_ask_someone'), said: `${reply}\n${ctx.personSaid}`,
         counterpartyId: counterparty.kind === 'user' ? counterparty.senderId : null,
         counterpartyIsOwner: counterparty.kind === 'user' && counterparty.relation === 'owner',
         request: turnCtx.root?.kind === 'ask' ? turnCtx.root.id : null,
@@ -245,7 +246,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   // back once with what the turn did; written again or met with silence, it goes out. Told to ask somebody and it did: no give-up.
   {
     floor: 'one-more-look',
-    gate: (state, ctx) => (claimsAll(ctx) || (replyClaim(ctx, 'gives_up_on_request') === true && replyClaim(ctx, 'told_to_ask_someone') !== true))
+    gate: (state, ctx) => (claimsAll(ctx) || (replyClaim(ctx, 'gives_up_on_request') === true && !(replyClaim(ctx, 'told_to_ask_someone') === true && openedWorkThisTurn(ctx, true))))
       && turnWindow(state, ctx.agentId, 1) !== 'checkpoint',
     decide: (state, ctx, reply) => {
       const tried = new Map<string, { calls: number; failed: number }>();
