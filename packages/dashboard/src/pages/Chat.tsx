@@ -1466,7 +1466,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
           <div className="first-chat">
             <div className="text-center">
               <h2 className="t-page">Chat with {activeAgentName || agentName || 'your agent'}</h2>
-              {isPrimary && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
+              {isPrimary && primaryId && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
             </div>
           </div>
         )}
