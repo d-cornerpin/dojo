@@ -16,12 +16,20 @@ vi.mock('../lib/api', async () => {
   });
 });
 
+import * as api from '../lib/api';
 import { GoogleWorkspaceSettings } from '../components/GoogleWorkspaceSettings';
 import { MicrosoftWorkspaceSettings } from '../components/MicrosoftWorkspaceSettings';
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); Object.assign(net, { accounts: [], down: false }); });
 
-const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+// The clock moves a question's gap at a time, and the next one is only set once the last has its answer.
+const pass = async (ms: number) => {
+  for (let left = ms; ; left -= 3000) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(left, 3000)); });
+    await act(async () => { await Promise.all(vi.mocked(api.request).mock.results.map((r) => r.value)); });
+    if (left <= 3000) return;
+  }
+};
 
 describe.each([['Google', GoogleWorkspaceSettings], ['Microsoft', MicrosoftWorkspaceSettings]] as const)('the %s card', (name, Card) => {
   it('keeps the sign-in address at hand for ten minutes, then says it did not happen', async () => {

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, type RenderResult } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 
@@ -47,26 +47,28 @@ afterEach(() => {
 it('stands beside an open canvas on a desktop, on a load and on a return', async () => {
   canvas();
   page = await comeHome(fare);
-  expect(welcome()).toBeTruthy();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Chat' })); });
+  await waitFor(() => expect(welcome()).toBeTruthy());
+  const chat = await screen.findByRole('button', { name: 'Chat' });
+  await act(async () => { fireEvent.click(chat); });
   summary(brought('train', 8, 'The train is late'));
   later(10);
   await sign();
-  expect(welcome()?.textContent).toContain('The train is late');
-  expect(greeted()).toEqual([[7], [8]]);
+  await waitFor(() => expect(welcome()?.textContent).toContain('The train is late'));
+  await waitFor(() => expect(greeted()).toEqual([[7], [8]]));
 });
 
 it('waits on a phone until the canvas is closed', async () => {
   canvas();
   onPhone();
   page = await comeHome(fare);
+  await screen.findByRole('button', { name: 'Chat' });   // the canvas stands over the chat
   await sign();
   expect(welcome()).toBeNull();
   expect(greeted()).toEqual([]);
   expect(api.markActivitySeen).not.toHaveBeenCalled();
   await act(async () => { emitFrame('dock:collapse', { agentId: 'primary' }); });
-  expect(welcome()).toBeTruthy();
-  expect(greeted()).toEqual([[7]]);
+  await waitFor(() => expect(welcome()).toBeTruthy());
+  await waitFor(() => expect(greeted()).toEqual([[7]]));
 });
 
 it.each([
@@ -88,7 +90,7 @@ it('asks for the canvas before it comes', async () => {
   page = await comeHome(fare);
   expect(welcome()).toBeNull();
   await act(async () => { answer({ ok: true, data: null }); });
-  expect(welcome()).toBeTruthy();
+  await waitFor(() => expect(welcome()).toBeTruthy());
 });
 
 it('comes when the canvas could not be read', async () => {
@@ -128,6 +130,6 @@ it('is asked again when the Dojo did not answer', async () => {
   expect(welcome()).toBeNull();
   summary(fare);
   await act(async () => { socket.reconnect(); });
-  expect(welcome()).toBeTruthy();
-  expect(greeted()).toEqual([[7]]);
+  await waitFor(() => expect(welcome()).toBeTruthy());
+  await waitFor(() => expect(greeted()).toEqual([[7]]));
 });

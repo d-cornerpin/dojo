@@ -20,12 +20,16 @@ vi.mock('../lib/api', async () => {
   });
 });
 
+import * as api from '../lib/api';
 import { GoogleWorkspaceSettings } from '../components/GoogleWorkspaceSettings';
 import { MicrosoftWorkspaceSettings } from '../components/MicrosoftWorkspaceSettings';
 
 afterEach(() => { vi.useRealTimers(); Object.assign(net, { asked: 0, hold: false, release: [] }); });
 
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+/** What the latest question will answer, and the page drawn once it has. */
+const latest = () => vi.mocked(api.request).mock.results.at(-1)!.value as Promise<unknown>;
+const answered = () => act(async () => { await latest(); });
 const reconnect = () => screen.getAllByRole('button', { name: /^Reconnect / }) as HTMLButtonElement[];
 
 describe.each([['google', GoogleWorkspaceSettings], ['microsoft', MicrosoftWorkspaceSettings]] as const)('the %s card', (_provider, Card) => {
@@ -33,17 +37,19 @@ describe.each([['google', GoogleWorkspaceSettings], ['microsoft', MicrosoftWorks
     vi.useFakeTimers();
     vi.spyOn(window, 'open').mockReturnValue(null);
     render(<Card />);
-    await pass(0);
+    await answered();
     net.hold = true;
 
     fireEvent.click(reconnect()[0]);
+    await answered();   // the sign-in address
     await pass(9000);
     expect(net.asked).toBe(2); // the load, and one question still unanswered
 
+    const held = latest();
     fireEvent.click(reconnect()[1]);
-    await pass(0);
+    await answered();
     expect(reconnect()[1].disabled).toBe(true);
-    await act(async () => { net.release[0](); });
+    await act(async () => { net.release[0](); await held; });
 
     expect(reconnect()).toHaveLength(2);
     expect(reconnect()[1].disabled).toBe(true);

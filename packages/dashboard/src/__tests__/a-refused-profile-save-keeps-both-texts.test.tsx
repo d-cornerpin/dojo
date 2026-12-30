@@ -4,7 +4,7 @@
 // it, and pressing Save again builds on the newer text instead of the one he loaded.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
@@ -35,10 +35,10 @@ beforeEach(() => {
 });
 afterEach(() => { vi.clearAllMocks(); });
 
-// Every answer is mocked, so `act` runs the page to rest: no wait here can run out on a busy machine.
 const open = async () => {
   await act(async () => { render(<ProfileTab />); });
   fireEvent.click(screen.getByRole('button', { name: 'About you' }));
+  await screen.findByDisplayValue('OLD');
 };
 const save = () => act(async () => { fireEvent.click(profileSaveButton()); });
 
@@ -49,7 +49,7 @@ describe('A refused profile save keeps both texts', () => {
     fireEvent.change(boxHolding('OLD') as HTMLTextAreaElement, { target: { value: 'MINE' } });
     await save();
 
-    expect(screen.getByText(/Your profile changed since you loaded it/)).toBeTruthy();
+    expect(await screen.findByText(/Your profile changed since you loaded it/)).toBeTruthy();
     expect(boxHolding('MINE')?.readOnly).toBe(false);
     expect(boxHolding('NEWER')?.readOnly).toBe(true);
     expect(screen.queryByText('Load the saved version')).toBeNull();
@@ -60,10 +60,11 @@ describe('A refused profile save keeps both texts', () => {
     await open();
     fireEvent.change(boxHolding('OLD') as HTMLTextAreaElement, { target: { value: 'MINE' } });
     await save();
+    await screen.findByText(/Your profile changed since you loaded it/);
     await save();
 
+    await waitFor(() => expect(screen.queryByText('Saved meanwhile')).toBeNull());
     expect(mocked().updateIdentity.mock.calls[1]).toEqual(['USER.md', 'MINE', 'NEWER']);
-    expect(screen.queryByText('Saved meanwhile')).toBeNull();
     expect(boxes().some((box) => box.value === 'NEWER')).toBe(false);
   });
 });

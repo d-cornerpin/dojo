@@ -1,6 +1,6 @@
 // A wrong export password goes back to its field with the file kept, and the next scan goes on.
 import { it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const contents = { database_size_bytes: 0, agents_count: 0, techniques_count: 0, vault_entries_count: 0, providers: [], ollama_models: [] };
 vi.mock('../lib/api', async () => ({
@@ -23,5 +23,6 @@ it('a wrong password is typed again, not started over', async () => {
   expect(screen.getByText('dojo.zip')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Export password'), { target: { value: 'right-one' } });
   fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
-  expect(((await screen.findByRole('button', { name: 'Import' })) as HTMLButtonElement).disabled).toBe(false);
+  const go = await screen.findByRole('button', { name: 'Import' }) as HTMLButtonElement;
+  await waitFor(() => expect(go.disabled).toBe(false));   // held until the scan is in
 });

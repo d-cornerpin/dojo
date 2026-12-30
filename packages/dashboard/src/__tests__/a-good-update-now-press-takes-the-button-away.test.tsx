@@ -25,29 +25,29 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+// Waits for the page to show it: each look moves the faked clock on and draws what has arrived.
+const shown = <T,>(look: () => T) => vi.waitFor(async () => { await act(async () => {}); return look(); });
+
 // Wait for the apply answer, then press "Update now".
 const pressUpdateNow = async () => {
   render(<UpdateTab /> as ReactElement);
-  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-  fireEvent.click(screen.getByText('Install update'));
+  fireEvent.click(await shown(() => screen.getByText('Install update')));
   fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-  fireEvent.click(screen.getByText('Update now'));
-  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  fireEvent.click(await shown(() => screen.getByText('Update now')));
 };
 
 describe('Settings > Update, the wait-ending button', () => {
   it('goes after a press that worked, with no false error', async () => {
     mocked().updateNow.mockResolvedValue({ ok: true, data: { started: true } } as never);
     await pressUpdateNow();
-    expect(screen.queryByText('Update now')).toBeNull();
+    await shown(() => expect(screen.queryByText('Update now')).toBeNull());
     expect(screen.queryByText(/nothing was waiting/i)).toBeNull();
   });
 
   it('stays after a press that failed, with the error shown', async () => {
     mocked().updateNow.mockResolvedValue({ ok: false, error: 'The server could not end the wait.' } as never);
     await pressUpdateNow();
+    await shown(() => expect(screen.getByText('The server could not end the wait.')).toBeTruthy());
     expect(screen.getByText('Update now')).toBeTruthy();
-    expect(screen.getByText('The server could not end the wait.')).toBeTruthy();
   });
 });

@@ -1,4 +1,4 @@
-import type { RenderResult } from '@testing-library/react';
+import { waitFor, type RenderResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 
@@ -37,7 +37,7 @@ it('waits on another page, and comes once when the chat stands before him', asyn
   expect(api.markGreeted).not.toHaveBeenCalled();
   expect(api.markActivitySeen).not.toHaveBeenCalled();
   await go('/');
-  expect(welcome()).toBeTruthy();
+  await waitFor(() => expect(welcome()).toBeTruthy());
   expect(vi.mocked(api.markGreeted).mock.calls).toEqual([[7]]);
   await go('/settings');
   await go('/');

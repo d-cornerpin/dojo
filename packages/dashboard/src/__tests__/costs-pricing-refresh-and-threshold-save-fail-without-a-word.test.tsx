@@ -47,7 +47,7 @@ describe('Costs page silent failures', () => {
   it('says so when the pricing refresh fails', async () => {
     render(<Costs />);
     await screen.findByText('Ledger');
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByText('Refresh failed: offline')).toBeTruthy());
   });
 
