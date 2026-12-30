@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import RFB from '@novnc/novnc/core/rfb.js';
 import { useRightDock } from './RightDockProvider';
 import { getSavedVncPassword, saveVncPassword, forgetVncPassword } from '../lib/api';
-import { letGo, showArrow } from '../lib/mac-view';
+import { LOW, useViewport } from '../hooks/useViewport';
+import { holdKey, letGo, pressKey, showArrow, trackpad } from '../lib/mac-view';
 import { Button, Check, Icon, Note, Loading } from './ui';
 
 // Live view of the agent's Mac screen in the right dock. Connects to the JWT-
@@ -22,6 +23,9 @@ const CONNECT_TIMEOUT_MS = 20_000;
 const LOGIN_LINE_MS = 15_000;
 const ZOOM_STEP = 1.5;
 const ZOOM_MAX = 16;
+// What a Mac needs and a phone's keyboard lacks; Return and the way to erase are on every phone's own.
+const ARROWS = [['ArrowLeft', 'back', 'Left'], ['ArrowUp', 'up', 'Up'], ['ArrowDown', 'down', 'Down'], ['ArrowRight', 'right', 'Right']] as const;
+const stay = (e: React.MouseEvent) => e.preventDefault();   // a tap on a key leaves the phone's keyboard open
 
 export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'asked' }) {
   const { close, open } = useRightDock();
@@ -29,6 +33,9 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
   const outerRef = useRef<HTMLDivElement | null>(null);
   const screenRef = useRef<HTMLDivElement | null>(null);
   const rfbRef = useRef<RFB | null>(null);
+  const touch = useViewport('(pointer: coarse)');
+  const arrowRef = useRef<HTMLSpanElement | null>(null);
+  const pointRef = useRef<() => void>();
   const connectedRef = useRef(false);
   const submittedRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -44,6 +51,12 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
 
   const [status, setStatus] = useState<ViewerStatus>('connecting');
   const [controlling, setControlling] = useState(false);
+  // A phone on its side: the picture fills the screen, and the buttons lie over it until they slide away.
+  const sideways = useViewport(LOW) && touch;
+  const [buttons, setButtons] = useState(true);
+  const [typing, setTyping] = useState(false);
+  const [command, setCommand] = useState(false);
+  const fieldRef = useRef<HTMLInputElement | null>(null);
   const [loginLine, setLoginLine] = useState(false);
   const [needsUsername, setNeedsUsername] = useState(true);
   const [username, setUsername] = useState('');
@@ -95,6 +108,21 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
     screen.style.height = `${Math.round(fbH * fitScale * mult)}px`;
   }, []);
 
+  // Two fingers enlarge the picture; the point that was between them stays there.
+  const heldRef = useRef({ zoom: 1, x: 0, y: 0 });
+  const pinch = (start: boolean, by: number, x: number, y: number) => {
+    const rfb = rfbRef.current, outer = outerRef.current;
+    if (!rfb || !outer) return;
+    const picture = () => (rfb._canvas as HTMLElement).getBoundingClientRect();
+    if (start) { const box = picture(); heldRef.current = { zoom: zoomRef.current, x: (x - box.left) / box.width, y: (y - box.top) / box.height }; }
+    const held = heldRef.current, next = Math.min(ZOOM_MAX, Math.max(1, held.zoom * by));
+    applyZoom(next);
+    rfb.scaleViewport = true;   // draws it at the new size at once
+    const box = picture();
+    outer.scrollBy(box.left + held.x * box.width - x, box.top + held.y * box.height - y);
+    setZoom(next);
+  };
+
   useEffect(() => {
     const el = screenRef.current;
     const outer = outerRef.current;
@@ -103,7 +131,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
     submittedRef.current = false;
     triedSavedRef.current = false;
     pendingSaveRef.current = null;
-    setError(''); setControlling(false); setStatus('connecting');
+    setError(''); setControlling(false); setButtons(true); setStatus('connecting');
 
     let cancelled = false;
     let ro: ResizeObserver | null = null;
@@ -132,6 +160,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
         return;
       }
       showArrow(rfb);
+      pointRef.current = arrowRef.current ? trackpad(rfb, arrowRef.current, outer, pinch) : undefined;
       rfb.viewOnly = true;
       rfb.scaleViewport = true;
       rfb.background = 'var(--screen)';
@@ -162,6 +191,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
       rfb.addEventListener('disconnect', (ev: Event) => {
         if (cancelled) return; // a closing old connection must not disturb the current one
         clearTimer();
+        setTyping(false);   // the field goes with the connection, and says nothing of it
         if (connectedRef.current) {
           setStatus('disconnected');
         } else {
@@ -251,14 +281,48 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
     rfb.sendCredentials(needsUsername ? { username, password } : { password });
   };
 
+  // While the phone's keyboard is up, a touch on the picture must not take the focus from it.
+  const keyboardUp = (up: boolean) => {
+    const rfb = rfbRef.current;
+    if (rfb) { rfb.focusOnClick = !up; if (!up) letGo(rfb); }
+    setTyping(up);
+    setCommand(false);
+  };
+  const press = (key: string) => {
+    if (rfbRef.current) pressKey(rfbRef.current, key);
+    setCommand(false);
+  };
+  const typed = (e: React.FormEvent<HTMLInputElement>) => {
+    const field = e.currentTarget;
+    // The field always holds one space, so that a phone has something to erase and says so.
+    if ((e.nativeEvent as InputEvent).inputType?.startsWith('delete')) press('Backspace');
+    else for (const letter of field.value.replace(' ', '')) press(letter);
+    field.value = ' ';
+  };
+
+  // The phone's keyboard lies over the page: as much as it covers of the picture can be scrolled past, and the pointer stays above it.
+  const coveredRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const seen = window.visualViewport, outer = outerRef.current, covered = coveredRef.current;
+    if (!typing || !seen || !outer || !covered) return;
+    const fit = () => {
+      const height = Math.max(0, outer.getBoundingClientRect().bottom - seen.offsetTop - seen.height);
+      covered.style.height = outer.style.scrollPaddingBottom = `${height}px`;
+      arrowRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    seen.addEventListener('resize', fit);
+    return () => { seen.removeEventListener('resize', fit); covered.style.height = outer.style.scrollPaddingBottom = ''; };
+  }, [typing]);
+
   const control = (on: boolean) => {
     const rfb = rfbRef.current;
     if (!rfb) return;
     if (on) { keepOpen(); setLoginLine(false); }
-    else letGo(rfb);
+    keyboardUp(false);   // lets go of what is held, so it comes before the view only watches
     rfb.viewOnly = !on;
     setControlling(on);
-    if (on) { try { rfb.focus(); } catch { /* ignore */ } }
+    setButtons(!on);
+    if (on) { pointRef.current?.(); try { rfb.focus(); } catch { /* ignore */ } }
   };
   // He gave the Mac back in Activity: from here he only watches.
   useEffect(() => {
@@ -305,11 +369,19 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
   // A view nobody asked for does not stand there with a failure: it folds, and Watch Mac shows why.
   useEffect(() => { if (automatic === 'offered' && status === 'error') close(); }, [automatic, status, close]);
 
+  const keyboardKey = (
+    <Button small kind={typing ? 'main' : 'quiet'} aria-pressed={typing} tip="Type on the Mac with this phone's keyboard"
+      onClick={() => typing ? fieldRef.current?.blur() : fieldRef.current?.focus()}>Keyboard</Button>
+  );
   const showCancel = status === 'connecting' || status === 'credential';
 
+  // A view that opened by itself never covers the chat: it fills the screen once he keeps it or takes control.
+  const full = sideways && !automatic && status === 'connected';
+
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex flex-wrap items-center gap-2 px-2.5 py-1.5">
+    <div className={`flex flex-col h-full ${full ? 'mac-full' : ''}`}>
+      {/* While he types, the keys stand here instead: a phone has no room for both. */}
+      <div data-away={!buttons} className={`mac-buttons flex flex-wrap items-center gap-2 px-2.5 py-1.5 ${typing ? 'hidden' : ''}`}>
         {status === 'connected' && <span className="badge badge--good">{automatic ? 'Live' : 'Connected'}</span>}
         {status === 'connecting' && <Loading inline label="Connecting..." />}
         {status === 'disconnected' && <span className="t-desc">Disconnected</span>}
@@ -327,7 +399,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
 
         <div className="flex flex-wrap items-center gap-1 ml-auto">
           {automatic && <Button kind="word" small tip="Keep watching after the agent finishes and show all controls" onClick={keepOpen}>Keep open</Button>}
-          {hasSaved && ((!automatic && status === 'connected') || status === 'error') && (
+          {hasSaved && !(touch && controlling) && ((!automatic && status === 'connected') || status === 'error') && (
             <Button kind="word" small tip="Forget the saved VNC password on this Dojo" onClick={forgetSaved}>
               Forget password
             </Button>
@@ -335,6 +407,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
           {status === 'connected' && (
             <>
               {!automatic && <Button kind="danger" small tip="End the screen share and close" onClick={cancel}>Disconnect</Button>}
+              {touch && controlling && keyboardKey}
               <Button kind={controlling ? 'main' : 'quiet'} small tip={controlling ? 'Stop sending mouse/keyboard' : 'Send mouse/keyboard to this Mac'} onClick={() => control(!controlling)}>
                 {controlling ? 'Release control' : 'Take control'}
               </Button>
@@ -343,11 +416,10 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
           {(status === 'error' || status === 'disconnected') && <Button small onClick={reconnect}>Reconnect</Button>}
           {showCancel && <Button kind="word" small onClick={cancel}>Cancel</Button>}
         </div>
+        {status === 'connected' && loginLine && (
+          <p className="t-desc w-full">If the Mac shows its login screen, sign in there with your Mac account.</p>
+        )}
       </div>
-
-      {status === 'connected' && loginLine && (
-        <p className="t-desc px-3 pb-1.5">If the Mac shows its login screen, sign in there with your Mac account.</p>
-      )}
 
       {status === 'credential' && (
         <form onSubmit={submit} className="flex flex-col items-start gap-2 p-3">
@@ -366,10 +438,37 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
 
       {status === 'error' && <Note kind="error" className="p-3">{error || 'Connection error.'}</Note>}
 
+      {touch && controlling && status === 'connected' && (
+        <div className={typing ? 'flex flex-wrap items-center gap-1 px-2.5 py-1.5' : ''} role="group" aria-label="Keys of the Mac" onMouseDown={stay}>
+          {/* What is typed goes to the Mac and never stands here. A password field keeps the phone from correcting or guessing words. */}
+          <input ref={fieldRef} type="password" className="sr-only" aria-label="Type on the Mac" autoComplete="one-time-code" enterKeyHint="go" defaultValue=" "
+            onFocus={(e) => { e.currentTarget.setSelectionRange(1, 1); keyboardUp(true); }} onBlur={() => keyboardUp(false)}
+            onInput={typed} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); press('Enter'); } }} />
+          {typing && <>
+            {keyboardKey}
+            <Button small onClick={() => press('Escape')}>Esc</Button>
+            <Button small onClick={() => press('Tab')}>Tab</Button>
+            <Button small kind={command ? 'main' : 'quiet'} aria-pressed={command} tip="Held for the next key or click"
+              onClick={() => { if (rfbRef.current) holdKey(rfbRef.current, 'Command', !command); setCommand(!command); }}>Command</Button>
+            <span className="flex gap-1">
+              {ARROWS.map(([key, icon, name]) => <Button key={key} kind="icon" small tip={name} onClick={() => press(key)}><Icon name={icon} small /></Button>)}
+            </span>
+          </>}
+        </div>
+      )}
+
       <div ref={outerRef} className="relative flex-1 min-h-0 overflow-auto bg-screen">
         {/* A key let go after the focus has left the picture is never heard here. */}
-        <div ref={screenRef} onBlur={() => { if (rfbRef.current) letGo(rfbRef.current); }} className="w-full h-full" />
+        <div ref={screenRef} onBlur={() => { if (rfbRef.current) letGo(rfbRef.current); }} className={`relative overflow-clip w-full h-full ${touch ? 'min-w-full min-h-full' : ''}`}>
+          {touch && <span ref={arrowRef} className="mac-pointer" hidden={!controlling}><Icon name="pointer" solid /></span>}
+        </div>
+        <div ref={coveredRef} />
       </div>
+      {full && !typing && (
+        <Button className="mac-tab" tip={buttons ? 'Hide the buttons' : 'Show the buttons'} aria-expanded={buttons} onClick={() => setButtons(!buttons)}>
+          <Icon name={buttons ? 'up' : 'menu'} />
+        </Button>
+      )}
     </div>
   );
 }

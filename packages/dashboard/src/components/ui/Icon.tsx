@@ -49,6 +49,7 @@ const PATHS = {
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   flag: 'M6 21V4m0 1h11l-2.5 4 2.5 4H6',
   repeat: 'M4 11V9.5A3.5 3.5 0 017.5 6H19m-3-3l3 3-3 3M20 13v1.5a3.5 3.5 0 01-3.5 3.5H5m3 3l-3-3 3-3',
+  pointer: 'M3 2l7 18 2.6-7.4L20 10z',
   pin: 'M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6zM12 15v6',
   share: 'M12 15V4M8 7.5L12 3.5l4 4M6 11H5v9h14v-9h-1',
 } as const;

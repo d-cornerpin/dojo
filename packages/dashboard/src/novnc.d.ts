@@ -22,7 +22,14 @@ declare module '@novnc/novnc/core/rfb.js' {
     background: string;
     disconnect(): void;
     sendCredentials(credentials: RFBCredentials): void;
+    /** Without `down`: pressed and let go. */
+    sendKey(keysym: number | null, code?: string, down?: boolean): void;
+    focusOnClick: boolean;
     focus(): void;
     blur(): void;
   }
+}
+declare module '@novnc/novnc/core/input/util.js' {
+  /** The number VNC has for a key, by the name a browser gives it. */
+  export function getKeysym(event: { key: string }): number | null;
 }

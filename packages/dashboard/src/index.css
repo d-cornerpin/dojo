@@ -231,6 +231,15 @@
 
 .icon { display: inline-block; flex: none; width: 16px; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .icon--s { width: 13px; height: 13px; }
+/* The pointer over the live screen on a touch screen: its tip is the corner the element stands on. */
+.mac-pointer { position: absolute; margin: -1px 0 0 -2px; color: var(--paper); pointer-events: none; }
+.mac-pointer path { fill: var(--screen); }
+/* The live screen on a phone on its side: it fills the glass, its buttons lie over it and slide away, and one button in the corner brings them back. */
+.mac-full { position: fixed; inset: 0; z-index: 50; background: var(--solid); }
+.mac-full > :not(.bg-screen, .mac-tab) { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
+.mac-full > .mac-buttons { position: absolute; inset: 0 0 auto; z-index: 1; background: var(--solid); transition: transform var(--turn), visibility var(--turn); }
+.mac-full > .mac-buttons[data-away="true"] { transform: translateY(-100%); visibility: hidden; }
+.mac-full > .mac-tab { position: absolute; z-index: 1; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); background: var(--solid); }
 
 .btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; height: 36px; padding: 0 17px;

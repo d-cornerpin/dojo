@@ -1,8 +1,12 @@
 // The real viewer and the real noVNC in a real browser, against a scripted VNC server in the page. The Mac's screen is 800x600.
 import { afterAll, beforeAll } from 'vitest';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { chromium, type Browser } from 'playwright';
+import postcss from 'postcss';
+import tailwind from 'tailwindcss';
+import theme from '../../../tailwind.config.js';
 
 const SERVER = `
   window.fetch = async () => new Response(JSON.stringify({ ok: true, data: { password: 'x' } }), { headers: { 'content-type': 'application/json' } });
@@ -22,12 +26,16 @@ const SERVER = `
 
 let browser: Browser;
 let page: string;
+let style: string;
 beforeAll(async () => {
+  const src = path.join(import.meta.dirname, '../..');
+  const content = [`${src}/components/ScreenShareViewer.tsx`, `${src}/components/ui/*.tsx`];
+  style = (await postcss([tailwind({ ...theme, content })]).process(await readFile(`${src}/index.css`, 'utf8'), { from: undefined })).css;
   const { outputFiles } = await build({
-    stdin: { resolveDir: path.join(import.meta.dirname, '../..'), loader: 'tsx', contents: `
+    stdin: { resolveDir: src, loader: 'tsx', contents: `
       import { createRoot } from 'react-dom/client';
       import { ScreenShareViewer } from './components/ScreenShareViewer';
-      createRoot(document.getElementById('root')).render(<div style={{ width: 600, height: 400 }}><ScreenShareViewer /><input aria-label="Composer" /></div>);` },
+      createRoot(document.getElementById('root')).render(<div style={{ width: 600, maxWidth: '100%', height: 400 }}><ScreenShareViewer /><input aria-label="Composer" /></div>);` },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
   });
   page = outputFiles[0].text;
@@ -37,8 +45,7 @@ afterAll(() => browser?.close());
 
 export async function open(options: Parameters<Browser['newPage']>[0] = {}) {
   const tab = await browser.newPage(options);
-  // The layout classes the zoomed picture needs in order to scroll; the app's stylesheet is not loaded.
-  await tab.route('**/*', r => r.fulfill({ contentType: 'text/html', body: '<style>.h-full{height:100%}.w-full{width:100%}.flex{display:flex}.flex-col{flex-direction:column}.flex-1{flex:1}.min-h-0{min-height:0}.overflow-auto{overflow:auto}</style><div id="root"></div>' }));
+  await tab.route('**/*', r => r.fulfill({ contentType: 'text/html', body: `<meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><div id="root"></div>` }));
   await tab.goto('http://localhost/');
   await tab.evaluate(SERVER);
   await tab.addScriptTag({ content: page });
