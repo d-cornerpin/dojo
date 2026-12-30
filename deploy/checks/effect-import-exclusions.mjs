@@ -167,6 +167,11 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
     why: 'reads, then deletes, the one screen picture that `agent/screen-picture.ts` just made in its temp folder.',
   },
   {
+    file: 'agent/mac/helper.ts',
+    klass: 'agent-triggered',
+    why: 'starts the one program the Dojo ships for Mac windows, at a platform path and with no arguments. What an agent asks goes to it as data on its input, and its Stop cancels the act.',
+  },
+  {
     file: 'agent/screen-picture.ts',
     klass: 'agent-triggered',
     why: 'the screen picture, written to a temp folder under a platform-made name.',
@@ -337,7 +342,7 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
   {
     file: 'agent/stop-bound-run.ts',
     klass: 'honest-label',
-    why: 'THE ONE RUNNER for a platform program the owner\'s Stop can cut. The screen-control tools (agent/system-control.ts, the entry above: cliclick, screencapture, osascript, and `which` for the cliclick probe) and the iMessage sends (services/imessage-run.ts: imsg, osascript) both call it. It runs ONLY the program its caller names from those fixed lists, argv form, no shell, and binds each child to the Stop through agent/effects/proc-tree.ts. Routing it through agent/effects/proc.ts is refused: the per-call capability names the program the agent asked for, never these.',
+    why: 'THE ONE RUNNER for a platform program the owner\'s Stop can cut. The screen-control tools (agent/system-control.ts, the entry above: osascript), the screen picture (agent/screen-picture.ts: screencapture, sips) and the iMessage sends (services/imessage-run.ts: imsg, osascript) both call it. It runs ONLY the program its caller names from those fixed lists, argv form, no shell, and binds each child to the Stop through agent/effects/proc-tree.ts. Routing it through agent/effects/proc.ts is refused: the per-call capability names the program the agent asked for, never these.',
     residual: 'dispatch-context reach through a dual-service function stays gate-DECIDED but not facade-carried, as for agent/system-control.ts; a platform send runs with no call context at all.',
   },
   {
