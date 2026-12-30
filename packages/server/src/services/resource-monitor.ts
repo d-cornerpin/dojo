@@ -6,7 +6,7 @@ import os from 'node:os';
 import { execFileSync, execSync } from 'node:child_process';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { noteCriticalMemory } from './memory-low-notice.js';
+import { noteMemory, type MemoryState } from './memory-low-notice.js';
 
 const logger = createLogger('resource-monitor');
 
@@ -24,6 +24,13 @@ export interface ResourceInfo {
   };
 }
 
+/** `vm_stat`, one figure per label, in MB. Throws when it cannot run. */
+function readVmStat(): (label: string) => number {
+  const vmstat = execSync('vm_stat', { encoding: 'utf-8', timeout: 3000 });
+  const pageSize = Number(/page size of (\d+) bytes/.exec(vmstat)?.[1] ?? 16384);
+  return (label) => Number(new RegExp(`${label}:\\s+(\\d+)`).exec(vmstat)?.[1] ?? 0) * pageSize / (1024 * 1024);
+}
+
 /**
  * Get memory info using macOS `vm_stat` which accounts for purgeable/cached memory.
  * os.freemem() only reports "free" pages, ignoring inactive/purgeable memory
@@ -32,25 +39,10 @@ export interface ResourceInfo {
 function getMacMemoryMb(): { total: number; used: number; free: number } {
   const totalMb = Math.round(os.totalmem() / (1024 * 1024));
   try {
-    const vmstat = execSync('vm_stat', { encoding: 'utf-8', timeout: 3000 });
-    const pageSizeMatch = vmstat.match(/page size of (\d+) bytes/);
-    const pageSize = pageSizeMatch ? parseInt(pageSizeMatch[1], 10) : 16384;
-
-    const parsePage = (label: string): number => {
-      const match = vmstat.match(new RegExp(`${label}:\\s+(\\d+)`));
-      return match ? parseInt(match[1], 10) : 0;
-    };
-
+    const mb = readVmStat();
     // used = wired + active + compressed (close to Activity Monitor's "Memory Used")
-    const wired = parsePage('Pages wired down');
-    const active = parsePage('Pages active');
-    const compressed = parsePage('Pages occupied by compressor');
-
-    const usedPages = wired + active + compressed;
-    const usedMb = Math.round((usedPages * pageSize) / (1024 * 1024));
-    const freeMb = Math.max(0, totalMb - usedMb);
-
-    return { total: totalMb, used: usedMb, free: freeMb };
+    const usedMb = Math.round(mb('Pages wired down') + mb('Pages active') + mb('Pages occupied by compressor'));
+    return { total: totalMb, used: usedMb, free: Math.max(0, totalMb - usedMb) };
   } catch {
     const freeMem = os.freemem();
     return {
@@ -73,21 +65,54 @@ export function getResourceInfo(): ResourceInfo {
 }
 
 const PRESSURE_KEY = 'kern.memorystatus_vm_pressure_level';
+const LEVELS: Record<string, 'normal' | 'warning' | 'critical'> = { 1: 'normal', 2: 'warning', 4: 'critical' };
 
-/** Is the Mac short of memory, by macOS's own answer: 1 normal, 2 warning, 4 critical; null when it cannot be read. */
-export function memoryPressure(): 1 | 2 | 4 | null {
+/** macOS's own pressure level; null when it cannot be read. */
+function readPressure(): 'normal' | 'warning' | 'critical' | null {
   try {
-    const level = Number(execFileSync('/usr/sbin/sysctl', ['-n', PRESSURE_KEY],
-      { encoding: 'utf-8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }));
-    return level === 1 || level === 2 || level === 4 ? level : null;
+    return LEVELS[execFileSync('/usr/sbin/sysctl', ['-n', PRESSURE_KEY],
+      { encoding: 'utf-8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()] ?? null;
   } catch { return null; }
 }
 
-export function canSpawnAgent(): { allowed: boolean; reason?: string } {
-  const level = memoryPressure();
-  noteCriticalMemory(level);
+const SWAP_FAST_MB = 1000; // written to swap in one minute
+const SWAP_QUIET_MS = 5 * 60_000;
+const MINUTE_MS = 60_000;
+const TICK_SLACK_MS = 5_000; // two 30 s ticks can fall just short of a minute
 
-  if (level === 4) {
+// The swap-out counter since macOS left normal: the newest reading a minute old comes first, then the later ones.
+let swapReads: Array<{ at: number; mb: number }> = [];
+let swapFastAt = -Infinity;
+
+/** Has swap been written fast over the last minute, or was it within the last five? macOS writes it in bursts, so the
+ *  counter's growth over the whole minute is judged, never one reading against the next. */
+function swapWrittenFast(): boolean {
+  const at = performance.now();
+  try {
+    const mb = readVmStat()('Swapouts');
+    swapReads.push({ at, mb });
+    const aMinuteOld = (r?: { at: number }): boolean => !!r && at - r.at >= MINUTE_MS - TICK_SLACK_MS;
+    while (aMinuteOld(swapReads[1])) swapReads.shift();
+    if (aMinuteOld(swapReads[0]) && (mb - swapReads[0].mb) / (at - swapReads[0].at) >= SWAP_FAST_MB / MINUTE_MS) swapFastAt = at;
+  } catch { /* unread: the readings so far stand */ }
+  return at - swapFastAt < SWAP_QUIET_MS;
+}
+
+/** The one answer to "is this Mac short of memory": critical by macOS's word, or its warning with swap written fast.
+ *  Read when an agent is made and on every scheduler tick; the owner's notice follows each reading. */
+export function checkMemory(): MemoryState {
+  let state: MemoryState = readPressure();
+  if (state === 'normal') { swapReads = []; swapFastAt = -Infinity; }
+  else if (state !== null && swapWrittenFast() && state === 'warning') state = 'swapping';
+  noteMemory(state);
+  return state;
+}
+
+export function canSpawnAgent(): { allowed: boolean; reason?: string } {
+  const state = checkMemory();
+  if (state === 'swapping') return { allowed: false, reason: 'the Mac is short of memory and is writing it to disk' };
+
+  if (state === 'critical') {
     const now = Date.now();
     if (now - lastWarningTime > WARNING_COOLDOWN_MS) {
       lastWarningTime = now;

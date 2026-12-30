@@ -200,7 +200,7 @@ function saveState(): void {
   }
 }
 
-// Checks in a row on each side of a level's line (memory, disk); see readLevel.
+// Checks in a row on each side of a level's line; see readLevel.
 const levelRuns: Record<string, number> = {};
 
 /** Text the owner about an alert, once per cooldown; true when it went out. */
@@ -324,36 +324,6 @@ async function checkPlatformHealth(): Promise<boolean> {
       error: err instanceof Error ? err.message : String(err),
     });
     return false;
-  }
-}
-
-function getMacAvailableMemoryMb(): { totalMb: number; freeMb: number; freePercent: number } {
-  const totalMb = Math.round(os.totalmem() / (1024 * 1024));
-  try {
-    const vmstat = execSync('vm_stat', { encoding: 'utf-8', timeout: 3000 });
-    const pageSizeMatch = vmstat.match(/page size of (\d+) bytes/);
-    const pageSize = pageSizeMatch ? parseInt(pageSizeMatch[1], 10) : 16384;
-    const parsePage = (label: string): number => {
-      const match = vmstat.match(new RegExp(`${label}:\\s+(\\d+)`));
-      return match ? parseInt(match[1], 10) : 0;
-    };
-    const available = parsePage('Pages free') + parsePage('Pages inactive') + parsePage('Pages purgeable') + parsePage('Pages speculative');
-    const freeMb = Math.round((available * pageSize) / (1024 * 1024));
-    return { totalMb, freeMb: Math.max(0, freeMb), freePercent: (freeMb / totalMb) * 100 };
-  } catch {
-    const freeMb = Math.round(os.freemem() / (1024 * 1024));
-    return { totalMb, freeMb, freePercent: (freeMb / totalMb) * 100 };
-  }
-}
-
-function checkSystemMemory(): void {
-  const { freeMb, freePercent } = getMacAvailableMemoryMb();
-  const level = readLevel(levelRuns, 'memory_low', freePercent < 10);
-  log(freePercent < 10 ? 'warn' : 'debug', 'System memory', { freeMb, freePercent: freePercent.toFixed(1) });
-  if (level === 'low') {
-    alert('memory_low', `Watchdog: System memory low, ${freeMb}MB free (${freePercent.toFixed(0)}%). Will follow up when resolved.`, `Memory low: ${freeMb}MB`);
-  } else if (level === 'ok') {
-    resolveAndTell('memory_low', `Watchdog: Memory recovered, ${freeMb}MB free (${freePercent.toFixed(0)}%)`);
   }
 }
 
@@ -653,7 +623,6 @@ async function runCheck(): Promise<void> {
     lastRestartAt = 0;
   }
 
-  checkSystemMemory();
   checkDiskSpace();
   if (integrityDue(state.lastIntegrityAt, readMarker(), Date.now())) checkDatabaseIntegrity();
   rotateWatchdogLog();

@@ -48,7 +48,7 @@ const KINDS: Record<string, Kind> = {
   broken: action(agentNotice('broken_notice', "status != 'terminated'")),
   silent: action(agentNotice('silent_notice', "status != 'terminated'")),
   undelivered: action(() => true),
-  'memory-low': action(() => !!one("SELECT 1 FROM config WHERE key = 'owner_notice_memory_low' AND json_extract(value, '$.warning') IS NULL"), { critical: true }),
+  'memory-low': action(() => true, { critical: true }),
   signin: action((id) => {
     const [table, account] = id.split(/:(.*)/s);
     return !!one(table === 'microsoft'

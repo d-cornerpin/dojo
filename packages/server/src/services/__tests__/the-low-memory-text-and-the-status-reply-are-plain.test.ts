@@ -16,7 +16,7 @@ vi.mock('../../healer/owner-notices.js', async (orig) => ({ ...(await orig<typeo
 
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
-import { noteCriticalMemory } from '../memory-low-notice.js';
+import { noteMemory } from '../memory-low-notice.js';
 import { handleIMCommand } from '../imessage-commands.js';
 
 const OWNER = '+12025550198';
@@ -30,7 +30,7 @@ beforeEach(() => { runMock.mockClear(); noticeMock.mockClear(); tellOwnerMock.mo
 
 describe('owner texts in plain words', () => {
   it('the low-memory notice says what is wrong in plain words', () => {
-    noteCriticalMemory(4);
+    noteMemory('critical');
     expect(tellOwnerMock).toHaveBeenCalledWith('memory-low', 'Your Mac is critically short of memory, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.');
   });
 
