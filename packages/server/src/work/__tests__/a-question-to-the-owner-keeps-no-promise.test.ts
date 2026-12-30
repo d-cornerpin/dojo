@@ -43,6 +43,14 @@ it.each(['raise', 'work_open', 'news'] as const)('a reply that says the follow-u
   expect(model.calls).toHaveLength(3);
 });
 
+it('a reply that says the question itself is on the list claims no more than that, and goes out as written', async () => {
+  installJudgment(async (_p, a) => Object.fromEntries(Object.keys(a.questions).map((k) => [k, k === 'claims_promise_recorded' || k === 'claims_saved_or_written'])));
+  await ownerSays('Put on my list which day the party is.');
+  const said = { content: 'Added to your list: Saturday the 9th or Sunday the 10th?' };
+  await turn(assign('Which day shall the party be, Saturday the 9th or Sunday the 10th?'), said, said);
+  expect(model.calls).toHaveLength(2);
+});
+
 it.each([['a task', task, 'promises_later_follow_up', LATER], ['a reminder', reminder, 'promises_later_follow_up', LATER],
   ['a task', task, 'claims_promise_recorded', LISTED], ['a reminder', reminder, 'claims_promise_recorded', LISTED]] as const)
 ('%s opened beside the question keeps it (%#)', async (_w, kept, claim, reply) => {

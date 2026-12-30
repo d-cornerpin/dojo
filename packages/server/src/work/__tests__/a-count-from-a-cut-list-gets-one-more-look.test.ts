@@ -89,3 +89,15 @@ it('a count from a file read in part goes back once, and one from the whole file
   await turn(call('file_read', { path: file }), { content: FOURTEEN });
   expect(steers()).toBe(1);
 });
+
+it('a count that a later command took over the whole file goes out at once, and one it did not bring goes back', async () => {
+  const file = path.join(homeDir(), 'receipts.txt');
+  fs.writeFileSync(file, Array.from({ length: 20 }, (_, i) => `${i + 1},${i < 14 ? 'receipt' : 'letter'}\n`).join(''));
+  const after = (limit: number, script: string) => turn(call('file_read', { path: file, limit }), call('shell', { script }), { content: FOURTEEN }, { content: '[no-reply]' });
+  await ownerSays('How many receipts are in the file?');
+  await after(16, `grep -c receipt ${file}`);
+  expect([said(), steers()]).toEqual([[FOURTEEN], 0]);
+  await ownerSays('And now?');
+  await after(15, `head -14 ${file}`);   // the row numbered 14, shown already, is no count
+  expect(steers()).toBe(1);
+});

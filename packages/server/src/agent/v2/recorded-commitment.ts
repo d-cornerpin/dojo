@@ -35,7 +35,7 @@ export interface UncommittedPromiseInput {
   toolResultsThisTurn: ReadonlyArray<{ name?: string | null; isError?: boolean; arguments?: Record<string, unknown> }>;
   /** Spine read, injected so the decision is testable without a database; ids opened this turn. */
   openedWorkThisTurn: () => readonly string[];
-  /** Titles of board work still open from earlier turns. Absent: not consulted. */
+  /** Titles of the board work now open, a question to the owner included. Absent: not consulted. */
   openBoardTitles?: () => readonly string[];
 }
 

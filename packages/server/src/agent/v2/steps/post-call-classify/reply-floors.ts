@@ -67,9 +67,9 @@ function quotedSpans(text: string): string[] {
     .filter((s) => s.split(' ').length >= 8);
 }
 
-/** The saves into the Dojo's own books, which are no change in the world: a memory, a contact, a login. */
+/** The saves into the Dojo's own books, which are no change in the world: a memory, a contact, a login, an entry on the task list. */
 const SAVES_BY_NAME: ReadonlySet<string> = new Set([
-  'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'credential_add', 'credential_update',
+  'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'credential_add', 'credential_update', 'work_open',
 ]);
 
 /** Whether a later write made good a failed one: the same path, a file inside it when a folder was named, or
@@ -78,7 +78,7 @@ const landedOn = (failed: string, written: string): boolean =>
   `${resolveHomePath(written)}/`.startsWith(`${resolveHomePath(failed).replace(/\/+$/, '')}/`)
   || (!path.isAbsolute(failed) && resolveHomePath(written).endsWith(`/${failed}`));
 
-/** Was anything saved this turn: a memory, a contact or a login stored, a file fetched to a place the call
+/** Was anything saved this turn: something stored in the Dojo's own books, a file fetched to a place the call
  *  can name, or any change that is not a send. A read that fails counts as a save, so the floor never accuses on a missing answer. */
 function savedThisTurn(state: AgentTurnState, ctx: PostCallClassifyContext): boolean {
   const saved = state.toolResults.some((r) => !r.isError && (SAVES_BY_NAME.has(r.name)
@@ -192,7 +192,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
         // Cumulative tool activity, as above; `result.toolCalls` is empty by the shared gate.
         toolResultsThisTurn: state.toolResults,
         openedWorkThisTurn: () => openedBoardWorkSince(agentId, turnStartedAtMs),
-        openBoardTitles: () => openBoardTitlesBefore(agentId, turnStartedAtMs),
+        openBoardTitles: () => openBoardTitlesBefore(agentId, Date.now()),
       });
       if (!promise.fires) {
         logger.info('v2 uncommitted-promise floor stood down; the ledger answered', {
@@ -247,7 +247,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
     floor: 'one-more-look',
     gate: (state, ctx) => (claimsAll(ctx) || (replyClaim(ctx, 'gives_up_on_request') === true && replyClaim(ctx, 'told_to_ask_someone') !== true))
       && turnWindow(state, ctx.agentId, 1) !== 'checkpoint',
-    decide: (state, ctx) => {
+    decide: (state, ctx, reply) => {
       const tried = new Map<string, { calls: number; failed: number }>();
       for (const r of state.toolResults) {
         const t = tried.get(r.name) ?? { calls: 0, failed: 0 };
@@ -255,7 +255,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       }
       const list = [...tried].map(([name, t]) => `${name} (${t.calls} ${t.calls === 1 ? 'call' : 'calls'}, ${t.failed} failed)`).join(', ');
       const why = claimsAll(ctx)
-        ? `gives a count, a total, a whole list or a "none", and this turn did not read everything. ${readGaps(state.toolResults).join(' | ')}`
+        ? `gives a count, a total, a whole list or a "none", and this turn did not read everything. ${readGaps(state.toolResults, reply).join(' | ')}`
         : 'reads as giving up on all or part of an answer.';
       return { content: `[Engine: your reply ${why} Tool calls this turn: ${list || 'none'}. `
         + 'If a place you have not looked could hold the answer, look there now and then answer; what you still have not seen, say so. Do not send or ask anything a second time. '
