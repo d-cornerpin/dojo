@@ -247,7 +247,7 @@ func handle(_ q:Obj)throws->Obj {
     if op=="trust" {return ["trusted":trust(q["prompt"] as? Bool == true)]}
     if op=="apps" {return ["apps":apps()]}
     guard trust(false) else {throw Fault("no_accessibility")}
-    if q["begin"] as? Bool==true {beginInput()}
+    beginRequest(q["begin"] as? Bool==true,op=="act" && q["kind"] as? String != "inspect" || op=="input")
     anyway=q["anyway"] as? Bool ?? false
     switch op {
     case "open": guard openApp(q["app"] as? String ?? "") else {throw Fault("missing")};return ["status":"opened"]

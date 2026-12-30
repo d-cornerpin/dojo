@@ -106,7 +106,7 @@ class Mac extends Surface<Entry> {
     this.shot = undefined;
     if (!number) throw new SurfaceFault('This window cannot be pictured on its own: it is not on the screen, or another one lies exactly there. Use open with app and try again, or display without app.');
     const [x, y, width, height] = frame;
-    return screenRead(this.id, { query, window: { id: number, box: { x, y, width, height }, ids: (points) => {
+    return screenRead(this.id, { query, window: { id: number, box: { x, y, width, height }, open: () => request('window', { app: name }).then((w) => w.number === number, () => false), ids: (points) => {
       this.shot = { app: name, window: number, frame };
       turnContext(this.id)?.atEnd.set('picture', () => { this.shot = undefined; });
       this.places = new Map(points.map((p) => [nextRef(), p]));

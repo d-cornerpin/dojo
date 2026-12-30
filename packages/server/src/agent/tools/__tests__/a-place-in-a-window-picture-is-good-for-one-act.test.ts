@@ -161,6 +161,12 @@ it('a list that cannot say it all names the picture, only when a model can see',
   sees.mockReturnValue({ modelId: 'x' });
   expect(await mac('state')).not.toContain('use display with app');
 });
+it('no picture: a window that closed is told apart from a permission that is missing', async () => {
+  shot.mockResolvedValue(null);
+  expect(await mac('display', { app: 'Trips' })).toMatch(/^Error: .*Ensure screen recording permission is granted/);
+  shot.mockImplementation(async () => { mode('twins'); return null; });
+  expect(await mac('display', { app: 'Trips' })).toMatch(/^Error: .*window closed or changed before the picture was taken/);
+});
 it('app and region together are asked about, and a picture is a look', async () => {
   expect(await mac('display', { app: 'Trips', region: { x: 0, y: 0, width: 5, height: 5 } })).toContain('takes app or region');
   expect(macLooks({ action: 'display', app: 'Trips' })).toBe(true);

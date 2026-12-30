@@ -96,24 +96,27 @@ first=act(look(s)['rows'][0])
 second=act(req('read')['rows'][0])
 check('a 1.6 second toggle pressed only once',first['status']=='unchanged' and second['status']=='already' and facts()['writes']==n+1)
 quiet=scene(box)
+def sends(scene,**kw):
+ answer=req('input',scene=scene,**kw);f=facts()
+ return answer.get('error') or answer['status'],f['posted'],f['modifiers']
 def press(s,app=None,**kw):
  r=look(s,**({'app':app} if app else {}))['rows'][0]; n=facts()['writes']; got=act(r,**kw)
  return got.get('error') or got['status'],facts()['writes']-n
 check('a hand on the Mac stops the act before it',press(dict(quiet,hand=0))==('person',0))
-check('a hand that comes through Screen Sharing does too',press(dict(quiet,remote=0))==('person',0))
-check('told of it, the call goes on beside the hand',press(dict(quiet,remote=0),anyway=True)==('changed',1))
-check('a hand in another app stops nothing',press(dict(quiet,remote=0,front=99),app='Trips')==('changed',1))
-check('an owner who only watches stops nothing',press(quiet)==('changed',1) and press(dict(quiet,hand=3,remote=2.1))==('changed',1))
-r=req('read',scene=dict(quiet,remote=0),begin=True)['rows'][0]
+check('so does a hand that only moves the pointer',press(dict(quiet,moving=.3))==('person',0) and sends(quiet,key='tab')[0]=='sent' and time.sleep(2.1) is None and sends(dict(quiet,moving=.04),key='tab')[:2]==('person',[]))
+check('a viewer that connects or leaves is no hand, before an act, a key or in a text',press(quiet)==('changed',1) and [press(dict(quiet,viewer=0)),sends(dict(quiet,viewer=0),key='tab')[0],sends(dict(quiet,viewer=0.5),text='x'*90)[0]]==[('changed',1),'sent','sent'])
+check('told of it, the call goes on beside the hand',press(dict(quiet,hand=0),anyway=True)==('changed',1))
+check('a hand in another app stops nothing',press(dict(quiet,hand=0,front=99),app='Trips')==('changed',1))
+check('an owner who only watches stops nothing',press(quiet)==('changed',1) and press(dict(quiet,hand=2.1))==('changed',1))
+r=req('read',scene=dict(quiet,hand=0),begin=True)['rows'][0]
 check('a hand from before the turn stops nothing',act(r).get('status')=='changed')
-def sends(scene,**kw):
- answer=req('input',scene=scene,**kw);f=facts()
- return answer.get('error') or answer['status'],f['posted'],f['modifiers']
+check('a turn that opens with an act looks back one second',[(req('input',scene=dict(quiet,**w),key='tab',begin=True).get('error'),len(facts()['posted'])) for w in (dict(moving=.3),dict(hand=0.5),dict(hand=1.5),dict(viewer=0.1))]==[('person',0)]*2+[(None,1)]*2)
 def pressed(k,**scene):return sends(dict(quiet,**scene),key=k)
 r=look(quiet)['rows'][0]
 check('own events are not taken for a hand',[req('input',key='tab').get('status') for _ in range(3)]==['sent']*3 and act(r).get('status')=='changed')
-time.sleep(.03)
-check('a hand after an own event is',req('input',scene=dict(quiet,joins=1),key='tab').get('status')=='sent' and time.sleep(.03) is None and req('input',key='tab').get('error')=='person')
+check('nor when macOS counts them only after the next call has begun',[(req('input',scene=quiet,x=5.0,y=5.0,clicks=1)['status'],time.sleep(wait),req('input',text='x'*600).get('status'))[::2] for wait in (.05,.25,.4)]==[('sent','sent')]*3)
+check('nor on a slower Mac, that counts once a second',(req('input',scene=dict(quiet,beat=1.0),x=5.0,y=5.0,clicks=1)['status'],time.sleep(.8),req('input',text='x'*600).get('status'))[::2]==('sent','sent'))
+check('a hand after an own event is',req('input',scene=dict(quiet,joins=1),key='tab').get('status')=='sent' and time.sleep(.5) is None and req('input',key='tab').get('error')=='person')
 check('a click moves there first, left of the main display too',sends(quiet,x=-456.0,y=5.0,clicks=1)==('sent',['move -456,5','left 1'],0))
 check('a right click is a right click',sends(quiet,x=1.0,y=2.0,clicks=1,right=True)[1]==['move 1,2','right 1'])
 check('double, triple and none',[sends(quiet,x=1.0,y=2.0,clicks=n)[1][1:] for n in (2,3,0)]==[['left 1','left 2'],['left 1','left 2','left 3'],[]])
@@ -168,7 +171,7 @@ check('the list of apps marks the one that has the keyboard',[a['front'] for a i
 check('the element that has the keyboard is named',req('input',scene=two,key='tab').get('focus')=='AXTextField')
 check('without an app the keys go to the one in front',sends(dict(two,front=99),key='tab')[0]=='sent')
 time.sleep(.03)
-check('a hand on the Mac stops the switch too',(req('input',scene=dict(two,comes=0,remote=0),app='Notes',key='tab').get('error'),facts()['opened'])==('person',[]))
+check('a hand on the Mac stops the switch too',(req('input',scene=dict(two,comes=0,hand=0),app='Notes',key='tab').get('error'),facts()['opened'])==('person',[]))
 check('an unknown key sends nothing, the text before it neither',all(sends(quiet,text='x',key=k)==('key',[],0) for k in ['é','nonsense','hyper+a','cmd+','cmd+shift','']))
 signs=['cmd','ctrl','option','shift']
 combos=['+'.join(m for i,m in enumerate(signs) if n>>i&1) for n in range(1,16)]
@@ -184,16 +187,18 @@ keyboard=tempfile.mktemp();down=lambda:int(open(keyboard).read())
 q=subprocess.Popen([sys.argv[1]],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 q.stdin.write(json.dumps(dict(op='input',scene=dict(quiet,slowKeys=1,keyboard=keyboard),key='cmd+shift+z'))+'\n');q.stdin.flush();time.sleep(.25)
 q.kill();q.wait();left=down()
-r=look(dict(quiet,keyboard=keyboard,remote=0))['rows'][0]
+r=look(dict(quiet,keyboard=keyboard,hand=0))['rows'][0]
 check('killed in the middle of it, the next program lets go',left!=0 and req('release')['status']=='released' and down()==0)
 check('and does not take that for a hand',act(r).get('status')=='changed')
 q=subprocess.Popen([sys.argv[1]],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 q.stdin.write(json.dumps(dict(op='input',scene=dict(quiet,slowKeys=1,keyboard=keyboard),key='cmd+shift+z'))+'\n');q.stdin.flush();time.sleep(.1);left=down();q.stdin.close()
 check('the end of its input in the middle of it leaves nothing down either',left!=0 and q.wait(timeout=2)==0 and down()==0)
 os.unlink(keyboard)
-r=req('input',scene=dict(quiet,joins=2),text='x'*90)
-check('a hand in the middle of a text stops it there, and that is said',(r.get('error'),r.get('begun'),len(facts()['posted']))==('person',True,2))
-check('a hand before it stops all of it',(lambda r:(r.get('error'),r.get('begun'),facts()['posted']))(req('input',scene=dict(quiet,remote=0,front=99),text='x'))==('person',False,[]))
+r=req('input',scene=dict(quiet,joins=2),text='x'*900)
+check('a hand in the middle of a text stops it as soon as macOS counts it, and that is said',(r.get('error'),r.get('begun'),2<=len(facts()['posted'])<20)==('person',True,True))
+check('at every place of a long text: his key is not hidden by the next one of this program',[(lambda r:(r.get('error'),n<=len(facts()['posted'])<n+20))(req('input',scene=dict(quiet,joins=n),text='x'*900)) for n in range(1,20)]==[('person',True)]*19)
+check('one click or one turn of the wheel by a hand, and nothing more, stops it too',[req('input',scene=dict(quiet,joins=9,by=k),text='x'*900).get('error') for k in (1,3,25,22)]==['person']*4)
+check('a hand before it stops all of it',(lambda r:(r.get('error'),r.get('begun'),facts()['posted']))(req('input',scene=dict(quiet,hand=0,front=99),text='x'))==('person',False,[]))
 check('told of it, the text goes on beside the hand',sends(dict(quiet,joins=0),text='x'*90,anyway=True)[0]=='sent')
 check('without the permission nothing is sent',sends(dict(quiet,trusted=False),key='cmd+k')==('no_accessibility',[],0))
 trips=dict(pid=12,name='Trips',front=True); notes=dict(pid=31,name='Notes',bundle='com.example.notes')

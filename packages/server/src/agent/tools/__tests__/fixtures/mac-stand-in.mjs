@@ -18,6 +18,7 @@ const rows = [
 ].map((r, i) => ({ ...r, token: i + 1, at: [i + 10, 12] }));
 const kept = new Map();   // the controls that were set, by the token they were set with, and what they held before
 let sheet, serial = 100, waiting, acted, gone;
+const refused = fs.readFileSync(dir + '/case', 'utf8') === 'switched-off';   // as macOS: what held when a program started holds for it to its end
 const hold = (key) => fs.appendFileSync(dir + '/held', key + '\n');   // the keyboard outlives the program
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const cut = (s) => (s.length > 80 ? s.slice(0, 80) + '…' : s);
@@ -30,10 +31,12 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     note('acts', 'cancel');
     return waiting?.({ error: 'cancelled' });
   }
-  if (q.op === 'trust') return say({ trusted: mode !== 'denied' });
+  if (q.op === 'trust') return say({ trusted: mode !== 'denied' && !refused });
   if (q.op === 'release') { hold('nothing'); return console.log(JSON.stringify({ id: q.id, status: 'released' })); }
-  if (mode === 'denied') return say({ error: 'no_accessibility' });
+  if (mode === 'denied' || (refused && q.op !== 'apps')) return say({ error: 'no_accessibility' });
   if (q.op === 'apps') return say({ apps: [{ name: 'Trips', front: true, scriptable: false }, { name: 'Notes', front: false, scriptable: true }] });
+  if (mode === 'switched-off' && ['read', 'window'].includes(q.op)) return say({ error: 'no_window' });
+  if (mode === 'switched-off' && q.app && q.op === 'input') return say({ error: 'front', begun: false });
   if (q.op === 'open') return say(mode === 'no-app' ? { error: 'missing' } : { status: 'opened' });
   if (mode === 'shows-PDX') rows.find((x) => x.name === 'Train').value = 'PDX';   // also after a new start
   if (q.op === 'read') {

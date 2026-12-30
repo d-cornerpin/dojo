@@ -3,28 +3,57 @@ import Foundation
 
 /** True: the agent was told about the owner's hand and goes on beside it. */
 var anyway=false
-private var since=0.0
-func beginInput(){since=ProcessInfo.processInfo.systemUptime}
-/** The owner's hand is on the Mac now: an event of the last two seconds that is later than this program's own last one.
-    Somebody who only watches makes no event. */
+/** What only a hand makes: a key, a press or the wheel, and more than a few moves of the pointer together. A viewer that connects or
+    leaves through Screen Sharing lets go of the modifier keys and moves the pointer once, by itself. */
+private let signs:[(kinds:[CGEventType],few:Int)]=[([.keyDown,.leftMouseDown,.rightMouseDown,.otherMouseDown,.scrollWheel],0),
+    ([.mouseMoved,.leftMouseDragged,.rightMouseDragged],3)]
+private let press=0, move=1
+/** macOS brings its counts up to date about twice a second, for the events of this program too: after this long a hand that goes on shows. */
+private let late=0.7
+/** For each of them: the events this program sent, and the others at the last count. */
+private var own=[0,0], before=[0,0], counted=0.0, sent=0.0
+private var recent=2.0, first=true
+private func uptime()->Double {ProcessInfo.processInfo.systemUptime}
+private func others(_ i:Int)->Int {eventsSeen(signs[i].kinds)-own[i]}
+private func came(_ i:Int,_ few:Int)->Bool {others(i)-before[i]>few && sinceInput(signs[i].kinds)<recent}
+private func count() {
+    let settled=uptime()-sent>2   // a slower Mac counts later: a lower count is trusted only then
+    for i in [press,move] {before[i]=settled ? others(i):max(before[i],others(i))}
+    counted=uptime()
+}
+/** A turn that opens with a look forgets what came before it; one that opens with an act looks back one second. */
+func beginRequest(_ turn:Bool,_ acts:Bool) {
+    recent=turn ? 1:2;first=true
+    if turn && !acts {count()}
+}
+/** A hand is on the Mac now: its events since the last count, however they come and whatever this program sent since. */
+private func hand()->Bool {
+    let running=uptime()-counted<2
+    if came(press,0) || running && came(move,signs[move].few) {return true}
+    if running && !first {return false}
+    let moved=came(move,0)
+    first=false
+    count()
+    if moved {Thread.sleep(forTimeInterval:late)}   // one move, or a hand that goes on
+    return moved && (came(press,0) || came(move,signs[move].few))
+}
+/** A person works on the Mac, in this window's app if one is given. Somebody who only watches is none. */
 func person(_ w:Window?)->Bool {
-    if anyway {return false}
-    let idle=sinceInput(.combinedSessionState)   // the hardware clock does not know a hand that comes through Screen Sharing
-    guard idle<2,ProcessInfo.processInfo.systemUptime-idle>since else {return false}
+    guard !anyway,hand() else {return false}
     guard let w,let front=focusedPid() else {return true}
     return front==w.pid
 }
-private func ownEvent(){since=ProcessInfo.processInfo.systemUptime+0.02}   // may be counted as input a moment later
 /** An event of this request went out: what stops the rest stops it part way. */
 var begun=false
 /** Every event this program posts goes through here. A press or a text through Accessibility is no event. */
-private func ours(_ post:()throws->Void)throws {
+private func ours(_ sign:Int?,_ post:()throws->Void)throws {
     if interrupted() {throw Fault("cancelled")}
     if person(nil) {throw Fault("person")}
     if let goal,focusedPid() != goal {throw Fault("front")}
     begun=true
     try post()
-    ownEvent()
+    if let sign {own[sign]+=1}
+    sent=uptime()
 }
 /** The app this request is for: no event goes out while another one is in front. */
 private var goal:Int32?
@@ -76,7 +105,7 @@ private func letGo(_ flags:UInt64) {
     for (k,m) in modifierKeys.reversed() where held&m != 0 {held&=(~m);try? postModifier(k,false,held)}
 }
 /** Lets go of the modifiers macOS still holds, after a program of ours that ended before it could. */
-func releaseModifiers(){letGo(modifiersDown());ownEvent()}
+func releaseModifiers(){letGo(modifiersDown());count()}
 /** As a hand does it: the modifiers down, the key, the modifiers up. macOS goes on holding a modifier that only the key's event named. */
 private func shortcut(_ code:UInt16,_ flags:UInt64)throws {
     var held:UInt64=0
@@ -109,22 +138,22 @@ func input(_ q:Obj)throws->Obj {
     if let text=q["text"] as? String {
         var chunk=[UInt16]()
         for scalar in text.unicodeScalars {
-            if chunk.count>=18 {try ours{try postKey(0,0,chunk)};chunk=[];Thread.sleep(forTimeInterval:0.03)}
+            if chunk.count>=18 {try ours(press){try postKey(0,0,chunk)};chunk=[];Thread.sleep(forTimeInterval:0.03)}
             chunk.append(contentsOf:scalar.utf16)
         }
-        if !chunk.isEmpty {try ours{try postKey(0,0,chunk)}}
+        if !chunk.isEmpty {try ours(press){try postKey(0,0,chunk)}}
     }
-    if let (code,flags)=combo {try ours{try shortcut(code,flags)}}
+    if let (code,flags)=combo {try ours(code<media ? press:nil){try shortcut(code,flags)}}
     var at:CGPoint?
     if let x=q["x"] as? Double,let y=q["y"] as? Double {
         let p=CGPoint(x:x,y:y), clicks=q["clicks"] as? Int ?? 0
         at=p
         if let number=q["window"] as? Int,let box=q["frame"] as? [Int] {try reachable(p,number,box)}
         if q["window"] != nil || q["control"] != nil,overlaid(p) {throw Fault("covered")}
-        try ours{try postMove(p)}
-        for n in 0..<clicks {try ours{try postClick(p,q["right"] as? Bool ?? false,n+1)}}
+        try ours(move){try postMove(p)}
+        for n in 0..<clicks {try ours(press){try postClick(p,q["right"] as? Bool ?? false,n+1)}}
     }
-    if let lines=q["lines"] as? Int {try ours{try postScroll(Int32(clamping:lines),at)}}
+    if let lines=q["lines"] as? Int {try ours(press){try postScroll(Int32(clamping:lines),at)}}
     var out:Obj=["status":"sent"]
     if let role=focusedRole() {out["focus"]=role}
     return out

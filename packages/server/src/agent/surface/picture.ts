@@ -21,8 +21,8 @@ const logger = createLogger('screen-read');
 type Pair = [number, number];
 export type Named = [name: string, x: number, y: number];
 type Region = { x: number; y: number; width: number; height: number };
-/** One window, and what gives each place named in its picture an ID. */
-type OneWindow = { id: number; box: Region; ids: (points: Named[]) => string };
+/** One window, whether it is still there, and what gives each place named in its picture an ID. */
+type OneWindow = { id: number; box: Region; open: () => Promise<boolean>; ids: (points: Named[]) => string };
 type Look = { region?: Region; query?: string; window?: OneWindow };
 /** The largest picture a model takes whole, and what its positions count; 'none' when they fit nothing. */
 type Profile = { max: Pair; units: 'pixels' | 'normalized' | 'none' };
@@ -108,7 +108,7 @@ function onScreen(points: Named[], profile: Profile, size: Pair, box: Region): N
 async function read(agentId: string, { region, query, window }: Look): Promise<string> {
   const model = getEffectiveVisionModel(agentId);
   const file = await takeScreenPicture({ region, windowId: window?.id, agentId });
-  if (!file) throw new Error(SCREEN_PERMISSION_WORDS);
+  if (!file) throw new Error(window && !(await window.open()) ? 'the window closed or changed before the picture was taken. Use state, then display again.' : SCREEN_PERMISSION_WORDS);
   if (!model) return `Screenshot saved to: ${file}\nNo model that can see is set. Set a fallback vision model in ${settingsPath('fallbackVision')}, or switch this agent to a model that can see.`;
   const id = `point_profile:${JSON.stringify([model.modelId, model.providerId, model.apiModelId])}`;
   const ask = async (picture: Buffer, question: string, scope?: AbortScope) => {

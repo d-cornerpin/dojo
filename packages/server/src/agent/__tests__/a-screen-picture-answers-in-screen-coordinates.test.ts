@@ -48,7 +48,7 @@ describe('the screen picture and the mouse share one set of coordinates', () => 
 
   it('a capture that macOS refuses is answered with the permission it needs', async () => {
     mac.refuses = true;
-    expect(await screenRead('agent-a', {}).finally(() => { mac.refuses = false; })).toMatch(/^Error: Screen read failed: Screenshot capture failed.*Screen Recording\.$/);
+    expect(await screenRead('agent-a', {}).finally(() => { mac.refuses = false; })).toMatch(/^Error: Screen read failed: Screenshot capture failed.*Screen & System Audio Recording \(older macOS: Screen Recording\)\.$/);
   });
 
   it('a place in a cut-out region is given as a place on the screen', async () => {

@@ -11,7 +11,7 @@ import { runBoundToTheStop as run } from './stop-bound-run.js';   // the one run
 // The one sentence macOS gives when Screen Recording is not granted; exported so callers
 // can recognise it without duplicating the text.
 export const SCREEN_PERMISSION_WORDS =
-  'Screenshot capture failed, file was not created. Ensure screen recording permission is granted in System Settings → Privacy & Security → Screen Recording.';
+  'Screenshot capture failed, file was not created. Ensure screen recording permission is granted in System Settings → Privacy & Security → Screen & System Audio Recording (older macOS: Screen Recording).';
 
 /** Takes a screen picture (a region, or one window) into a new temp file; null when no file appeared. */
 export async function takeScreenPicture(

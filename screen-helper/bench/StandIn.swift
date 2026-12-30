@@ -96,15 +96,22 @@ func apply(_ el:Element,_ kind:String,_ text:String) throws {
     if n["closes"] != nil {world["closed"]=true}
 }
 func startAX() {}
-// The two clocks of macOS. "hand" is a hand on the Mac's own keyboard and mouse so many seconds ago; "remote" is one that
-// comes through Screen Sharing, and only the session clock knows it. An event of this program moves both. "joins": a hand
-// comes to the keyboard after that many events.
-var hardware = -Double.infinity, session = -Double.infinity
+// The events the session has seen, of each kind: how many, and when the last. An event of this program counts too. "hand": a key so many
+// seconds ago; "viewer": what Screen Sharing sends by itself when a viewer connects; "moving": a hand that has moved the pointer for so many
+// seconds and goes on; "joins": one event of a hand, a key or the kind "by" names, right after that many events of this program.
+var seen=[CGEventType:(n:Int,last:Double)](), moving=0.0
 func now()->Double { ProcessInfo.processInfo.systemUptime }
-func sinceInput(_ clock:CGEventSourceStateID)->Double {
-    if let n=world["joins"] as? Int, posted.count>=n { session=now() }
-    return now()-(clock == .combinedSessionState ? session:hardware)
+func event(_ k:CGEventType,_ n:Int=1,ago:Double=0) { let was=seen[k] ?? (0,-.infinity);seen[k]=(was.n+n,max(was.last,now()-ago)) }
+func moves() { if moving>0 {let n=Int((now()-moving)/0.015);if n>0 {event(.mouseMoved,n);moving += Double(n)*0.015}} }
+// macOS brings what it tells of them, counts and times, up to date only twice a second, or every "beat" seconds, for the events of this program too.
+var shown=seen, told=0.0
+func tells(_ kinds:[CGEventType])->[(n:Int,last:Double)] {
+    moves()
+    if now()-told>=(world["beat"] as? Double ?? 0.5) {shown=seen;told=now()}
+    return kinds.compactMap{shown[$0]}
 }
+func eventsSeen(_ kinds:[CGEventType])->Int { tells(kinds).reduce(0){$0+$1.n} }
+func sinceInput(_ kinds:[CGEventType])->Double { now()-(tells(kinds).map{$0.last}.max() ?? -.infinity) }
 // As macOS answers for the whole Mac: never several values in one call, and nothing to a program that has not asked for the windows.
 // The app of a program is its pid and 1000; the element with the keyboard is a text field. "front" 0: nobody is in front.
 let everything = -1
@@ -137,28 +144,31 @@ var posted=[String](), held:UInt64=0
 func modifiersDown()->UInt64 {
     (world["keyboard"] as? String).flatMap{try? String(contentsOfFile:$0,encoding:.utf8)}.flatMap{UInt64($0)} ?? held
 }
-func note(_ s:String?,_ flags:UInt64?=nil) {
+func note(_ s:String?,_ flags:UInt64?=nil,_ kind:CGEventType = .keyDown) {
     if let s {posted.append(s)}
     if let flags {held=flags;if let file=world["keyboard"] as? String {try! String(flags).write(toFile:file,atomically:true,encoding:.utf8)}}
-    hardware=now();session=now()
+    event(kind)
+    if s != nil,world["joins"] as? Int==posted.count {event((world["by"] as? UInt32).flatMap(CGEventType.init) ?? .keyDown)}
 }
-func postModifier(_ code:UInt16,_ down:Bool,_ flags:UInt64)throws { note(nil,flags);if down && world["slowKeys"] != nil {Thread.sleep(forTimeInterval:0.15)} }
+func postModifier(_ code:UInt16,_ down:Bool,_ flags:UInt64)throws { note(nil,flags,.flagsChanged);if down && world["slowKeys"] != nil {Thread.sleep(forTimeInterval:0.15)} }
 func postKey(_ code:UInt16,_ flags:UInt64,_ units:[UInt16])throws {
-    note(units.isEmpty ? "key \(code) \(flags)":"text "+String(utf16CodeUnits:units,count:units.count),flags)
     if world["noEvent"] != nil {throw Fault("event")}
+    note(units.isEmpty ? "key \(code) \(flags)":"text "+String(utf16CodeUnits:units,count:units.count),flags)
 }
-func postMedia(_ key:Int,_ flags:UInt64)throws { note("media \(key) \(flags)",flags) }
+func postMedia(_ key:Int,_ flags:UInt64)throws { note("media \(key) \(flags)",flags,.null) }
 // A wheel's event without a place goes to where macOS last knew the pointer: a move counts from the next request on.
 var pointer=CGPoint.zero, moved=CGPoint.zero
-func postScroll(_ n:Int32,_ p:CGPoint?)throws { let at=p ?? pointer;note("scroll \(n) at \(Int(at.x)),\(Int(at.y))") }
-func postMove(_ p:CGPoint)throws { moved=p;note("move \(Int(p.x)),\(Int(p.y))") }
-func postClick(_ p:CGPoint,_ right:Bool,_ n:Int)throws { note((right ? "right ":"left ")+"\(n)") }
+func postScroll(_ n:Int32,_ p:CGPoint?)throws { let at=p ?? pointer;note("scroll \(n) at \(Int(at.x)),\(Int(at.y))",nil,.scrollWheel) }
+func postMove(_ p:CGPoint)throws { moved=p;note("move \(Int(p.x)),\(Int(p.y))",nil,.mouseMoved) }
+func postClick(_ p:CGPoint,_ right:Bool,_ n:Int)throws { note((right ? "right ":"left ")+"\(n)",nil,right ? .rightMouseDown:.leftMouseDown) }
 func setup(_ q:Obj)->Obj? {
     pointer=moved
     if let w=q["scene"] as? Obj {
         world=w;blink=w["blink"] as? Int ?? 0;editing=nil;heard=nil;taken=[:];posted=[];held=0;opened=[];coming=nil
-        hardware=now()-(w["hand"] as? Double ?? .infinity)
-        session=max(hardware,now()-(w["remote"] as? Double ?? .infinity))
+        seen=seen.mapValues{($0.n,-.infinity)};moving=(w["moving"] as? Double).map{now()-$0} ?? 0
+        if let s=w["hand"] as? Double {event(.keyDown,ago:s)}
+        if let s=w["viewer"] as? Double {event(.mouseMoved,ago:s);event(.flagsChanged,9,ago:s)}
+        moves();shown=seen;told=now()
     }
     if q["op"] as? String == "stats" { return ["writes":writes,"secretReads":secretReads,"electron":electron,"prompts":prompts,"held":saved.count,"taken":taken,"editing":editing ?? 0,"posted":posted,"opened":opened,"modifiers":modifiersDown()] }
     return nil

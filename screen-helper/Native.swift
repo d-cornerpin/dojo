@@ -103,10 +103,11 @@ func openApp(_ name:String)->Bool {
     open.waitUntilExit()
     return open.terminationStatus==0
 }
-/** Seconds since anybody's last event on this clock. */
-func sinceInput(_ clock:CGEventSourceStateID)->Double {
-    let types:[CGEventType]=[.mouseMoved,.leftMouseDown,.rightMouseDown,.otherMouseDown,.keyDown,.scrollWheel,.flagsChanged,.leftMouseDragged]
-    return types.map{ CGEventSource.secondsSinceLastEventType(clock,eventType:$0) }.min() ?? .infinity
+/** How many events of these kinds the session has seen, from anybody: also those that come through Screen Sharing. */
+func eventsSeen(_ kinds:[CGEventType])->Int {kinds.reduce(0){$0+Int(CGEventSource.counterForEventType(.combinedSessionState,eventType:$1))}}
+/** Seconds since the last of them. */
+func sinceInput(_ kinds:[CGEventType])->Double {
+    kinds.map{ CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:$0) }.min() ?? .infinity
 }
 /** The window in hand of this program, or of the one in front. */
 func focus(_ program:Int32?,_ menu:Bool)throws->Window {

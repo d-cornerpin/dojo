@@ -64,7 +64,7 @@ const SETTINGS = 'System Settings, Privacy & Security, "Device Control and Data 
 const program = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../screen-helper/build/dojo-screen');
 const CLOCK = 'mac-helper';
 let running: ReturnType<typeof launch> | undefined;
-let serial = 0, lives = 0, hadAccess = false;
+let serial = 0, lives = 0, hadAccess = false, asked = 0;
 /** Changes when the helper ends: nothing read before then can be acted on. */
 export const generation = () => lives;
 
@@ -98,7 +98,7 @@ function launch() {
       clearTimeout(timer);
       clearTimeout(grace);
       signal?.removeEventListener('abort', cancel);
-      if (running?.stop === stop) startIdleClock(CLOCK, async () => stop());
+      if (running) startIdleClock(CLOCK, async () => closeHelper());
       if (signal?.aborted) reject(new SurfaceFault(STOPPED));
       else if (answer !== undefined) resolve(answer);
       else reject(new SurfaceFault(child.pid ? UNCERTAIN : 'The Dojo screen helper is missing or cannot start. Nothing was done. Tell the owner to update or install the Dojo again.'));
@@ -121,14 +121,35 @@ export function request<T extends Op>(op: T, args: Record<string, unknown> = {},
 async function afterItsEnd(helper: typeof running, op: Op) {
   if (running !== helper && op === 'input') await ask('release', {}, 4600).catch(() => { });
 }
+/** May the Dojo work in Mac windows? macOS tells a program only what held when it started, so a new one is asked. */
+async function newcomer(prompt = false) {
+  const helper = launch(), id = ++serial;
+  const answer = shapes.trust.extend({ id: z.literal(id) }).safeParse(await helper.call({ op: 'trust', prompt, id }, 4600).catch(() => { }));
+  return { helper, trusted: answer.data?.trusted };
+}
+/** What a helper answers when it still has a permission that macOS took back. */
+const BLIND = ['no_window', 'no_app', 'no_menu', 'silent', 'nobody in front'];
+/** The answer of this helper may rest on a permission that has changed: then a new one takes its place. */
+async function replaced(helper: NonNullable<typeof running>, error: string) {
+  const allowed = error !== 'no_accessibility';
+  if ((allowed && !BLIND.includes(error)) || Date.now() - asked < 2000) return false;
+  const fresh = await newcomer();
+  asked = Date.now();
+  if (fresh.trusted === undefined || fresh.trusted === allowed) { fresh.helper.stop(); return false; }
+  helper.stop();
+  running = fresh.helper;
+  return true;
+}
 async function ask<T extends Op>(op: T, args: Record<string, unknown>, ms: number, signal?: AbortSignal): Promise<Reply<T>> {
   if (signal?.aborted) throw new SurfaceFault(STOPPED);
-  const helper = running ??= launch(), id = ++serial;
+  if (!running) { running = launch(); asked = Date.now(); }
+  const helper = running, id = ++serial;
   let answer: unknown;
   try { answer = await helper.call({ ...args, id, ...(op === 'inspect' ? { op: 'act', kind: 'inspect' } : { op }) }, ms, signal); }
   finally { await afterItsEnd(helper, op); }
   const head = z.object({ id: z.literal(id), error: z.string().optional(), begun: z.boolean().optional(), front: z.string().optional() }).safeParse(answer);
   const error = head.data?.error;
+  if (error && !head.data?.begun && await replaced(helper, error === 'front' && !head.data?.front ? 'nobody in front' : error)) return ask(op, args, ms, signal);
   if (error === 'person') throw new PersonFault(head.data?.begun);
   if (error === 'front') throw new SurfaceFault(JSON.stringify(args.app) + ' is not in front: ' + (head.data?.front ? JSON.stringify(label(head.data.front)) + ' is. ' : 'no app is. ')
     + (head.data?.begun ? 'This step stopped part way. Look at what is there before you repeat it.' : 'Nothing was sent. Use apps for the names.'));
@@ -143,4 +164,4 @@ async function ask<T extends Op>(op: T, args: Record<string, unknown>, ms: numbe
 }
 /** For the setup page: may the Dojo work in Mac windows? `prompt` has macOS ask the owner. */
 export const macPermission = (prompt = false): Promise<'granted' | 'denied' | 'unknown'> =>
-  request('trust', { prompt }).then((r) => (r.trusted ? 'granted' : 'denied'), () => 'unknown');
+  newcomer(prompt).then(({ helper, trusted }) => { helper.stop(); return trusted === undefined ? 'unknown' : trusted ? 'granted' : 'denied'; }, () => 'unknown');

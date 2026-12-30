@@ -17,6 +17,28 @@ it('says where the owner allows it, and tells a permission that was taken back f
   mode('denied');
   expect(await mac('state')).toMatch(/^Error: macOS took back.*Device Control and Data Access/);
 });
+it('a switch turned off and on while the helper runs is told truly, on the setup page too, and works again without a restart', async () => {
+  const later = () => vi.setSystemTime(Date.now() + 3000);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  await mac('state');
+  for (const call of [() => mac('state', { app: 'Trips' }), () => mac('press', { key: 'tab', app: 'Trips' })]) {
+    mode('switched-off'); later();
+    expect(await macPermission()).toBe('denied');
+    expect(await call()).toMatch(/^Error: macOS took back.*Device Control and Data Access/);
+    mode('ok'); later();
+    expect(await macPermission()).toBe('granted');
+    expect(await call()).not.toContain('Error');
+  }
+});
+it('a new helper is asked at most every two seconds, and one that agrees changes nothing', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  await mac('state');
+  const life = generation();
+  mode('closed');
+  for (const wait of [3000, 0, 0]) { vi.setSystemTime(Date.now() + wait); expect(await mac('state')).toMatch(/^Error: No window/); }
+  expect(asks().filter((q) => q.op === 'trust')).toEqual([expect.objectContaining({ prompt: false })]);
+  expect(generation()).toBe(life);
+});
 it('ends in the middle of an act: it may have happened, and old IDs are gone', async () => {
   const view = await mac('state');
   mode('die');
