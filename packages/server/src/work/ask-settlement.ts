@@ -15,7 +15,7 @@ import { onTaskEnded } from './task-ended.js';
 import { actedFor, requestsTakenUpBy, servedBy } from './task-turns.js';
 import { handedInExpr, handInFieldExpr, heldByOwnerSql, sqlTime, workedNowSql } from './tracker-view.js';
 import { delegatedRelayEvidence, turnEndedInModelSilence } from './delegated-relay-evidence.js';
-import { recordServingTurnByRowid } from '../memory/message-store.js';
+import { markServedByRowid, recordServingTurnByRowid } from '../memory/message-store.js';
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
 // file through its own graph, so importing it from there could read it before it is initialized.
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
@@ -121,9 +121,9 @@ export interface SettlementContext extends TurnEnd {
 }
 
 /** How the turn ended, beyond its exit word: the provider's reset it met, whether a cut is served again at once, paid calls before it, the task it parked its job on,
- *  whether a parked job started it, whether its required reply came back empty, whether silence answers it, whether a Dojo box asked. */
+ *  whether a parked job started it, the command it left running so that its person heard a line, whether its required reply came back empty, whether silence answers it, whether a Dojo box asked. */
 export interface TurnEnd {
-  retryAt?: number | null; againAtOnce?: boolean; paidBeforeLimit?: boolean; parkedTask?: string | null; jobTurn?: boolean; forcedEmpty?: boolean;
+  retryAt?: number | null; againAtOnce?: boolean; paidBeforeLimit?: boolean; parkedTask?: string | null; commandOut?: string; jobTurn?: boolean; forcedEmpty?: boolean;
   silenceAllowed?: boolean; peerBox?: boolean;
 }
 
@@ -249,12 +249,13 @@ function inheritedParkedAt(workId: string): string | null {
   return r ? sqlTime(r.at) : null;
 }
 const JOB_HOLD_REASON = 'held: its job is still running';
-/** When the request was held on its job and the task it names, if that hold is its latest transition. */
-export function jobHeldAt(workId: string): { at: string; task: string | null } | null {
+const COMMAND_HOLD_REASON = 'held: a command it started still runs; its result is the answer';
+/** When the request was held on its job and the task it names, or for `reason` and what that names, if that hold is its latest transition. */
+export function heldSince(workId: string, reason = JOB_HOLD_REASON): { at: string; task: string | null } | null {
   const r = getDb().prepare(`SELECT created_at AS at, json_extract(payload, '$.reason') AS why, json_extract(payload, '$.evidence_ref') AS task
     FROM work_events WHERE work_id = ? AND kind = 'transition' ORDER BY id DESC LIMIT 1`)
     .get(workId) as { at: number; why: string | null; task: string | null } | undefined;
-  return r?.why?.startsWith(JOB_HOLD_REASON) ? { at: sqlTime(r.at), task: r.task } : null;
+  return r?.why?.startsWith(reason) ? { at: sqlTime(r.at), task: r.task } : null;
 }
 
 /** Is task `id` still open, and is it parked (a due time set)? */
@@ -391,15 +392,21 @@ const commandOfSql = (b: string, a: string): string => `EXISTS (SELECT 1 FROM tu
     AND json_extract(e.payload, '$.turn_number') = t.turn_number
   WHERE t.agent_id = ${a}.agent_id AND ${b}.agent_id = ${a}.agent_id AND ${b}.started_at >= unixepoch(t.started_at) * 1000
     AND (t.ended_at IS NULL OR ${b}.started_at < (unixepoch(t.ended_at) + 1) * 1000))`;
+/** Does a command that a turn of this request started still run: `commandId`, or any? */
+const commandRuns = (askId: string, commandId: string | null = null): boolean => getDb().prepare(`SELECT 1 FROM work a JOIN background_commands b
+  ON b.exit_status IS NULL AND b.id = COALESCE(?, b.id) AND ${commandOfSql('b', 'a')} WHERE a.id = ?`).get(commandId, askId) !== undefined;
+
+/** Is the request held on a command that still runs? The end of any other command is not what it waits for. */
+export const waitsOnCommand = (askId: string): boolean => commandRuns(askId, heldSince(askId, COMMAND_HOLD_REASON)?.task ?? '');
 
 /** Is a request that stood down with no part at work answered after all, or may it still be: by its helpers, a repeating
  *  task, or a command one of its turns left running? */
 function answeredOrStillComing(ask: AskRow): boolean {
   return joinOutstanding(ask)
     || realAnswerInConversationSince(ask.agent_id, ask.conversation_id, sqlTime(firstServedAt(ask.id) ?? ask.opened_at)) !== null
-    || getDb().prepare(`SELECT 1 FROM work a WHERE a.id = ? AND (
-        EXISTS (SELECT 1 FROM background_commands b WHERE b.exit_status IS NULL AND ${commandOfSql('b', 'a')})
-        OR EXISTS (SELECT 1 FROM work c WHERE ${cardOfSql('c', 'a')} AND c.repeat_interval IS NOT NULL AND c.state NOT IN ('done', 'failed', 'abandoned')))`).get(ask.id) !== undefined;
+    || commandRuns(ask.id)
+    || getDb().prepare(`SELECT 1 FROM work a JOIN work c ON ${cardOfSql('c', 'a')} AND c.repeat_interval IS NOT NULL
+        AND c.state NOT IN ('done', 'failed', 'abandoned') WHERE a.id = ?`).get(ask.id) !== undefined;
 }
 
 /** The agent stopped trying a request. The person who wrote hears it on their channel when no answer can come any more; the
@@ -445,9 +452,9 @@ function onlyOpenedItsJob(ask: AskRow, turn: number | null, task: string | null)
   return !servedBy(ask.agent_id, turn).some((s) => s.how === 'worked' && s.id !== task && finished.get(s.id, turn) !== undefined);
 }
 
-const resultCameUnread = (agentId: string, turnNumber: number | null): boolean => getDb().prepare(`SELECT 1 FROM turns t JOIN messages m ON m.agent_id = t.agent_id
+const resultsUnread = (agentId: string, turnNumber: number | null): number[] => getDb().prepare(`SELECT m.seq FROM turns t JOIN messages m ON m.agent_id = t.agent_id
   WHERE t.agent_id = ? AND t.turn_number = ? AND m.origin_intent = 'background_command_done' AND m.served_by_turn IS NULL
-    AND m.seq > t.pickup_seq`).get(agentId, turnNumber) !== undefined;
+    AND m.seq > t.pickup_seq`).pluck().all(agentId, turnNumber) as number[];
 
 /** THE ONE HAND-BACK of a request the turn did not answer. Counts it (unless the provider asked us to wait), stands it
  *  down at its bound or when its required reply came back empty, else re-opens it and says when it may be served again. */
@@ -458,11 +465,15 @@ export function handBackAsk(workId: string, p: TurnEnd & { agentId: string; turn
   if (!ask || ask.kind !== 'ask' || isTerminal(ask.state)) return out('unchanged', 'not a live ask');
   const counted = p.cause !== 'wait' && p.cause !== 'free';
   // A command's result came while the turn ran and the agent has not read it: one more turn, not counted, with it in view.
-  const unread = counted && resultCameUnread(p.agentId, p.turnNumber);
-  if (unread && spendResultServe(workId)) return handBackAsk(workId, { ...p, cause: 'free', reason: RESULT_REASON });
+  const unread = counted ? resultsUnread(p.agentId, p.turnNumber) : [];
+  if (unread.length > 0 && spendResultServe(workId)) {
+    const again = handBackAsk(workId, { ...p, cause: 'free', reason: RESULT_REASON });
+    for (const seq of unread) markServedByRowid(seq, p.turnNumber!);   // that turn reads it: it needs none of its own
+    return again;
+  }
   const spent = counted ? reServesSpent(workId, p.cause === 'silence' ? 'silence' : 'engine') : 0;
   const bound = handBackBound(p.cause);
-  if (counted && (spent >= bound || (p.cause === 'silence' && p.forcedEmpty && !unread))) return standDownReServe(ask, p, p.actorId, spent, out, p.cause, spent === bound);
+  if (counted && (spent >= bound || (p.cause === 'silence' && p.forcedEmpty && unread.length === 0))) return standDownReServe(ask, p, p.actorId, spent, out, p.cause, spent === bound);
   if (ask.state !== 'open') {
     const reason = counted ? `${p.reason} (serve ${spent + 2} of ${bound + 1})` : p.reason;
     const r = transition(workId, { to: 'open', by: 'agent', actorId: p.actorId, expectedState: ask.state, reason });
@@ -510,7 +521,7 @@ export const requestBehindCommand = (commandId: string): { id: string; state: st
 
 function serveHeldAgain(id: string, reason: string): void {
   const ask = readAsk(id);
-  if (!ask || joinOutstanding(ask) || replyInFlight(id) || waitsOnAPart(id) || takenUpByLiveTurn(ask) || inheritedParkedAt(id)) return;
+  if (!ask || joinOutstanding(ask) || replyInFlight(id) || waitsOnCommand(id) || (waitsOnAPart(id) && !heldSince(id, COMMAND_HOLD_REASON)) || takenUpByLiveTurn(ask) || inheritedParkedAt(id)) return;
   if (reason === RESULT_REASON && !spendResultServe(id)) return tellStoodDown(ask, null, 1, false, 'silence');
   if (transition(id, { to: 'open', by: 'agent', actorId: 'engine', expectedState: 'blocked', reason }).kind === 'applied') serveLater({ kind: 'ask', id }, Date.now(), reason);
 }
@@ -611,17 +622,18 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     }
   }
 
-  // A turn that parked its job did not answer the request it closed on the way: the ask goes back owed and is held
-  // on its job. No rung is spent, because the engine, not the model, ended the turn.
-  if (ask.state === 'done' && ctx.at === 'finalize' && ctx.parkedTask && linkedTaskOf(ask.agent_id, ask.root_id)) {
-    const reason = `handed back: turn ${ctx.turnNumber ?? '?'} parked the job this request waits on, `
-      + 'so what it delivered on the way is not the answer; the ask stays owed and closes when the job delivers';
+  // A turn that parked its job, or left its command running so that the person heard a line, did not answer the request it
+  // closed on the way: the ask goes back owed and is held on it. No rung is spent: the engine, not the model, chose that.
+  const commandOut = ctx.at === 'finalize' && ctx.commandOut !== undefined && commandRuns(workId, ctx.commandOut);
+  if (ask.state === 'done' && (commandOut || (ctx.at === 'finalize' && ctx.parkedTask && linkedTaskOf(ask.agent_id, ask.root_id)))) {
+    const reason = `handed back: turn ${ctx.turnNumber ?? '?'} ${commandOut ? 'left the command' : 'parked the job'} this request waits on, `
+      + 'so what it delivered on the way is not the answer; the ask stays owed and closes when the result is delivered';
     const undo = transition(workId, {
       to: 'open', by: 'engine', actorId: 'ask-settlement', expectedState: 'done',
       evidenceRef: ask.result_delivery_id ?? undefined, clearResultDelivery: true, reason,
     });
     if (undo.kind === 'applied') {
-      logger.info('ask handed back: closed by a turn that parked its job', { agentId: ask.agent_id, workId, turnNumber: ctx.turnNumber }, ask.agent_id);
+      logger.info('ask handed back: closed by a turn whose job or command goes on', { agentId: ask.agent_id, workId, turnNumber: ctx.turnNumber }, ask.agent_id);
       return settleAsk(workId, ctx);
     }
   }
@@ -698,6 +710,13 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     return out('held', reason);
   }
 
+  const holdOn = (why: string, evidenceRef?: string): AskSettlementOutcome => {
+    if (ask.state === 'blocked') return out('held', `already ${why}`);
+    const h = transition(workId, { to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason: why, evidenceRef });
+    return h.kind === 'applied' ? out('held', why) : out('unchanged', `hold refused: ${h.kind}`);
+  };
+  if (commandOut) return holdOn(COMMAND_HOLD_REASON, ctx.commandOut);
+
   const onJob = jobHold(ask, ctx, actorId, out);
   if (onJob) return onJob;
 
@@ -755,12 +774,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
   if (ctx.at === 'boot') return out('unchanged', 'no qualifying delivery; the crash arm decides');
   // A request whose background jobs are still out is held, not re-served (a re-serve lets a model start
   // the same work twice). No rung is spent.
-  if (mediaJobs(ask.root_id).out > 0) {
-    if (ask.state === 'blocked') return out('held', 'already held on its background jobs');
-    const why = 'held: the background jobs this request started are still out; their result is the answer';
-    const h = transition(workId, { to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason: why });
-    return h.kind === 'applied' ? out('held', why) : out('unchanged', `hold refused: ${h.kind}`);
-  }
+  if (mediaJobs(ask.root_id).out > 0) return holdOn('held: the background jobs this request started are still out; their result is the answer');
   if (ask.state === 'open') return out('unchanged', 'already open and waiting');
   if ((ctx.askedNothing === true || ctx.silenceAllowed === true) && turnEndedInModelSilence(ask.agent_id, ctx.turnNumber)) {
     // A helper's answer owed to another Dojo box's request is still sent (the answer only): it wins over the silence.
@@ -975,7 +989,7 @@ function settleOnAsyncResult(
   // Release: a request held on its job, once it waits on no part of it any more, closes
   // on a real answer to it since the hold (labelled with it, or of a turn that worked its job; what the held turn itself
   // said was progress), else goes back owed so the agent tells the person where it stands.
-  const heldAt = ask.state === 'blocked' && !waitsOnAPart(ask.id) ? jobHeldAt(ask.id) : null;
+  const heldAt = ask.state === 'blocked' && !waitsOnAPart(ask.id) ? heldSince(ask.id) : null;
   if (heldAt) {
     const heldTurn = claimingTurnOf(ask.id);
     const late = realAnswerInConversationSince(ask.agent_id, ask.conversation_id, heldAt.at, (d) => (d.turn === null || d.turn !== heldTurn)

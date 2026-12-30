@@ -57,7 +57,7 @@ export async function forcedReplyDue(
   const beside = state.replyHeld ? '' : await heardBeside(p.agentId, turnCtx, line);
   const told = [line, beside].filter(Boolean).join(' ') || null;
   if (state.lastAssistantTextForIM || (told === null && !turnCtx.phoneStreamFlushedAny && (turnCtx.deferredUserReplyWithTools || (!state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)))) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
-  if (!silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
+  if ((told !== null && turnCtx.commandOut) || !silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence' && !runHasCall(turnCtx.root.id, 'pending')
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '');
   const aPersonWaits = owedAtTurnEnd(p.agentId, p.turnNumber).length > 0;

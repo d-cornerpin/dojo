@@ -4,7 +4,7 @@
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../../gateway/ws.js';
 // recordError is not called here: handleMessage's catch calls it, and a second count trips the pause early.
-import { openTurnContext, turnContext, endTurnContext, type TurnContext } from '../turn-context.js';
+import { openTurnContext, turnContext, endTurnContext, ENGINE_START_ACK_AFTER_MS, type TurnContext } from '../turn-context.js';
 import { markTurnDied } from './turn-record.js';
 // agent-status.ts owns the agents.status transition; never re-export setAgentStatus from this module.
 import { setAgentStatus } from '../agent-status.js';
@@ -32,8 +32,6 @@ import { forgetRepeats } from './repeat-rule.js';
 const logger = createLogger('v2-loop');
 
 const STATUS_HEARTBEAT_INTERVAL_MS = 30_000;
-// Start-ack floor on the person's wait: a turn still working after 30s owes an ack; quick lookups stay quiet.
-const ENGINE_START_ACK_AFTER_MS = 30000;
 
 function startStatusHeartbeat(agentId: string): void {
   const existing = statusHeartbeats.get(agentId);

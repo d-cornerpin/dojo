@@ -12,12 +12,12 @@ import { engineMayWake } from './agent-status.js';
 
 const logger = createLogger('wake-with-notice');
 
-interface WakingNotice { agentId: string; from: string; brief: string; intent?: 'delivery_failure_owed' | 'background_command_done' }
+interface WakingNotice { agentId: string; from: string; brief: string; intent?: 'delivery_failure_owed' | 'background_command_done' | 'agent_notice' }
 
 /** Save the notice as a deliverable engine event for `agentId`; throws when it is not saved. */
 export function saveWakingNotice({ agentId, from, brief, intent = 'delivery_failure_owed' }: WakingNotice): void {
   // A background command's result keeps its lines (a listing, a build log); every other brief is one line.
-  const body = intent === 'background_command_done' ? brief.trim() : brief.replace(/\s+/g, ' ').trim();
+  const body = intent === 'delivery_failure_owed' ? brief.replace(/\s+/g, ' ').trim() : brief.trim();
   insertEngineEventIfAbsent({ id: uuidv4(), agentId, content: `[SOURCE: AGENT NOTICE from ${from}] ${body}`, sourceAgentId: null, originIntent: intent, work: null });
 }
 

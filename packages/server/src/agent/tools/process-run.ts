@@ -133,17 +133,17 @@ export async function runProcess(input: {
   }
   if (!personFirst || !watch) return settle(running);
   const outcome = settle(running);
-  const first = await Promise.race([outcome, watch.arrived.then(() => 'person' as const)]);
+  const first = await Promise.race([outcome.then((text) => ({ text })), watch.arrived]);
   watch.cancel();
-  if (first !== 'person') return first;
+  if (typeof first === 'object') return first.text;
   personFirst.handedBack(pid, outcome);
-  return handBackText(pid, 'person');
+  return handBackText(pid, first);
 }
 
 /** One background hand-off, as the exec door wires it (`tools/person-first.ts`). */
 export interface PersonFirst {
-  /** Resolves when a person's message ARRIVES after this instant, never for one already open. */
-  watchFrom(startedAt: number): { arrived: Promise<void>; cancel(): void };
+  /** Resolves when a person's message ARRIVES after this instant, or when the one who waits on the turn is still unheard. */
+  watchFrom(startedAt: number): { arrived: Promise<'person' | 'unheard'>; cancel(): void };
   /** The call was handed back: own the still-running command, and hand its result over when it ends. */
   handedBack(pid: number | undefined, outcome: Promise<string>): void;
   /** A watched background command printed the line it was started to watch for. */
@@ -156,7 +156,11 @@ const handBackTail = (pid: number | undefined): string => pid !== undefined
   : 'The Stop button ends it.';
 
 /** What the call answers with once the command went to the background, by who asked for it. */
-export function handBackText(pid: number | undefined, reason: 'person' | 'asked'): string {
+export function handBackText(pid: number | undefined, reason: 'person' | 'unheard' | 'asked'): string {
+  if (reason === 'unheard') {
+    return `[This command is still running, now in the background${pid !== undefined ? ` (pid ${pid})` : ''}. Its result is NOT available yet: the Dojo hands it to you `
+      + `and wakes you when the command ends, also after this turn. Starting it again would run it twice and bring the result no sooner. ${handBackTail(pid)}]`;
+  }
   const asked = reason === 'asked';
   const moved = asked
     ? 'Moved to the background as you asked'

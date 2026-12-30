@@ -54,7 +54,7 @@ export async function routeTerminalReply(
       // Whether the model's own words are a whole repeat, asked before finalize's links join them.
       const wholeRepeat = own !== '' && wordsNotYetSent(own, sent) === '';
       // Nothing else is queued, so a start line that is those very words is written as the answer itself.
-      if (wholeRepeat) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null, own);
+      if (wholeRepeat && !turnCtx.commandOut) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null, own);
       // Only a file the reply really carries stands in for its link.
       state = await appendUndeliveredLinks(state, ctx, destination, destination === 'dashboard' || destination === 'imessage' ? files : []);
       // Words the person already has from this turn are not sent or spoken again: only what follows them goes.
@@ -140,7 +140,7 @@ async function sendOrHold(state: AgentTurnState, ctx: FinalizeContext, r: RouteD
     const address = destination === 'imessage' && !r.imessageConfigured
       ? null
       : replyAddressFor({ ...state.inboundContext, channel: destination, sender, relation: counterparty.kind === 'user' ? counterparty.relation : undefined });
-    const queued = address !== null && await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text: r.unsent, address, files: r.files, kind: r.wholeRepeat ? 'download-links' : 'reply' }) !== null;
+    const queued = address !== null && await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text: r.unsent, address, files: r.files, kind: r.wholeRepeat ? 'download-links' : turnCtx.commandOut ? 'start-line' : 'reply' }) !== null;
     if (!queued) {
       const why = address === null ? `there was no ${destination} address to send it to` : 'it could not be queued';
       recordedId(recordHeld({ agentId, tool: 'auto-route', channel: destination, conversationId }, `${why}; the reply is in the dashboard chat`),
@@ -190,7 +190,7 @@ async function speakOnCall(state: AgentTurnState, ctx: FinalizeContext, unsent: 
     } else {
       const heard = await withOutboundAsync(
         {
-          agentId, tool: 'auto-route', channel: 'phone',
+          agentId, tool: turnCtx.commandOut ? 'engine-ack' : 'auto-route', channel: 'phone',
           recipientId: inbound.phoneFromNumber ?? null,
           conversationId: turnCtx.root?.conversationId ?? null,
         },

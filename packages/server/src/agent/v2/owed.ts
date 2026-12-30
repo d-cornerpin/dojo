@@ -13,7 +13,7 @@ import { activeRuns, isRunUnwinding } from '../shared-state.js';
 import { turnContext } from '../turn-context.js';
 import { parkedJobs } from '../live-work.js';
 import { askIdForMessage, helperWorksOnSql, openPieceOnSql } from '../../work/store.js';
-import { jobHeldAt } from '../../work/ask-settlement.js';
+import { heldSince, waitsOnCommand } from '../../work/ask-settlement.js';
 import { requestsTakenUpBy } from '../../work/task-turns.js';
 import { agentOnCall } from '../../twilio/call-session.js';
 import { nextReplyDueAt, deliverDueReplies } from './channel-sender.js';
@@ -240,8 +240,8 @@ const REQUEST_ROW = `SELECT seq AS rowid, id AS messageId, a2a_thread_id AS thre
     ${PICKUP_MARK} AS pickupMark
   FROM messages m WHERE agent_id = ? AND role = 'user' AND a2a_intent IN (${REPLY_NEEDED_SQL}) AND swept_at IS NULL`;
 
-/** Which request a Stop ends: the live turn's (every ask it took up); else every parked job's, every ask waiting on a helper, and the latest
- *  turn's while still started (an ask claimed, held, or open with a due; another agent's request unanswered or its
+/** Which request a Stop ends: every ask held on a running command, which Stop ends too; the live turn's (every ask it took up);
+ *  else every parked job's, every ask waiting on a helper, and the latest turn's while still started (an ask claimed, held, or open with a due; another agent's request unanswered or its
  *  job parked); and their job tasks. */
 export function stoppedRequestsOf(agentId: string): StoppedRequests {
   const db = getDb();
@@ -273,8 +273,8 @@ export function stoppedRequestsOf(agentId: string): StoppedRequests {
   // end too, whichever turn was latest.
   const parked = live ? [] : parkedJobs(agentId).map((j) => ({ id: j.id, origin: originOfTasks(agentId, [j.id]) }));
   const parkedAsks = parked.map((j) => (j.origin?.kind === 'ask' ? askIdForMessage(j.origin.messageId) : null));
-  const waiting = live ? [] : (db.prepare(`SELECT a.id FROM work a WHERE a.agent_id = ? AND a.kind = 'ask' AND a.state = 'blocked'
-    AND ${helperWorksOnSql('a')}`).all(agentId) as Array<{ id: string }>).map((a) => a.id);
+  const waiting = (db.prepare(`SELECT a.id, ${helperWorksOnSql('a')} AS helped FROM work a WHERE a.agent_id = ? AND a.kind = 'ask' AND a.state = 'blocked'`)
+    .all(agentId) as Array<{ id: string; helped: number }>).filter((a) => (!live && a.helped) || waitsOnCommand(a.id)).map((a) => a.id);
   const asks = [...new Set([...taken, ...parkedAsks, ...waiting])]
     .filter((id): id is string => !!id && !!one(`SELECT id FROM work WHERE id = ?
       AND (state IN ('claimed', 'blocked') OR (state = 'open' AND (? OR next_attempt_at IS NOT NULL)))`, id, live ? 1 : 0));
@@ -288,7 +288,7 @@ export function stoppedRequestsOf(agentId: string): StoppedRequests {
   // The job tasks: the live turn's job, the run's schedule, the parked ones, the task named by an ask's job hold. A
   // request's own jobs end with it (`callOff`); Stop holds only what is left.
   const jobs = new Set([live?.servedJob, live?.jobParked, run?.id, ...parked.map((j) => j.id),
-    ...asks.map((a) => jobHeldAt(a)?.task)].filter((t): t is string => !!t));
+    ...asks.map((a) => heldSince(a)?.task)].filter((t): t is string => !!t));
   return { liveRun: !!live, asks, runTasks: run ? [run.id] : [], requests, jobs: [...jobs] };
 }
 

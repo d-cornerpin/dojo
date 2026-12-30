@@ -96,6 +96,10 @@ export interface TurnContext {
 
   // The start-ack timer reads the first at fire time and later iterations read the second: copies would double-send.
   engineStartAckDeliveredThisTurn: boolean;
+  /** Does a person wait on this turn who has heard nothing from it? */
+  personUnheard?: () => boolean;
+  /** The command that went on in the background so that they hear a line: until its result is read, this turn's words are no answer. */
+  commandOut?: string;
   deferredDeliveredByAck: boolean;
   // A line written beside calls that may yet fail; `execute` says it when none did.
   heldLine?: ((state: AgentTurnState) => Promise<AgentTurnState>) | null;
@@ -157,6 +161,9 @@ export class OnceKeys extends Set<string> {
     return super.has(key) && (this.answer === undefined || this.raisedIn.get(key) !== this.answer);
   }
 }
+
+/** How long a person may hear nothing: a turn still working by then owes a line, and a command still running makes way for it. */
+export const ENGINE_START_ACK_AFTER_MS = 30_000;
 
 // Keyed by agentId: peers read each other's bag (send_to_agent's busy check).
 const openContexts = new Map<string, TurnContext>();

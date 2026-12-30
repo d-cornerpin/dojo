@@ -109,8 +109,8 @@ export function runPromiseFloor(
         (tr) => !tr.isError && !!tr.name && isBoardContact(tr.name),
       );
     }
-    // A later follow-up is kept only by what comes back: a helper's answer, a call this turn that sets it up, or work the reply names.
-    const laterUnkept = laterPromise && !helperAnswers && !state.toolResults.some((tr) => !tr.isError && !!tr.name && setsLater(tr.name, tr.arguments))
+    // A later follow-up is kept only by what comes back: a helper's answer, the running command's result, a call this turn that sets it up, or work the reply names.
+    const laterUnkept = laterPromise && !helperAnswers && !ctx.turnCtx.commandOut && !state.toolResults.some((tr) => !tr.isError && !!tr.name && setsLater(tr.name, tr.arguments))
       && !namesOpenWork(persistedContent, openBoardTitlesBefore(agentId, Date.now(), true));
     if (laterUnkept || (!laterPromise && !didEffectfulWorkThisTurn && !transitionedATaskThisTurn && !openedFutureScheduledWorkThisTurn
       && !wroteSomethingDurableThisTurn && !readTheBoardThisTurn && !ownerHoldsItsTask && !notThisTurns)) {

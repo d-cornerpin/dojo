@@ -7,7 +7,7 @@ import { stripMoodMarker } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { redactAssistantBlocksForPersist, redactHandedCredentials } from '../../../../credentials/secret-fields.js';
-import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
+import { insertMessageIfAbsent, START_ACK_ORIGIN_INTENT } from '../../../../memory/message-store.js';
 import { ownOutputBroadcast } from '../../../interagent-broadcast.js';
 import { isStopFenced } from '../../../shared-state.js';
 import { advance, type AgentTurnState } from '../../state.js';
@@ -191,6 +191,8 @@ export async function runPersistAssistant(
       } else {
         insertMessageIfAbsent({
           id: messageId, agentId, role: 'assistant', content: persistedContent,
+          // Words written while the command's result is unread are a line about it: the request is served again for the answer.
+          ...(turnCtx.commandOut ? { originIntent: START_ACK_ORIGIN_INTENT, displayKind: 'agent-text' as const } : {}),
           attachments,
           modelId: writtenBy, cost: null, turnNumber,
           // The reply stands as written; only the private reasoning is redacted.
@@ -201,7 +203,7 @@ export async function runPersistAssistant(
     });
     if (persistedContent.trim().length > 0) {
       state = advance(state, { lastAssistantTextForIM: stripMoodMarker(persistedContent) });
-      noteTerminalAnswer(messageId, 'a genuine terminal reply');
+      if (!turnCtx.commandOut) noteTerminalAnswer(messageId, 'a genuine terminal reply');
     }
     // Always send chat:message: the dashboard replaces the streamed bubble by id, correcting the raw
     // streamed text to what was stored (sanitized, mood marker moved to its own column).

@@ -86,7 +86,7 @@ export async function finalizeTurnRecord(
     // How the turn ended, as the exit table reads it (`work/exit-attribution.ts`); the asks and the event share it.
     const turnEnd: TurnEnd = {
       retryAt: turnCtx.retryAt, againAtOnce: turnCtx.againAtOnce && exitReason !== 'stop', paidBeforeLimit: turnCtx.retryAt !== null && state.loopCount > 1,
-      parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null,
+      parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null, commandOut: turnCtx.commandOut,
       // The required call returned (a throw or a Stop leaves it pending), nothing cut the turn after it, no answer.
       forcedEmpty: turnCtx.forcedReplySpent && (!turnCtx.startLineWasAnswer || (turnCtx.startLineWasAnswer === 'asked' && startLineHeard(agentId, turnNumber) === null)) && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
       silenceAllowed: silenceIsAnAnswer(turnCtx, ctx.counterpartyIsAgentSender) || turnCtx.startLineWasAnswer === 'yes', peerBox: ctx.counterpartyIsAgentSender,
