@@ -51,6 +51,7 @@ describe('the reading place', () => {
     await waitFor(() => { scrollTo(60); expect(answer).toBeDefined(); });
     scrollTo(30);
     await act(async () => { answer({ ok: true, data: Array.from({ length: 10 }, (_, i) => row(`o${i}`, 'assistant', `older row ${i}`)) }); });
+    await screen.findByText('older row 0');
     expect(scroller.scrollTop).toBe(1030);
   });
 

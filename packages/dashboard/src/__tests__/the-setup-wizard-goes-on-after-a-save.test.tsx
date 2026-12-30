@@ -41,7 +41,7 @@ const toProfile = async () => {
   await next('macOS Permissions');
   await next('AI Providers');
   press('Next');
-  press('Continue without one');
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue without one' }));
   await next('Your Profile');
   type('Your name', 'Alex Example');
   type('About you', 'Version one.');
@@ -61,7 +61,7 @@ describe('the setup wizard', () => {
     press('Next');
     await title('AI Providers');
     press('Next');
-    expect(document.activeElement?.textContent).toBe('Continue without one');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Continue without one'));
     press('Continue without one');
     expect(document.activeElement).toBe(await title('Models'));
     await screen.findByText(/No providers yet/);

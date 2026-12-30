@@ -28,6 +28,7 @@ it('keeps the list of the newest search', async () => {
   vi.mocked(api.listContactsApi).mockResolvedValue(list('Alex'));
   render(<ContactsPanel />);
   await wait();
+  await vi.waitFor(() => screen.getByText('Alex'));
   expect(api.listContactsApi).toHaveBeenCalledTimes(1);
 
   vi.mocked(api.listContactsApi).mockReturnValueOnce(new Promise((done) => { older = done; }));
@@ -37,6 +38,7 @@ it('keeps the list of the newest search', async () => {
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Be' } });
   await wait();
 
+  await vi.waitFor(() => screen.getByText('Bea'));
   await act(async () => { older(list('Alex')); });
   expect(screen.getByText('Bea')).toBeTruthy();
   expect(screen.queryByText('Alex')).toBeNull();

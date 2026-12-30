@@ -17,8 +17,8 @@ describe('the import wizard', () => {
     vi.useFakeTimers();
     render(<ImportWizard initialStep="deps" />);
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
-    expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true));
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-    expect((screen.getByRole('button', { name: 'Close' }) as HTMLButtonElement).disabled).toBe(false);
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Close' }) as HTMLButtonElement).disabled).toBe(false));
   });
 });

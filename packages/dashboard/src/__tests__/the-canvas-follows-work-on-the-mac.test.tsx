@@ -27,13 +27,14 @@ class Socket {
   close() {}
 }
 function Room() {
-  const { dock } = useRightDock();
-  return <><textarea aria-label="Composer" /><RecallCanvas />{dock && <RightDock dock={dock} />}</>;
+  const { dock, known } = useRightDock();
+  return <>{known && <p>Canvas read</p>}<textarea aria-label="Composer" /><RecallCanvas />{dock && <RightDock dock={dock} />}</>;
 }
 const tree = (show = true) => <WebSocketProvider>{show && <RightDockProvider><Room /></RightDockProvider>}</WebSocketProvider>;
 const start = async (show = true) => {
   const view = render(tree(show));
   await act(async () => Socket.last.onopen());
+  if (show) await screen.findByText('Canvas read');
   return view;
 };
 const work = (runId: string, active = true) => act(() => Socket.last.onmessage({

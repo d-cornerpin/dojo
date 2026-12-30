@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { expect, it, vi, beforeEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render, act, waitFor } from '@testing-library/react';
 
 let currentAgent = 'a-1';
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: () => ({ reconnectCount: 0 }) }));
@@ -53,6 +53,7 @@ it('has the canvas button when its answer comes while another dock stands', asyn
   render(tree());
   act(() => dock.open({ kind: 'panel', content: null }));
   await act(async () => answer(canvas('Mine')));
+  await waitFor(() => expect(dock.collapsed?.title).toBe('Mine'));   // its button stands while the panel does
   act(() => dock.close());
   expect(dock.collapsed?.title).toBe('Mine');
 });

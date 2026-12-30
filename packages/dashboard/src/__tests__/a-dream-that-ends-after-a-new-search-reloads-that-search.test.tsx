@@ -32,7 +32,7 @@ describe('a dream that ends after the owner typed a search', () => {
 
     await act(async () => { held.finish({ ok: true, data: {} }); });
 
-    expect(vi.mocked(api.getVaultEntries).mock.calls.length).toBeGreaterThan(before);
+    await waitFor(() => expect(vi.mocked(api.getVaultEntries).mock.calls.length).toBeGreaterThan(before));
     expect(api.getVaultEntries).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'tea' }));
   });
 });
