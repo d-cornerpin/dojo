@@ -23,6 +23,7 @@ vi.mock('../../memory/vector-search.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { runDistillationCycle } from '../distillation.js';
+import { tookSteps } from './the-steps-of-a-finished-task.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 function done(id: string, title: string, o: { requester?: string; goal?: string } = {}): void {
@@ -31,6 +32,7 @@ function done(id: string, title: string, o: { requester?: string; goal?: string 
   db.prepare(`INSERT INTO work (id, kind, agent_id, requester, requester_id, root_kind, root_id, state, intent, wakes, closes_thread, title, goal, opened_at, updated_at, closed_at, result_delivery_id)
      VALUES (?, 'task', 'agent-x', 'agent', ?, 'legacy', 'legacy', 'done', 'FYI', 0, 0, ?, ?, ?, ?, ?, ?)`)
     .run(id, o.requester ?? 'agent-x', title, o.goal ?? null, T, T, T, `del-${id}`);
+  tookSteps(db, id, 'agent-x');
 }
 function lesson(id: string, cue: string, ageMs = 0): void {
   const at = Date.now() - ageMs;
@@ -74,7 +76,7 @@ describe('what the nightly pass gives the Trainer', () => {
 
   it('names none when the closest one is for something else', async () => {
     technique('mail-filter', 'published');
-    meaning.hits = [{ sourceId: 'mail-filter', similarity: 0.5 }];
+    meaning.hits = [{ sourceId: 'mail-filter', similarity: 0.58 }];
     lesson('a', 'case 1');
     await runDistillationCycle();
     expect(sent[0]).not.toContain('Closest saved technique');
@@ -131,7 +133,6 @@ describe('what the nightly pass gives the Trainer', () => {
   it('the record goes back no further than the days the pattern was found in', async () => {
     for (let i = 0; i < 3; i++) done(`r${i}`, 'Compare supplier invoices');
     const call = mockDb.current!.prepare("INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, root_id, created_at) VALUES (?, 'agent-x', 'tool_call', 'exec', 'success', ?, 'r2', datetime('now', ?))");
-    mockDb.current!.prepare("INSERT INTO agents (id, name, status) VALUES ('agent-x', 'agent-x', 'idle')").run();
     call.run('a-old', 'a call of long ago', '-9 days');
     call.run('a-new', 'a call of this week', '-6 days');
     await runDistillationCycle();

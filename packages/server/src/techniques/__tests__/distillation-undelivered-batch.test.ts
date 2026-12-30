@@ -23,6 +23,7 @@ vi.mock('../../agent/agent-notice.js', () => ({ postAgentNotice: (a: unknown) =>
 vi.mock('../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [] }));
 
 import { runMigrations } from '../../db/migrations.js';
+import { tookSteps } from './the-steps-of-a-finished-task.js';
 import { runDistillationCycle } from '../distillation.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -46,6 +47,7 @@ function doneWork(id: string, title: string): void {
                        wakes, closes_thread, title, opened_at, updated_at, closed_at, result_delivery_id)
      VALUES (?, 'task', 'agent-x', 'schedule', 'legacy', 'legacy', 'done', 'FYI', 0, 0, ?, ?, ?, ?, ?)`,
   ).run(id, title, T, T, T, `del-${id}`);
+  tookSteps(mockDb.current!, id, 'agent-x');
 }
 
 const fedRow = (): unknown =>

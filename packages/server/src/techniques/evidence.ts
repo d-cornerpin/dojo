@@ -7,8 +7,8 @@ import { frictionCensus } from '../vault/friction-census.js';
 import { vectorSearchMany } from '../memory/vector-search.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
 import { toMs } from '../inspect/scope.js';
-import { COVERED_SIMILARITY } from './distillation.js';
-import { listTechniques } from './store.js';
+import { COVERED_SIMILARITY, coveredJobs } from './distillation.js';
+import { listTechniques, type TechniqueMetadata } from './store.js';
 
 const WINDOW_DAYS = 90;
 const MIN_BAD_TASKS = 3;
@@ -44,18 +44,26 @@ function taskRecords(since: number): Map<string, TaskRecord> {
   return records;
 }
 
-/** The published techniques the owner may want to look at again, each with the reason. One they pinned they keep. */
+/** The techniques the owner may want to look at again, each with the reason. A published one is judged by its uses, unless
+ *  they pinned it; any one is named when repeated work was left out of the learning because it looked like it. */
 export function worthALook(now = Date.now()): Record<string, string> {
   const since = now - WINDOW_DAYS * DAY_MS;
-  const records = taskRecords(since);
-  return Object.fromEntries(listTechniques({ state: 'published' }).filter((t) => t.enabled && !t.pinned).flatMap((t) => {
+  const records = taskRecords(since), covered = coveredJobs();
+  const byItsUses = (t: TechniqueMetadata): string[] => {
+    if (t.state !== 'published' || !t.enabled || t.pinned) return [];
     const seen = records.get(t.id);
     if (seen && seen.badUses.size >= MIN_BAD_TASKS && seen.badly > seen.well) {
-      return [[t.id, `Used in ${seen.well + seen.badly} tasks in ${WINDOW_DAYS} days; ${seen.badly} of them went badly.`]];
+      return [`Used in ${seen.well + seen.badly} tasks in ${WINDOW_DAYS} days; ${seen.badly} of them went badly.`];
     }
     // One the owner published again since its last use starts anew.
     const last = Math.max(toMs(t.lastUsedAt) ?? 0, toMs(t.publishedAt ?? t.createdAt) ?? now);
-    return last < since ? [[t.id, `Not used for ${Math.floor((now - last) / DAY_MS)} days.`]] : [];
+    return last < since ? [`Not used for ${Math.floor((now - last) / DAY_MS)} days.`] : [];
+  };
+  const byLikeness = (jobs: Array<{ title: string; runs: number }> = []): string[] => (jobs.length === 0 ? []
+    : [`${jobs.reduce((n, job) => n + job.runs, 0)} finished jobs looked like this technique and were not drafted: ${jobs.map((job) => `"${job.title}"`).join(', ')}. If that is another kind of job, save a technique of its own for it.`]);
+  return Object.fromEntries(listTechniques().flatMap((t) => {
+    const reasons = [...byItsUses(t), ...byLikeness(covered[t.id])];
+    return reasons.length > 0 ? [[t.id, reasons.join(' ')]] : [];
   }));
 }
 

@@ -15,6 +15,7 @@ await scratchDojo('nightly-pass');
 const { getDb } = await import('../../db/connection.js');
 const { clearPlatformConfigCache } = await import('../../config/platform.js');
 const { runDistillationCycle } = await import('../distillation.js');
+const { tookSteps } = await import('./the-steps-of-a-finished-task.js');
 
 const TRAINER = 'agent-trainer';
 const DAY = 24 * 60 * 60 * 1000;
@@ -41,6 +42,7 @@ function doneTask(id: string, title: string): void {
     `INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, opened_at, updated_at, closed_at, result_delivery_id)
      VALUES (?, 'task', ?, 'schedule', 'legacy', 'legacy', 'done', 'FYI', 0, 0, ?, ?, ?, ?, ?)`,
   ).run(id, MAIN, title, at, at, at, `del-${id}`);
+  tookSteps(db, id, MAIN);
 }
 
 const trainerBatches = () => getDb().prepare(

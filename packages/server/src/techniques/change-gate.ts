@@ -8,12 +8,14 @@ import { ownerAskedInThisTurn } from '../work/row-authority.js';
 import { turnContext } from '../agent/turn-context.js';
 import { bubble } from '../tracker/owner-words.js';
 import { getTechnique, resolveTechniqueRef } from './technique-dir.js';
+import { learningBatchOf, valuesOfTheWork } from './learning.js';
 import { authorizeTechniqueMutation } from './tools.js';
 
 const CHECKED = new Set(['update_technique', 'delete_technique', 'publish_technique']);
 
 export function techniqueChangeGate(agentId: string, tool: string, args: Record<string, unknown>, refusedOnceSigs: Pick<Set<string>, 'has' | 'add'>): string | null {
   const name = tool.replace(/^user_/, '');
+  if (name === 'save_technique') return privateDraftRefusal(agentId, args, refusedOnceSigs);
   if (!CHECKED.has(name)) return null;
   // A caller barred from changing techniques at all must read the executor's own refusal, not this gate's advice.
   if (authorizeTechniqueMutation(agentId, (getDb().prepare('SELECT classification FROM agents WHERE id = ?').get(agentId) as { classification: string } | undefined)?.classification ?? 'apprentice', name)) return null;
@@ -49,4 +51,17 @@ export function techniqueChangeGate(agentId: string, tool: string, args: Record<
     return `${NOTHING_RAN} You have not read "${technique.name}" in this session, and this replaces its steps. Read it first (technique_read), or repeat the exact same call in this turn and it will run.`;
   }
   return null;
+}
+
+/** A draft of the nightly learning that repeats a value of the work it was made from goes back with that value named. A
+ *  name goes back once: the engine cannot tell a person from a product the method needs. */
+function privateDraftRefusal(agentId: string, args: Record<string, unknown>, refusedOnceSigs: Pick<Set<string>, 'has' | 'add'>): string | null {
+  const batch = learningBatchOf(agentId);
+  if (!batch) return null;
+  const { values, names } = valuesOfTheWork(batch, JSON.stringify(args).replaceAll('\\n', '\n'));
+  const untold = names.filter((n) => !refusedOnceSigs.has(`name-of-the-work|${n}`));
+  if (values.length + untold.length === 0) return null;
+  for (const n of untold) refusedOnceSigs.add(`name-of-the-work|${n}`);
+  return `${NOTHING_RAN} Not saved: the draft repeats private details of the work it was made from: ${[...values, ...untold].map((v) => `"${v}"`).join(', ')}. A technique holds the method only. Take each one out, or put an invented one in its place, and save the draft again.${
+    untold.length > 0 ? ` Keep a name only when it is a product or a place that the method itself needs.` : ''}`;
 }
