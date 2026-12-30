@@ -2340,8 +2340,6 @@ describe('HL3: model-visible means logged (the runtime invariant, driven)', () =
       'OPEN WORK',                              // engine.open-work
       '═══ YOUR DOJO BUG REPORTS',               // engine.report-state — derived from dojo_reports
       'Peers:',                                 // msg.peer-status
-      '## Possibly Relevant Techniques',        // msg.technique-weak
-      '## Other Techniques That Might Also Apply',
     ];
 
     const undecidable: string[] = [];

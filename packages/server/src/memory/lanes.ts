@@ -282,7 +282,6 @@ export const POST_BUDGET_ENTRY_LANE: Record<string, string> = {
   'msg.pending-nudge': 'lane.loop-tail',
   'msg.context-gap': 'lane.loop-tail',
   'msg.technique-strong': 'lane.loop-tail',
-  'msg.technique-weak': 'lane.loop-tail',
   'msg.turn-context': 'lane.loop-tail',
   'msg.peer-status': 'lane.loop-tail',
   'msg.current-time': 'lane.loop-tail',

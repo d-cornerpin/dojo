@@ -152,6 +152,6 @@ describe('the steps shown for a request', () => {
     round(1); await call(2, SMALL);
     const wire = text(dialled.sent.at(-1));
     expect(wire).not.toContain('Compare each bay total');
-    expect(wire).toContain("use_technique('ledger') loads them");
+    expect(wire).toContain('technique_read(name=\\"ledger\\") opens them');
   });
 });

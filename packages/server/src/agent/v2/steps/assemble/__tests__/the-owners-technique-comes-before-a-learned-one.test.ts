@@ -103,9 +103,9 @@ describe("the owner's technique and a learned one", () => {
     search.hits = [{ sourceId: 'learned', similarity: 0.8 }, { sourceId: 'owners', similarity: 0.7 }];
     const sent = await call();
     expect(stepsOf(sent)).toContain('Include refunds.');
-    expect(stepsOf(sent)).not.toMatch(/learned/);
+    expect(stepsOf(sent).split('--- END TECHNIQUE ---')[0]).not.toMatch(/learned/);
     expect(said(sent).join('\n')).not.toContain('Leave refunds out.');
-    expect(said(sent).join('\n')).toContain(`- "Invoice totals" (learned by the Dojo): Totals. use_technique('learned') loads it.`);
+    expect(said(sent).join('\n')).toContain('- **Invoice totals** (learned): Totals (learned by the Dojo)');
   });
 
   it("more learned ones than places fit better: the owner's is still the one shown", async () => {
@@ -117,8 +117,8 @@ describe("the owner's technique and a learned one", () => {
   it("both fit weakly: the owner's is named first", async () => {
     search.hits = [{ sourceId: 'learned', similarity: 0.6 }, { sourceId: 'owners', similarity: 0.5 }];
     const all = said(await call()).join('\n');
-    expect(all.indexOf("use_technique('owners')")).toBeGreaterThan(-1);
-    expect(all.indexOf("use_technique('owners')")).toBeLessThan(all.indexOf("use_technique('learned')"));
+    expect(all.indexOf('**Monthly invoices**')).toBeGreaterThan(-1);
+    expect(all.indexOf('**Monthly invoices**')).toBeLessThan(all.indexOf('**Invoice totals**'));
   });
 });
 

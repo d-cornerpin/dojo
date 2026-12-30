@@ -59,7 +59,7 @@ export async function semanticTechniqueMatches<T extends Technique>(
     return out.sort((a, b) => b.score - a.score);
   } catch (err) {
     if (throwWhenDown) throw err;
-    // Embedding service down: offer no technique. No keyword fallback: keyword matching is forbidden.
+    // Embedding service down: nothing is close in meaning.
     return [];
   }
 }

@@ -81,7 +81,7 @@ describe('the technique note is a fact, for the integration the agent can use', 
   it('a WEAK match reads as a fact too: no "the DOJO matched", no "Load any that fit"', async () => {
     search.hits = [{ sourceId: 't-plain', similarity: 0.45 }];
     const out = text(await inject('Write me something for Friday.'));
-    expect(out).toContain('"Weekly summary"');
+    expect(out).toContain('- **Weekly summary** (t-plain): Writes a weekly summary');
     expect(out).not.toMatch(/the DOJO matched|Load any that fit|ignore otherwise|strong match|possible match/);
   });
 
@@ -89,7 +89,7 @@ describe('the technique note is a fact, for the integration the agent can use', 
     search.hits = [{ sourceId: 't-gmail', similarity: 0.9 }, { sourceId: 't-plain', similarity: 0.7 }];
     const out = text(await inject('File the receipts and write the weekly summary.'));
     expect(out).toContain('--- TECHNIQUE: Receipt filing ---');
-    expect(out).toContain("use_technique('t-plain') loads it.");
+    expect(out).toContain('- **Weekly summary** (t-plain)');
   });
 
   it('an M365 technique never rides a Gmail ask: an agent with only Google gets no note for it', async () => {

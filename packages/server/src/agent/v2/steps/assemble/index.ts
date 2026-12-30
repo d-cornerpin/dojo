@@ -52,7 +52,7 @@ export interface AssembleContext {
   readonly latestTtsEngine: 'local' | 'cloud' | null;
   readonly latestUserSource: 'text' | 'voice' | null;
   readonly mostRecentIsA2A: boolean;
-  readonly pendingEngineEvent: { rowid: number; originIntent?: string | null } | null;
+  readonly pendingEngineEvent: { rowid: number; originIntent?: string | null; content?: string } | null;
   /** The newest inbound row, the SAME one `isNotificationTurn` tested; read only to resolve its id. */
   readonly mostRecentInbound: { rowid: number } | null | undefined;
   readonly waitingConvs: ReadonlyArray<unknown>;
@@ -167,7 +167,10 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
     { lastUserMessageContent: personSaid, pendingSteer: null },
   );
 
-  await injectTechniqueAndGapHints(state, { agentId, personSaid, mctx, messages, roomTokens: techniqueRoomTokens(ctx) });
+  await injectTechniqueAndGapHints(state, {
+    agentId, personSaid, mctx, messages, roomTokens: techniqueRoomTokens(ctx),
+    scheduledRun: pendingEngineEvent?.originIntent === 'scheduler' ? pendingEngineEvent.content : null,
+  });
 
   const verdict = recordWorkVerdict({ agentId, loopCount: state.loopCount, turnCtx, lastUserMessageContent, personSaid });
   if (!callTurn) await verdict;   // on a call the verdict is asked once and lands whenever it lands; it reads at turn end

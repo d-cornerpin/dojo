@@ -245,8 +245,9 @@ export function listTechniques(filters?: {
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** The rows that answer a search, best first: the exact id or name, then by the share of the asked words each holds,
- *  a word few rows hold counting for more. A word also matches its longer or shorter form ("invoice", "invoices"). */
-function rankBySearch(rows: TechniqueMetadata[], search: string): TechniqueMetadata[] {
+ *  a word few rows hold counting for more. A word also matches its longer or shorter form ("invoice", "invoices").
+ *  `atLeast` is the share a row must hold: a typed search is all key words, a whole message is not. */
+export function rankBySearch(rows: TechniqueMetadata[], search: string, atLeast = 0.25): TechniqueMetadata[] {
   const asked = [...new Set(wordsOf(search))], exact = search.trim().toLowerCase();
   const held = rows.map((t) => {
     const words = wordsOf([t.id, t.name, t.description ?? '', ...t.tags].join(' '));
@@ -257,7 +258,7 @@ function rankBySearch(rows: TechniqueMetadata[], search: string): TechniqueMetad
   return rows
     .map((t, r) => ({ t, share: t.id.toLowerCase() === exact || t.name.toLowerCase() === exact
       ? 2 : held[r].reduce((sum, h, i) => sum + (h ? weight[i] : 0), 0) / total }))
-    .filter(({ share }) => share >= 0.25)
+    .filter(({ share }) => share >= atLeast)
     .sort((a, b) => b.share - a.share)
     .map(({ t }) => t);
 }

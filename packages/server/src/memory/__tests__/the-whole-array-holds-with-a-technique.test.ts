@@ -34,7 +34,7 @@ vi.mock('../embeddings.js', () => ({
   queueEmbedding: () => { /* not exercised */ },
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => { /* not exercised */ } }));
-vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000 }));
+vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000, getAgentAlwaysLoadedTools: () => [] }));
 /** The matcher's semantic score is the one thing faked: it names the fixture technique a STRONG
  *  match. Everything after it — the grant filter, the file read, the frame — is the real door. */
 vi.mock('../../agent/v2/classifiers/technique.js', async (importOriginal) => ({

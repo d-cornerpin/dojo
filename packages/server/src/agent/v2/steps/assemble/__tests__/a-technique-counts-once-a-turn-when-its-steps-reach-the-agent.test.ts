@@ -81,7 +81,7 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     const messages: Array<{ role: string; content: unknown }> = [{ role: 'user', content: ask }];
     const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
     await injectTechniqueAndGapHints(state, { agentId: AGENT, personSaid: ask, mctx: {} as never, messages: messages as never });
-    expect(messages.slice(1).map((m) => String(m.content)).join('\n')).toContain('"Weekly summary"');
+    expect(messages.slice(1).map((m) => String(m.content)).join('\n')).toContain('**Weekly summary**');
     expect(usageRows()).toBe(0);
     expect(usageCount()).toBe(0);
   });

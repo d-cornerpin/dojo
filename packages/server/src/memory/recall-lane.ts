@@ -66,6 +66,10 @@ function stripRecallEnvelope(content: string): string {
   return content.replace(/^(\[[^\]]*\]\s*)+/, '');
 }
 
+/** The subject of a row the engine started a turn with: it leads with the task, and the book-keeping paragraphs behind
+ *  it are dropped. */
+export const engineRunSubject = (content: string): string => oneLine(stripRecallEnvelope(content).split(/\n\s*\n/)[0]);
+
 // Memoised on turnBoundary: mid-turn tool iterations push the human row out of the window, so recomputing
 // would pick a different row each iteration and churn the prompt. No boundary outside a turn, so no memo.
 const perTurnRecallQuery = new Map<string, { boundary: number; query: string }>();
@@ -84,13 +88,12 @@ export function buildPerTurnRecallQuery(agentId: string): string {
 // ONE per-turn recall query for summary-relevance and this lane: on a turn the engine started, the row that
 // started it, else the newest human user rows, else the newest substantive row with its envelope stripped.
 function deriveRecallQuery(agentId: string): string {
-  // The engine's own row is the subject of an engine turn: it leads with the task, so its FIRST chars are the
-  // subject and the book-keeping paragraph at its end is what gets dropped.
+  // The engine's own row is the subject of an engine turn.
   const trigger = currentAddress(agentId)?.kind === 'engine' ? turnContext(agentId)?.triggerMessageId : undefined;
   let run = '';
   try {
     const content = trigger ? getMessagesByIds([trigger])[0]?.content : undefined;
-    if (typeof content === 'string') run = oneLine(stripRecallEnvelope(content).split(/\n\s*\n/)[0]);
+    if (typeof content === 'string') run = engineRunSubject(content);
   } catch { /* an unreadable trigger row costs nothing: the owner's words answer instead */ }
   if (run.length > 10) return run.slice(0, laneLimit(RECALL_LANE_ID, 'chars', 'recallTail'));
   // The rows the turn answers are its subject: on a contact's turn that row is the ask the turn is rooted in, on a

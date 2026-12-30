@@ -1,8 +1,11 @@
-// The assemble step's two first-iteration hints: the technique matcher and the context-gap nudge.
+// The assemble step's two first-iteration hints: the saved techniques close to the request and the context-gap nudge.
 // One file because one shape: same fire condition, both append past the volatile boundary via the registry.
 
+import { extractPayloadFromA2AMessage } from '@dojo/shared';
 import { isPMAgent } from '../../../../config/platform.js';
-import { listTechniques, type TechniqueDetail } from '../../../../techniques/store.js';
+import { listTechniques, rankBySearch, type TechniqueDetail } from '../../../../techniques/store.js';
+import { techniqueLine, techniquesAreSearched } from '../../../../techniques/index-builder.js';
+import type { TechniqueMetadata } from '../../../../techniques/technique-dir.js';
 import { learnedNote } from '../../../../techniques/learning.js';
 import { mayUseTechnique } from '../../../access/read.js';
 import { type TechniqueMatch, SEMANTIC_STRONG_THRESHOLD, buildTechniqueMatchQuery, semanticTechniqueMatches } from '../../classifiers/technique.js';
@@ -12,6 +15,9 @@ import type { AssembledContext } from '../../../../memory/assembler.js';
 import type { AgentTurnState } from '../../state.js';
 import { techniqueFitsRoom, techniqueRoomTokens } from '../../../../memory/technique-room.js';
 import { messageLaneOf, tagMessageLane } from '../../../../memory/message-lane-tag.js';
+import { servedAssignMessageIds } from '../../../../memory/served-ask.js';
+import { getMessagesByIds } from '../../../../memory/store.js';
+import { engineRunSubject } from '../../../../memory/recall-lane.js';
 import { turnContext } from '../../../turn-context.js';
 import { createLogger } from '../../../../logger.js';
 import { techniqueFamilies, toolNamesIn, usableIntegrationFamilies } from '../../../../memory/integration-status-lane.js';
@@ -23,6 +29,7 @@ const logger = createLogger('v2-loop');
 export interface TechniqueHintsInput {
   readonly agentId: string;
   readonly personSaid: string;   // the person's own words, without the platform's header, fence or notice
+  readonly scheduledRun?: string | null;   // the text that started a scheduled run
   readonly mctx: AssemblyContext;
   readonly messages: AssembledContext['messages'];
   readonly roomTokens?: number;   // what the array has left for this injection (`memory/technique-room.ts`)
@@ -30,110 +37,13 @@ export interface TechniqueHintsInput {
 
 /** Appends nothing to `state`: neither block writes it; both mutate `mctx` and the messages in place. */
 export async function injectTechniqueAndGapHints(state: AgentTurnState, input: TechniqueHintsInput): Promise<void> {
-  const { agentId, personSaid, mctx, messages, roomTokens } = input;
+  const { agentId, personSaid, mctx, messages } = input;
 
-  // Engine-side fuzzy matching of the ask against published techniques, not a prompt instruction.
-  // Fires only: first loop iteration, a real user message, never the PM (its reports land as role='user').
-  if (state.loopCount === 1 && personSaid && !isPMAgent(agentId)) {
+  // The engine looks for the techniques that fit the request, once, on the turn's first call; never for the PM (its
+  // reports land as role='user').
+  if (state.loopCount === 1 && !isPMAgent(agentId)) {
     try {
-      // The candidate set is the agent's GRANT, not the box's: a strong match inlines the whole TECHNIQUE.md,
-      // so this filter is the door, the same `mayUseTechnique` every technique reader asks. One switched off is not offered.
-      const techniques = listTechniques({ state: 'published' })
-        .filter((t) => t.enabled && mayUseTechnique(agentId, t.id))
-        .map((t) => ({
-          id: t.id,
-          name: t.name,
-          description: t.description ?? undefined,
-          tags: t.tags,
-          learned: t.learnedFrom !== null,
-        }));
-      // Semantic matching against technique-intent embeddings; no keyword fallback.
-
-      // Attachment-aware query: keep filename/kind as intent signal, strip pointer boilerplate.
-      const matchQuery = buildTechniqueMatchQuery(personSaid);
-      const ranked = await semanticTechniqueMatches(matchQuery, techniques);
-      // Among the strong matches, and among the rest, the owner's own come before what the Dojo learned.
-      const rank = (m: typeof ranked[number]) => (m.score >= SEMANTIC_STRONG_THRESHOLD ? 2 : 0) + (m.technique.learned ? 0 : 1);
-      const matches = await firstThatFit(agentId, ranked.sort((a, b) => rank(b) - rank(a)));
-      if (matches.length > 0) {
-        // A strong best match (score >= threshold): the technique body as its own message after the ask, at most one
-        // per turn. Every other match: a "may be relevant" note, the agent decides.
-        const MAX_INLINE_CHARS = 25_000;
-        const strongMatch = matches[0].score >= SEMANTIC_STRONG_THRESHOLD ? matches[0] : null;
-
-        let injectedTechniqueId: string | null = null;
-        let techniqueInjection: string | null = null;
-        if (strongMatch) {
-          try {
-            const md = strongMatch.detail.instructions;
-            if (md) {
-              const tooLarge = md.length > MAX_INLINE_CHARS || !techniqueFitsRoom(md.length, roomTokens);   // or more than the room left
-              // A SEPARATE engine-marked message right AFTER the ask: prepending into the user's own
-              // message would outrank their words; adjacency is what makes the model follow the technique.
-              // A FACT, not an order: it says what the engine knows; naming a decision made it narrate.
-              const header = `[Engine note: a saved technique, "${strongMatch.technique.name}", may be relevant to this request.${learnedNote(strongMatch.detail.learnedFrom)}`;
-              const pointer = `${header} Its steps are too long to show here (${md.length} chars); use_technique('${strongMatch.technique.id}') loads them.]`;
-              techniqueInjection = pointer;
-              if (!tooLarge) {
-                techniqueInjection =
-                  `${header} Its steps follow.]\n\n` +
-                  `--- TECHNIQUE: ${strongMatch.technique.name} ---\n${md}\n--- END TECHNIQUE ---`;
-                // The steps reached the agent, so the call step counts the use off this id.
-                mctx.techniqueStrongId = strongMatch.technique.id;
-                // The granted tools the steps name load for the session, behind the cached head.
-                const permitted = new Set(getFilteredTools(agentId).map((t) => t.name)), head = new Set(getAgentAlwaysLoadedTools(agentId));
-                const brought = toolNamesIn(md).filter((n) => permitted.has(n) && !head.has(n)).slice(0, LOAD_TOOL_DOCS_MAX_PER_CALL);
-                if (brought.length > 0) markToolsLoaded(agentId, brought);
-              }
-              const turn = turnContext(agentId);
-              const ask = messages.filter((m) => m.role === 'user' && messageLaneOf(m) !== 'lane.engine-end-of-history').at(-1);
-              if (turn && ask) turn.techniqueShown = { text: techniqueInjection, pointer, ask: textOf(ask) };
-              injectedTechniqueId = strongMatch.technique.id;
-              logger.info('v2 techniqueMatcher: injecting strong-match technique as engine message', {
-                agentId,
-                techniqueId: strongMatch.technique.id,
-                techniqueName: strongMatch.technique.name,
-                score: strongMatch.score,
-                contentChars: md.length,
-                inlinedFully: !tooLarge,
-              }, agentId);
-            }
-          } catch (loadErr) {
-            logger.warn('v2 techniqueMatcher: strong-match load failed, falling back to hint', {
-              agentId,
-              techniqueId: strongMatch.technique.id,
-              error: loadErr instanceof Error ? loadErr.message : String(loadErr),
-            }, agentId);
-          }
-        }
-
-        // Its own message AFTER the ask (post-assembly): role-merge cannot fuse it; stored rows untouched.
-        if (techniqueInjection) {
-          mctx.techniqueStrong = techniqueInjection;
-          injectRegistryMessage('msg.technique-strong', messages, mctx);
-        }
-
-        // All matches but the one shown above.
-        const otherMatches = injectedTechniqueId === null ? matches : matches.slice(1);
-        if (otherMatches.length > 0) {
-          const lines = otherMatches.map(({ technique: t, detail }) => {
-            const desc = t.description ? `: ${t.description.replace(/\s+/g, ' ').slice(0, WEAK_DESCRIPTION_CHARS)}` : '';
-            return `- "${t.name}"${detail.learnedFrom ? ' (learned by the Dojo)' : ''}${desc}. use_technique('${t.id}') loads it.`;
-          });
-          const weakHint = `[Engine note: ${injectedTechniqueId ? 'other saved techniques that' : 'saved techniques that'} may be relevant to this request.]\n` +
-            lines.join('\n');
-          // Post-tail engine message, NOT the system prompt: the match wording changes per message, so
-          // keeping it out of the system prefix preserves prompt-cache warmth across turns.
-          mctx.techniqueWeakHint = weakHint;
-          injectRegistryMessage('msg.technique-weak', messages, mctx);
-        }
-        logger.debug('v2 techniqueMatcher: surfaced matches', {
-          agentId,
-          matchCount: matches.length,
-          autoInjected: injectedTechniqueId,
-          names: matches.map((m) => m.technique.name),
-        }, agentId);
-      }
+      await nameTheClosest(input);
     } catch (err) {
       // "no such table" is tests/fresh-install noise: debug, not warn, keeps the WARN-rate signal clean.
       const msg = err instanceof Error ? err.message : String(err);
@@ -161,7 +71,7 @@ export const textOf = (m: Pick<AssembledContext['messages'][number], 'content'>)
 export const isTechniqueShown = (m: object): boolean => messageLaneOf(m) === 'msg.technique-strong';
 
 /** A later call is built from the stored rows, which never hold the technique message of the first call: it goes back
- *  directly behind the ask, the same bytes. The one-line form stands in when the ask left the view or the room is gone. */
+ *  directly behind the ask, the same bytes. The form without the steps stands in when the ask left the view or the room is gone. */
 export function putTechniqueBack(agentId: string, ctx: AssembledContext): void {
   const shown = turnContext(agentId)?.techniqueShown, { messages } = ctx;
   if (!shown || messages.length === 0) return;
@@ -171,14 +81,93 @@ export function putTechniqueBack(agentId: string, ctx: AssembledContext): void {
   messages.splice(ask >= 0 ? ask + 1 : messages.length, 0, tagMessageLane({ role: 'user' as const, content }, 'msg.technique-strong'));
 }
 
-const SUGGESTED_AT_MOST = 3, WEAK_DESCRIPTION_CHARS = 160;
+const MAX_INLINE_CHARS = 25_000, DESCRIPTION_CHARS = 300;
+const CLEAR_LEAD = 0.08;   // near twins score within 0.07 of each other, and the wrong one led by up to 0.06
+const CLOSE_ENOUGH = 0.5;   // below it nothing fits: small talk and small jobs score up to there, a request with a technique above
+const NAMED_WHEN_LISTED = 3, NAMED_WHEN_SEARCHED = 5;
 const DETAILS_READ_AT_MOST = 20;   // each candidate checked reads its folder
+
+type Match = TechniqueMatch<TechniqueMetadata>;
+const learned = (m: Match): boolean => m.technique.learnedFrom !== null;
+/** Strong matches first; among the strong and among the rest, the owner's own ahead of what the Dojo learned. */
+const byRank = (a: Match, b: Match): number => rank(b) - rank(a);
+const rank = (m: Match): number => (m.score >= SEMANTIC_STRONG_THRESHOLD ? 2 : 0) + (learned(m) ? 0 : 1);
+
+/** What the schedule runs, or what another agent asked, without the platform's own text around it. */
+const workHandedOver = (agentId: string, scheduledRun?: string | null): string => scheduledRun
+  ? engineRunSubject(scheduledRun)
+  : extractPayloadFromA2AMessage(getMessagesByIds(servedAssignMessageIds(agentId))[0]?.content ?? '') ?? '';
+
+/** The candidates in the order they are tried. Where the instructions list nothing, a weak match counts by how close it
+ *  is, whoever made it, and the best match by words is among the first five; nothing is named when nothing is close.
+ *  When the embedding service is missing the words alone answer. */
+async function closest(request: string, techniques: TechniqueMetadata[], searched: boolean): Promise<Match[]> {
+  if (!searched) return (await semanticTechniqueMatches(request, techniques)).sort(byRank);
+  const found = await semanticTechniqueMatches(request, techniques, true).catch(() => null), byMeaning = found ?? [];
+  if (found && !(found[0]?.score >= CLOSE_ENOUGH)) return [];
+  const strong = byMeaning.filter((m) => m.score >= SEMANTIC_STRONG_THRESHOLD);
+  const all = [...strong.sort(byRank), ...byMeaning.slice(strong.length)];
+  const scored = new Map(byMeaning.map((m) => [m.technique.id, m]));
+  const [word, ...words] = rankBySearch(techniques, request.slice(0, 500), 0.01).map((t) => scored.get(t.id) ?? { technique: t, score: 0, reasons: ['words'] });
+  return [...new Set([...all.slice(0, NAMED_WHEN_SEARCHED - 1), ...(word ? [word] : []), ...all, ...words])];
+}
+
+/** Names the saved techniques closest to the turn's request beside it, one with its steps when it clearly fits. */
+async function nameTheClosest({ agentId, personSaid, scheduledRun, mctx, messages, roomTokens }: TechniqueHintsInput): Promise<void> {
+  const searched = techniquesAreSearched(agentId);
+  // A person's words. Work from another agent or the schedule is matched only where the instructions list nothing.
+  const request = buildTechniqueMatchQuery(personSaid || (searched ? workHandedOver(agentId, scheduledRun) : ''));
+  // The candidate set is the agent's GRANT, not the box's: this filter is the door, the same `mayUseTechnique`
+  // every technique reader asks. One switched off is not offered.
+  const techniques = request ? listTechniques({ state: 'published' }).filter((t) => t.enabled && mayUseTechnique(agentId, t.id)) : [];
+  const matches = (await firstThatFit(agentId, await closest(request, techniques, searched), searched ? NAMED_WHEN_SEARCHED : NAMED_WHEN_LISTED)).sort(byRank);
+  if (matches.length === 0) return;
+  // The steps of one technique go in whole when it fits a person's request well and clearly better than the next
+  // one: of two near twins the engine cannot tell which is meant, so both are named and the agent chooses.
+  const [first, ...others] = matches;
+  const next = Math.max(0, ...others.filter((m) => learned(first) || !learned(m)).map((m) => m.score));
+  const shown = personSaid && first.score >= SEMANTIC_STRONG_THRESHOLD && first.score - next >= CLEAR_LEAD ? first : null;
+  const permitted = new Set(getFilteredTools(agentId).map((t) => t.name));
+  const named = shown ? others : matches;
+  const lines = named.length === 0 ? '' : `[Engine note: ${shown ? 'other saved techniques that' : 'saved techniques that'} may be relevant to this request. technique_read(name="<technique-id>") opens one${
+    searched && permitted.has('list_techniques') ? '; list_techniques(query="<a few words>") finds others' : ''}.]\n${
+    named.map((m) => techniqueLine({ ...m.technique, description: m.technique.description?.replace(/\s+/g, ' ').slice(0, DESCRIPTION_CHARS) ?? null }) + (learned(m) ? ' (learned by the Dojo)' : '')).join('\n')}`;
+
+  // A SEPARATE engine-marked message right AFTER the ask: prepending into the user's own message would outrank
+  // their words. A FACT, not an order: naming a decision made the model narrate it.
+  let text = lines, pointer = lines;
+  if (shown) {
+    const { technique: t, detail } = shown, md = detail.instructions ?? '';
+    const header = `[Engine note: a saved technique, "${t.name}", may be relevant to this request.${learnedNote(detail.learnedFrom)}`;
+    const withLines = (note: string): string => (lines ? `${note}\n\n${lines}` : note);
+    pointer = withLines(`${header} Its steps are too long to show here (${md.length} chars); technique_read(name="${t.id}") opens them.]`);
+    text = pointer;
+    const whole = md.length <= MAX_INLINE_CHARS && techniqueFitsRoom(md.length + lines.length, roomTokens);
+    if (whole) {
+      text = withLines(`${header} Its steps follow.]\n\n--- TECHNIQUE: ${t.name} ---\n${md}\n--- END TECHNIQUE ---`);
+      // The steps reached the agent, so the call step counts the use off this id.
+      mctx.techniqueStrongId = t.id;
+      // The granted tools the steps name load for the session, behind the cached head.
+      const head = new Set(getAgentAlwaysLoadedTools(agentId));
+      const brought = toolNamesIn(md).filter((n) => permitted.has(n) && !head.has(n)).slice(0, LOAD_TOOL_DOCS_MAX_PER_CALL);
+      if (brought.length > 0) markToolsLoaded(agentId, brought);
+    }
+  }
+  const turn = turnContext(agentId);
+  const ask = messages.filter((m) => m.role === 'user' && messageLaneOf(m) !== 'lane.engine-end-of-history').at(-1);
+  if (turn && ask) turn.techniqueShown = { text, pointer, ask: textOf(ask) };
+  mctx.techniqueStrong = text;
+  injectRegistryMessage('msg.technique-strong', messages, mctx);
+  logger.info('v2 techniqueMatcher: named the techniques close to the request', {
+    agentId, stepsShown: mctx.techniqueStrongId ?? null, named: matches.map((m) => `${m.technique.id} ${m.score.toFixed(3)}`),
+  }, agentId);
+}
 
 /** The best matches this agent can use as they stand now: the search took time, so each is read again and dropped when
  *  it was switched off, unpublished, removed or no longer granted meanwhile. One naming an integration's tools (from the
  *  tool-name table, never prose) needs that integration: an M365 technique NEVER rides a Gmail ask. */
-async function firstThatFit(agentId: string, matches: TechniqueMatch[]): Promise<Array<TechniqueMatch & { detail: TechniqueDetail }>> {
-  const fit: Array<TechniqueMatch & { detail: TechniqueDetail }> = [];
+async function firstThatFit(agentId: string, matches: Match[], atMost: number): Promise<Array<Match & { detail: TechniqueDetail }>> {
+  const fit: Array<Match & { detail: TechniqueDetail }> = [];
   if (matches.length === 0) return fit;
   const usable = await usableIntegrationFamilies(agentId);
   const { getTechniqueDetail } = await import('../../../../techniques/store.js');
@@ -192,7 +181,7 @@ async function firstThatFit(agentId: string, matches: TechniqueMatch[]): Promise
       }, agentId);
       continue;
     }
-    if (fit.push({ ...m, detail }) === SUGGESTED_AT_MOST) break;
+    if (fit.push({ ...m, detail }) === atMost) break;
   }
   return fit;
 }

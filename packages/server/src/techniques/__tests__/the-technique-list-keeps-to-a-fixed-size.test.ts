@@ -40,36 +40,29 @@ describe('the technique list in the instructions', () => {
     expect(list()).toContain('technique_read(name="<technique-id>")');
   });
 
-  it('gives sixty names without descriptions', () => {
+  it('gives name and description of sixty', () => {
     publish(0, 60);
     expect(named()).toBe(60);
-    expect(list()).toContain('- Sorting the shed 0059 (sorting-the-shed-0059)');
-    expect(list()).not.toContain('shelf by shelf');
+    expect(list()).toContain('- **Sorting the shed 0059** (sorting-the-shed-0059): How the shed is sorted, shelf by shelf');
+    expect(list().length).toBeLessThan(12_000);
   });
 
-  it('says how to search a thousand, naming none, and stays the same when one more is published', () => {
+  it('counts a thousand, naming none, and changes only with the library', () => {
     publish(0, 1000);
     const before = list();
     expect(named()).toBe(0);
-    expect(before).toContain('list_techniques(query=');
+    expect(before).toContain('You have 1000 saved techniques');
     expect(before).toContain('technique_read');
+    expect(before).not.toContain('list_techniques');
     expect(before.length).toBeLessThan(600);
-    publish(1000, 1);
+    mockDb.current!.prepare('UPDATE techniques SET usage_count = usage_count + 1').run();
     expect(list()).toBe(before);
-  });
-
-  it('names them all to an agent that may read a technique but not search, and never names the search', () => {
-    publish(0, 300);
-    const grants = structuredClone(getAccessGrants('primary'));
-    grants.tools.deny = ['list_techniques'];
-    mockDb.current!.prepare("UPDATE agents SET permissions = ? WHERE id = 'primary'").run(JSON.stringify({ grants }));
-    expect(named()).toBe(300);
-    expect(instructions()).not.toContain('list_techniques');
+    publish(1000, 1);
+    expect(list()).toBe(before.replace('1000', '1001'));
   });
 
   it('is not there for an agent with no technique, in any section', () => {
     expect(instructions()).not.toMatch(/## (Available )?Techniques/);
-    expect(instructions()).not.toContain('list_techniques` and');
   });
 
   it('is not there for an agent that may not read a technique', () => {
