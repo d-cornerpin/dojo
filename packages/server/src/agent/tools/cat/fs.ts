@@ -744,11 +744,9 @@ export const fsHandlers: ToolHandlerMap = {
   },
 
   async "file_write"({ agentId, args }) {
-    let content = '';
-    let isError = false;
-    content = await executeFileWrite(agentId, args);
-    isError = content.startsWith('Error') || content.startsWith(NOTHING_RAN);
-    return { content, isError };
+    const content = await executeFileWrite(agentId, args);
+    if (content.startsWith(NOTHING_RAN)) return { content, isError: true, errorCode: 'INVALID_ARGS' };
+    return { content, isError: content.startsWith('Error') };
   },
 
   async "file_append"({ agentId, args }) {

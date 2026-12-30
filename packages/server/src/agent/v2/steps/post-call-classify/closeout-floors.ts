@@ -130,7 +130,7 @@ export function runCloseoutFloors(
         + 'a final reply of [no-reply] sends nothing, and anything new you write is sent.]',
     });
     if (held) {
-      if (wholeRepeat && given !== null) turnCtx.startLineWasAnswer = 'asked';   // the answer said again is no new one: the question stands
+      if (wholeRepeat && (given !== null || turnCtx.callsHeldForLine)) turnCtx.startLineWasAnswer = 'asked';   // an answer, or a line for calls that never ran, said again is no new one: the question stands
       logger.info('v2: held a redundant closeout and told the agent', {
         agentId, turnNumber, loopCount: state.loopCount,
       }, agentId);

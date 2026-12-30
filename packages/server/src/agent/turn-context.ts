@@ -88,7 +88,7 @@ export interface TurnContext {
   startAckSteerRequested: boolean;
   startAckSteersInjected: number;
   startAckSteerInjectedAtLoop: number;
-  /** Set while the last calls the agent made were sent back for a line and never ran: '' at first, then the line it wrote without them. */
+  /** Set from the calls that were sent back for a line until a call runs: '' at first, then the line the agent wrote without them. */
   callsHeldForLine?: string | null;
 
   // The start-ack timer reads this AT FIRE TIME: by value the timer stays quiet forever on a working turn.

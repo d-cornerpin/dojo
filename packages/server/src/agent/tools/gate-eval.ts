@@ -62,8 +62,8 @@ export interface GateOutcome {
   readonly verdict: Verdict;
   /** The resource the gate looked at, for the audit row. Null for identity gates. */
   readonly resource: string | null;
-  /** Ladder-row-specific `errorCode`; the outcome classifier reads it, so the
-   *  mix of codes and bare refusals must not be flattened or rows re-classify. */
+  /** Ladder-row-specific `errorCode`, read by the outcome classifier: null is a refusal too, never a `blocked` one
+   *  (the door answers INVALID_ARGS), so the mix must not be flattened or rows re-classify. */
   readonly errorCode: 'PERMISSION_DENIED' | null;
   /** The action name the ladder's `auditLog` used where it differs (one row audits `spawn`); empty: not audited. */
   readonly auditAs: string;

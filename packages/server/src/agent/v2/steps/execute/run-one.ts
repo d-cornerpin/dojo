@@ -132,6 +132,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       const raced = await runUnlessStopped(agentId, tc, () => executeTool(agentId, tc));
       if (raced.stopped) return done(raced.result); // the owner's Stop cut it (`stop-race.ts`)
       toolResult = toolResultOf(raced.outcome);
+      if (raced.outcome.kind !== 'refused') turnCtx.callsHeldForLine = null;   // a call ran: the held work went on
       // Only sends that succeeded mark the turn as sent, or end it (`index.ts`).
       if ((tc.name === 'send_to_agent' || tc.name === 'broadcast_to_group') && toolResult.isError !== true) {
         sc.sentToAgent = true;

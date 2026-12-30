@@ -16,6 +16,7 @@ vi.mock('../../../twilio/call-session.js', async (orig) => ({ ...(await orig<obj
     return false;
   },
 }) }));
+vi.mock('../../../voice/filler-phrases.js', () => ({ pickFillerPhrase: () => 'filler' }));
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/scripted-turn.js')).connectionMock());
 vi.mock('../../model.js', async (orig) => (await import('./helpers/scripted-turn.js')).modelMock(await orig()));
 vi.mock('../../tools/index.js', async (orig) => (await import('./helpers/scripted-turn.js')).toolsMock(await orig()));

@@ -63,7 +63,7 @@ export function refuseSendWithNoRecipient(
     `This turn is talking to: ${talkingTo}. ` +
     (list ? `People you can reach with ${base}: ${list}. ` : '') +
     `Call again with the recipient set to the address of the person this message is for.`;
-  return { toolCallId, name: toolName, content, isError: true };
+  return { toolCallId, name: toolName, content, isError: true, errorCode: 'INVALID_ARGS' };
 }
 
 type GrantedChannel = 'imessage' | 'sms' | 'voice';

@@ -208,8 +208,8 @@ export function runRefusalGates(
   const { refusedOnceSigs } = turnCtx;
   refusedOnceSigs.answer = ctx.result.toolCalls;   // every once-key, here or in the tool, is counted against this answer
 
-  // The start-line hold, once per turn: a person who has heard nothing gets the line before this pass's work runs.
-  if (turnCtx.startAckSteersInjected === 2 && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
+  // The start-line hold, once per turn: a person who has heard nothing gets the line before this pass's work runs, if it can run.
+  if (turnCtx.startAckSteersInjected === 2 && !turnCtx.toolPhaseEndedByRepeats && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
       && !turnCtx.engineStartAckDeliveredThisTurn && !turnCtx.heldLine && !personShownALineThisTurn(agentId, turnNumber)) {
     turnCtx.callsHeldForLine = '';
     return { state, refusal: { toolCallId: tc.id, name: tc.name, isError: true, content:

@@ -96,7 +96,7 @@ export function classifyToolResult(result: ToolResult): ToolOutcome {
     return { kind: 'failed', reason: 'cancelled', result, detail: `${result.name}: timed out` };
   }
   // A malformed call is a refusal, not a crash: nothing ran; retry with the arguments corrected.
-  if (code === 'INVALID_ARGS' || code === 'UNKNOWN_ARGS') {
+  if (code === 'INVALID_ARGS' || code === 'UNKNOWN_ARGS' || code === 'PARSE_ERROR') {
     return { kind: 'refused', reason: 'invalid_args', result, detail: `${result.name}: invalid arguments` };
   }
   return { kind: 'failed', reason: 'crashed', result, detail: `${result.name}: ${code ?? 'unclassified error'}` };

@@ -40,6 +40,7 @@ describe('a file that changed after it was read is not overwritten blindly', () 
     const result = await run(HELPER, 'file_write', { path: p, content: HELPER_TEXT });
     const answer = toolResultOf(result).content;
     expect(toolResultOf(result).isError).toBe(true);
+    expect(result.kind).toBe('refused');
     expect(answer.startsWith(NOTHING_RAN)).toBe(true);
     expect(answer).toContain(`changed at ${hhmm(later)}`);
     expect(fs.readFileSync(p, 'utf8')).toBe(TEST_TEXT);

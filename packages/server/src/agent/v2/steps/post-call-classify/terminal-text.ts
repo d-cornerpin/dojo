@@ -82,7 +82,6 @@ export async function runTerminalText(
     else state = await line(state);
   };
   turnCtx.heldLine = null;
-  if (result.toolCalls.length > 0) turnCtx.callsHeldForLine = null;
   if (persistedContent && result.toolCalls.length > 0) {
     // A person may be waiting on this text: a waiting chat row, or a run declared deliverable-owing (the
     // wake is the ask). It is remembered so finalize/deferred-recovery.ts can deliver it if no reply follows.
