@@ -36,6 +36,8 @@ export interface ActivityItem {
   asks?: { questions: string[]; channel: string };
   /** One of them is the browser's, which waits for his Return. */
   browser?: { id: string; reason: string };
+  /** One of them hands him the Mac until his Return, or his answer. */
+  mac?: boolean;
 }
 
 /** GET /api/activity?filter=&q=&before=<seq>: newest first. */

@@ -9,7 +9,7 @@ import { AgentBrowser } from './session.js';
 import { turnContext } from '../turn-context.js';
 import { BrowserFault, origin, publicAddress } from './observe.js';
 import { browserArgs, normalizeBrowserArgs } from './contract.js';
-import { refOf } from '../surface/fill.js';
+import { byWords } from '../surface/fill.js';
 import type { ToolResult } from '@dojo/shared';
 
 export async function extractPage(agentId: string, text: string, goal: string, site: string) {
@@ -49,10 +49,7 @@ export function countedArgs(agentId: string, args: Record<string, unknown>) {
   const a = normalizeBrowserArgs(args);
   if (a.action === 'press') return a;
   const words = (id: unknown) => views(agentId).reduce((w, v) => (typeof w === 'string' ? v.meaning(w) : w), id);
-  for (const k of ['ref', 'cursor']) if (k in a) a[k] = words(a[k]);
-  if (Array.isArray(a.fields)) a.fields = a.fields.map((f) => (f && typeof f === 'object' ? { ...f, ref: words(refOf(f.ref)) } : f));
-  if (a.action !== 'navigate') a.page = views(agentId).map((v) => publicAddress(v.page.url())).join(' ');
-  return a;
+  return { ...byWords(a, words), ...(a.action !== 'navigate' ? { page: views(agentId).map((v) => publicAddress(v.page.url())).join(' ') } : {}) };
 }
 export function revokeViewers(owner?: string) {
   for (const s of all.values()) s.control.signOut(owner);

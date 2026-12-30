@@ -100,8 +100,8 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
     }
   }
   let toolResult;
-  const web = tc.name === 'web_browse' ? await import('../../../browser/live.js') : undefined;
-  const counted = web ? web.countedArgs(agentId, tc.arguments ?? {}) : tc.arguments;
+  const seen = tc.name === 'web_browse' ? await import('../../../browser/live.js') : tc.name === 'mac_control' ? await import('../../../mac/control.js') : undefined;
+  const counted = seen ? seen.countedArgs(agentId, tc.arguments ?? {}) : tc.arguments;
   // Repeat rule, pre-execution half: a stopped call is not run again until the agent lifts the stop.
   // The main agent can lift even a stop that ended the tool phase: its lift runs and the phase reopens.
   if (turnCtx.toolPhaseEndedByRepeats && tc.name === LIFT_TOOL && isPrimaryAgent(agentId)) turnCtx.toolPhaseEndedByRepeats = false;
@@ -153,7 +153,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       const shown = (toolResult as PendingToolResult).keptWhole ?? toolResult.content;
       // A command counts as a read by what came back, never by its words: one that printed nothing was run for its effect.
       const read = COMMANDS.has(tc.name) ? shown !== NO_OUTPUT : !changesSomething(tc.name, tc.arguments);
-      const result = web && !read ? shown + web.pageLeft(agentId) : shown;
+      const result = seen && !read ? shown + seen.pageLeft(agentId) : shown;
       const repeatNotice = noteRepeatResult(agentId, turnCtx, tc.name, counted, fingerprint(result, blocks, tc.name), work, read);
       if (repeatNotice && typeof toolResult.content === 'string') {
         toolResult = { ...toolResult, content: toolResult.content + repeatNotice };

@@ -24,7 +24,7 @@ import { getOllamaModelInfo } from '../../services/ollama.js';
 import { refuseAgentModel, refuseNonChatModel, refuseSmallMainModel } from '../../agent/main-model-floor.js';
 import { localModelFit } from '../../agent/local-model-fit.js';
 import { setAgentModel } from '../../agent/model-switch.js';
-import { inputPermission } from '../../agent/system-control.js';
+import { macPermission } from '../../agent/mac/helper.js';
 // A create/rename name must not mint a second agent the case-insensitive lookup cannot tell apart.
 import { caseVariantClash, caseVariantClashMessage } from '../../agent/tool-helpers.js';
 
@@ -65,7 +65,6 @@ setupDepsRouter.get('/deps/check', async (c) => {
   const nodeVersion = cmdOutput('node --version');
   const hasBrew = cmdExists('brew');
   const hasOllama = cmdExists('ollama');
-  const hasCli = cmdExists('cliclick');
 
   // Check Ollama running
   let ollamaRunning = false;
@@ -96,7 +95,6 @@ setupDepsRouter.get('/deps/check', async (c) => {
       node: { installed: true, version: nodeVersion },
       brew: { installed: hasBrew },
       ollama: { installed: hasOllama, running: ollamaRunning },
-      cliclick: { installed: hasCli },
       playwright: { installed: hasPlaywright },
       nomic: { installed: hasNomic },
     },
@@ -131,11 +129,6 @@ setupDepsRouter.post('/deps/install/:dep', async (c) => {
           noteRouteFailure(c, logger, err);
           return c.json({ ok: true, data: { running: false, message: 'Starting...' } });
         }
-      }
-      case 'cliclick': {
-        if (!cmdExists('brew')) return c.json({ ok: false, error: 'Homebrew required' }, 400);
-        await installIdleBounded('brew install cliclick');
-        return c.json({ ok: true, data: { installed: true } });
       }
       case 'cloudflared': {
         if (!cmdExists('brew')) return c.json({ ok: false, error: 'Homebrew required' }, 400);
@@ -344,7 +337,7 @@ setupDepsRouter.get('/permissions/check', async (c) => {
     ok: true,
     data: {
       screen_recording: checkPermission('screen'),
-      accessibility: cmdExists('cliclick') ? await inputPermission(EXTENDED_PATH) : 'unknown',
+      accessibility: await macPermission(),
       full_disk: checkPermission('full-disk-access'),
       // Not in `checkPermission` because it drives Messages for real: macOS may show a consent dialog and
       // the answer arrives when the user clicks. Mechanism and clocks: ./automation-probe.ts.
@@ -355,7 +348,7 @@ setupDepsRouter.get('/permissions/check', async (c) => {
 });
 
 // POST /permissions/request/:perm: open system settings for a permission
-setupDepsRouter.post('/permissions/request/:perm', (c) => {
+setupDepsRouter.post('/permissions/request/:perm', async (c) => {
   const perm = c.req.param('perm');
 
   try {
@@ -364,6 +357,7 @@ setupDepsRouter.post('/permissions/request/:perm', (c) => {
         execSync('open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"', { timeout: 5000 });
         break;
       case 'accessibility':
+        await macPermission(true);   // macOS puts the program that runs the Dojo on its list
         execSync('open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"', { timeout: 5000 });
         break;
       case 'full-disk-access': {

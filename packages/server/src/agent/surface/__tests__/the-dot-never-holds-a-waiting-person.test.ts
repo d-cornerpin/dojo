@@ -1,4 +1,4 @@
-// screen_screenshot over the real model call: an invented picture, and a picture model that answers at the network's edge.
+// mac_control display over the real model call: an invented picture, and a picture model that answers at the network's edge.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,7 +37,7 @@ const server = async (input: string | URL | Request, init?: RequestInit): Promis
     : new Response(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 0, model: 'x', choices: [{ index: 0, delta: { content: text }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } });
 };
 
-const look = async (agent: string): Promise<string> => String((await hidHandlers.screen_screenshot!({ agentId: agent, args: {} } as never) as { content: string }).content);
+const look = async (agent: string): Promise<string> => String((await hidHandlers.mac_control!({ agentId: agent, args: { action: 'display' } } as never) as { content: string }).content);
 const settled = (agent: string) => vi.waitFor(() => { expect(calls).toContain('dot'); expect(countAbortable(agent)).toBe(0); });
 const dots = (): number => calls.filter((c) => c === 'dot').length;
 

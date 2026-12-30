@@ -41,6 +41,7 @@ const FRIENDLY_LABELS: Record<string, string> = {
   web_search: 'searched the web',
   web_fetch: 'fetched a page',
   web_browse: 'browsed the web',
+  mac_control: 'worked in a Mac window',
   file_read: 'read a file',
   file_list: 'listed files',
   gmail_search: 'searched email',

@@ -3,6 +3,7 @@
 // have no file of their own (`authorizeSpawn`, `authorizeSystemControl`). Each caller picks the
 // authorizer for its effect; there is no single dispatching door.
 
+import { macGrantOf } from '../mac/contract.js';
 import { evaluateMacControl, evaluateRules, type Grant } from './grants.js';
 import { allow, deny, type Verdict } from './types.js';
 
@@ -39,5 +40,5 @@ export function authorizeSpawn(grant: Grant): Verdict {
 export function authorizeSystemControl(grant: Grant, category: string, toolName: string): Verdict {
   const verdict = evaluateMacControl(grant, category, toolName);
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
-  return deny('no-system-control-grant', `system_control permission required: ${category}`);
+  return deny('no-system-control-grant', `system_control permission required: ${macGrantOf(category)}`);
 }

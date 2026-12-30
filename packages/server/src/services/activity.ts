@@ -140,7 +140,8 @@ function toItems(rows: Array<{ row: Row; files: ActivityFile[] }>): ActivityItem
     // Words that name no message are the reply only where the question alone brought it here.
     repliedAt: replied.get(r.id) ?? (r.own ? null : answeredAt(r.id)), doneAt: doneAt(r.id),
     ...(r.asks && { asks: { questions: r.asks.map((q) => q.question), channel: r.asks[0].channel } }),
-    ...r.asks?.filter((q) => q.browser).map((q) => ({ browser: { id: q.id, reason: q.question } }))[0],
+    ...r.asks?.filter((q) => q.hand === 'browser').map((q) => ({ browser: { id: q.id, reason: q.question } }))[0],
+    ...(r.asks?.some((q) => q.hand === 'mac') && { mac: true }),
   }));
 }
 

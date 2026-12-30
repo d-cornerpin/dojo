@@ -46,7 +46,7 @@ export const PRIMARY_AGENT_ALWAYS_LOADED = [
   'sms_send',
   'image_create',
   'show_to_user',
-  // Pre-loaded so "show me your screen" works in one call (`screen_screenshot` only screenshots for itself).
+  // Pre-loaded so "show me your screen" works in one call (`mac_control` display shows the screen only to the agent).
   'screen_broadcast',
   // Pre-loaded so "show me X in the canvas" works in one call; without it the model improvises with exec.
   'canvas_render',

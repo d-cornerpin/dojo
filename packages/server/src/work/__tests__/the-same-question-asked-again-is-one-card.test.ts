@@ -21,7 +21,7 @@ beforeEach(openDesk);
 
 const Q = 'Which day suits you?';
 const openQuestions = () => count("work WHERE root_kind = 'owner' AND state = 'open'");
-const signIn = () => { openOwnerTask({ agentId: AGENT, question: 'Please sign in.', taskId: null, browser: true }); };
+const signIn = () => { openOwnerTask({ agentId: AGENT, question: 'Please sign in.', taskId: null, hand: 'browser' }); };
 
 it.each([['work_open', 'at once'], ['raise', 'at once'], ['work_open', 'late']])('a contact writes again and the agent asks the same again by %s, receipts %s: one card', async (by, receipts) => {
   const ask = (topic: string) => by === 'raise' ? raise(Q, undefined, topic) : assign(Q);

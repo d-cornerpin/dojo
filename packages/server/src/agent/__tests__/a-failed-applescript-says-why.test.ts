@@ -3,7 +3,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../stop-bound-run.js', () => ({
-  programOnPath: () => true,
   runBoundToTheStop: async () => { throw Object.assign(new Error('osascript failed (timed out after 300000 ms)'), { stderr: '' }); },
 }));
 vi.mock('../model.js', () => ({}));

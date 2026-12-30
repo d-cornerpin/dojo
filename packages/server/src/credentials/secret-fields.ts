@@ -104,7 +104,7 @@ export function argsForPeople(toolName: string, args: Record<string, unknown> | 
 // The arguments a saved login is filled into: what a command, a web call or typing runs with. Never a stored or sent field.
 const FILLED: Readonly<Record<string, readonly string[]>> = {
   exec: ['argv'], shell: ['script'], applescript_run: ['script'],
-  web_fetch: ['url'], web_browse: ['url', 'text', 'fields'], keyboard_type: ['text'],
+  web_fetch: ['url'], web_browse: ['url', 'text', 'fields'], mac_control: ['text', 'fields'],
 };
 
 // How a name reads to a child process that takes its value from its own environment instead of the text it runs:

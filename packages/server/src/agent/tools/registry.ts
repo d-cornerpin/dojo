@@ -4,6 +4,7 @@
 import { getAllToolDefinitions } from './definitions.js';
 import { TOOL_CATEGORIES } from '../../tools/categories.js';
 import { workOperation } from '../../tools/work-verbs.js';
+import { macLooks } from '../mac/contract.js';
 import { isPreview, type EffectKind, type ToolDefinition, type ToolEffect } from './types.js';
 import type { ToolHandler } from './handler.js';
 import { handlerFor } from './handlers.js';
@@ -76,6 +77,7 @@ const CHANGES: ReadonlySet<EffectKind> = new Set(['fs_write', 'fs_delete', 'send
  *  (memory, the board) are no, except a reminder, which reaches the owner; a preview is no. */
 export function changesSomething(name: string, args?: Record<string, unknown>): boolean {
   if (isPreview(name, args)) return false;
+  if (name === 'mac_control') return !macLooks(args);
   if (name === 'web_browse') return ['fill','click','check','select','press','type','upload','save_download','deliver_download','back','navigate'].includes(String(args?.action));
   const entry = getToolRegistry().get(name);
   return entry?.def.writes === true || entry?.effects.some((e) => CHANGES.has(e.kind) && !e.aside) === true

@@ -30,7 +30,7 @@ beforeEach(() => {
     if (init?.method === 'POST') posts.push(path);
     if (path === '/setup/deps/check') {
       const yes = { installed: true };
-      return { ok: true, data: { node: { installed: true, version: 'v22' }, brew: yes, ollama: { installed: true, running: true }, cliclick: yes, playwright: yes, nomic: yes } };
+      return { ok: true, data: { node: { installed: true, version: 'v22' }, brew: yes, ollama: { installed: true, running: true }, playwright: yes, nomic: yes } };
     }
     if (path === '/setup/ollama/standard') return { ok: true, data: standard.current };
     if (path === '/setup/ollama/models') return { ok: true, data: [] };

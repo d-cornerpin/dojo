@@ -17,7 +17,13 @@ func program(_ pid:Int32)->Program? {
 }
 func scriptable(_ app:Program)->Bool { false }
 func hidesPages(_ pid:Int32)->Bool { world["chromium"] != nil }
-func openApp(_ name:String)->Bool { name == "Trips" }
+/** "comes": how many looks an opened app takes to be in front; without it, it never is. */
+var opened=[String](), coming:(Int32,Int)?
+func openApp(_ name:String)->Bool {
+    opened.append(name)
+    if let pid=appNamed(name) {coming=(world["comes"] as? Int).map{(pid,$0)};return true}
+    return name == "Trips"
+}
 func focus(_ program:Int32?,_ menu:Bool)throws->Window {
     electron += 1
     if world["frozen"] != nil { unanswered += 1; throw Fault("no_window") }
@@ -79,21 +85,52 @@ func apply(_ el:Element,_ kind:String,_ text:String) throws {
 }
 func startAX() {}
 // The two clocks of macOS. "hand" is a hand on the Mac's own keyboard and mouse so many seconds ago; "remote" is one that
-// comes through Screen Sharing, and only the session clock knows it. An event of this program moves both.
+// comes through Screen Sharing, and only the session clock knows it. An event of this program moves both. "joins": a hand
+// comes to the keyboard after that many events.
 var hardware = -Double.infinity, session = -Double.infinity
 func now()->Double { ProcessInfo.processInfo.systemUptime }
-func sinceInput(_ clock:CGEventSourceStateID)->Double { now()-(clock == .combinedSessionState ? session:hardware) }
-func focusedPid()->Int32? { world["front"] as? Int32 ?? 12 }
+func sinceInput(_ clock:CGEventSourceStateID)->Double {
+    if let n=world["joins"] as? Int, posted.count>=n { session=now() }
+    return now()-(clock == .combinedSessionState ? session:hardware)
+}
+func focusedPid()->Int32? {
+    if let n=world["leaves"] as? Int, posted.count>=n {return 99}
+    if let (pid,looks)=coming {coming=(pid,max(0,looks-1));if looks==0 {return pid}}
+    return world["front"] as? Int32 ?? 12
+}
+func focusedRole()->String? { "AXTextField" }
+func keyGiving(_ sign:String)->(UInt16,UInt64)? {
+    for (list,flags) in [("layout",0),("shifted",0x20000)] as [(String,UInt64)] {
+        if let code=(world[list] as? [String:Int])?[sign] {return (UInt16(code),flags)}
+    }
+    return nil
+}
+// Posted events are written down. macOS holds the modifiers of the last keyboard event until another event says otherwise,
+// also when the program that sent it is gone: "keyboard" names the file that keeps them.
+var posted=[String](), held:UInt64=0
+func modifiersDown()->UInt64 {
+    (world["keyboard"] as? String).flatMap{try? String(contentsOfFile:$0,encoding:.utf8)}.flatMap{UInt64($0)} ?? held
+}
+func note(_ s:String?,_ flags:UInt64?=nil) {
+    if let s {posted.append(s)}
+    if let flags {held=flags;if let file=world["keyboard"] as? String {try! String(flags).write(toFile:file,atomically:true,encoding:.utf8)}}
+    hardware=now();session=now()
+}
+func postModifier(_ code:UInt16,_ down:Bool,_ flags:UInt64)throws { note(nil,flags);if down && world["slowKeys"] != nil {Thread.sleep(forTimeInterval:0.15)} }
+func postKey(_ code:UInt16,_ flags:UInt64,_ units:[UInt16])throws {
+    note(units.isEmpty ? "key \(code) \(flags)":"text "+String(utf16CodeUnits:units,count:units.count),flags)
+    if world["noEvent"] != nil {throw Fault("event")}
+}
+func postMedia(_ key:Int,_ flags:UInt64)throws { note("media \(key) \(flags)",flags) }
+func postScroll(_ n:Int32)throws { note("scroll \(n)") }
+func postMove(_ p:CGPoint)throws { note("move \(Int(p.x)),\(Int(p.y))") }
+func postClick(_ p:CGPoint,_ right:Bool,_ n:Int)throws { note((right ? "right ":"left ")+"\(n)") }
 func setup(_ q:Obj)->Obj? {
     if let w=q["scene"] as? Obj {
-        world=w;blink=w["blink"] as? Int ?? 0;editing=nil;heard=nil;taken=[:]
+        world=w;blink=w["blink"] as? Int ?? 0;editing=nil;heard=nil;taken=[:];posted=[];held=0;opened=[];coming=nil
         hardware=now()-(w["hand"] as? Double ?? .infinity)
         session=max(hardware,now()-(w["remote"] as? Double ?? .infinity))
     }
-    if q["op"] as? String == "own" {
-        do { try ours{hardware=now();session=now()} } catch { return ["error":(error as! Fault).code] }
-        return ["status":"sent"]
-    }
-    if q["op"] as? String == "stats" { return ["writes":writes,"secretReads":secretReads,"electron":electron,"prompts":prompts,"held":saved.count,"taken":taken,"editing":editing ?? 0] }
+    if q["op"] as? String == "stats" { return ["writes":writes,"secretReads":secretReads,"electron":electron,"prompts":prompts,"held":saved.count,"taken":taken,"editing":editing ?? 0,"posted":posted,"opened":opened,"modifiers":modifiersDown()] }
     return nil
 }

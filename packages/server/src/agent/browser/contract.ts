@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ToolDefinition } from '../tools/types.js';
-import { fields, refOf } from '../surface/fill.js';
+import { fieldItems, fields, refOf } from '../surface/fill.js';
 
 export function normalizeBrowserArgs(raw: Record<string, unknown>) {
   const a = { ...raw };
@@ -96,7 +96,7 @@ export function interactiveTool(original: ToolDefinition): ToolDefinition {
         option: string('Exact option label'),
         fields: {
           type: 'array', description: 'On fill only: each control once, with exactly one of text, checked or option. All are checked before the first is set. If it stops, what was set stays set.',
-          items: { type: 'object', properties: { ref: { type: 'string' }, name: { type: 'string' }, text: { type: 'string' }, checked: { type: 'boolean' }, option: { type: 'string' } } },
+          items: { ...fieldItems, properties: { ...fieldItems.properties, name: { type: 'string' } } },
         },
         key: { type: 'string', enum: [...keys] },
         tab: string('Tab ID from tabs'),

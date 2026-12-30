@@ -28,7 +28,6 @@ const CHECK_OK = {
     node: { installed: true, version: 'v20' },
     brew: { installed: true },
     ollama: { installed: true, running: true },
-    cliclick: { installed: true },
     playwright: { installed: true },
     nomic: { installed: true },
   },
@@ -53,7 +52,7 @@ describe('a failed dependency check', () => {
     render(<SetupDeps onReady={() => {}} />);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not load what is installed: server not ready.'));
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Retry']);
-    expect(screen.getAllByRole('img', { name: 'Could not check' })).toHaveLength(6);
+    expect(screen.getAllByRole('img', { name: 'Could not check' })).toHaveLength(5);
   });
 
   it('Retry re-checks, and the second answer reaches ready', async () => {

@@ -1,11 +1,10 @@
-// screen_screenshot gives positions the mouse tools can use: one pixel per screen point, counted from the screen's corner.
+// mac_control display gives positions its click can use: one pixel per screen point, counted from the screen's corner.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 
 const mac = vi.hoisted(() => ({ dpi: 72, ran: [] as string[][] }));
 vi.mock('../stop-bound-run.js', () => ({
-  programOnPath: () => true,
   runBoundToTheStop: async (program: string, argv: string[]) => {
     mac.ran.push([program, ...argv]);
     if (program === 'screencapture') (await import('node:fs')).writeFileSync(argv[argv.length - 1], dotPicture([200, 100]));
@@ -64,7 +63,7 @@ describe('the screen picture and the mouse share one set of coordinates', () => 
   it('a picture model that hangs is given up on at the time limit', async () => {
     const clock = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort());
     callModel.mockRejectedValueOnce(new Error('aborted'));
-    expect(await screenRead('agent-a', {})).toContain('screen_screenshot timed out after 60s');
+    expect(await screenRead('agent-a', {})).toContain('display timed out after 60s');
     clock.mockRestore();
   });
 
@@ -73,7 +72,7 @@ describe('the screen picture and the mouse share one set of coordinates', () => 
     const clock = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(limit.signal);
     callModel.mockImplementationOnce(async () => { limit.abort(); return { content: 'half a butt', stopReason: 'end_turn' }; });
     const said = await screenRead('agent-a', {});
-    expect(said).toContain('screen_screenshot timed out after 60s');
+    expect(said).toContain('display timed out after 60s');
     expect(said).not.toContain('half a butt');
     clock.mockRestore();
   });

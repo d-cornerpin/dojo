@@ -1,4 +1,4 @@
-// screen_screenshot through stand-ins: an invented picture, resized for real, and a scripted picture model.
+// mac_control display through stand-ins: an invented picture, resized for real, and a scripted picture model.
 import { afterAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

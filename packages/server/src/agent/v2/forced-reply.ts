@@ -1,4 +1,4 @@
-import { openRequest } from '../browser/handoff.js';
+import { FROM_MAC, macRequests, openRequest } from '../browser/handoff.js';
 import { broadcast } from '../../gateway/ws.js';
 import { owedAtTurnEnd } from '../../work/ask-settlement.js';
 import { DELIVERABLE_OWING_TASK_KINDS } from '../../work/deliverable-declaration.js';
@@ -62,14 +62,16 @@ export async function forcedReplyDue(
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence' && !runHasCall(turnCtx.root.id, 'pending')
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '');
   const aPersonWaits = owedAtTurnEnd(p.agentId, p.turnNumber).length > 0;
-  const browserWaits = openRequest(p.agentId)?.turn === p.turnNumber;
+  const macWaits = macRequests().some((r) => r.agentId === p.agentId && r.turn === p.turnNumber);
+  const handAsked = macWaits || openRequest(p.agentId)?.turn === p.turnNumber;
   const returned=turnCtx.triggerMessageId?.startsWith('browser-return:');
-  if (!aPersonWaits && !owesItsDeliverable && !browserWaits && !returned) return false;
-  if (!browserWaits&&!returned&&!turnCtx.callsHeldForLine&&await inboundAsksNothing(turnCtx)) return false;
+  if (!aPersonWaits && !owesItsDeliverable && !handAsked && !returned) return false;
+  if (!handAsked&&!returned&&!turnCtx.callsHeldForLine&&await inboundAsksNothing(turnCtx)) return false;
   const kind = turnCtx.servedWork?.taskKind === 'notify' ? 'message' : turnCtx.servedWork?.taskKind;
+  const lent = macWaits || state.lastUserMessageContent?.startsWith(FROM_MAC) ? 'Mac' : 'browser';
   const owed = aPersonWaits ? `${userWords(turnCtx.address)} is waiting for your answer to their message`
-    : returned ? 'the owner returned the browser and needs the result or the next step'
-    : browserWaits ? 'the browser waits for the owner, and nothing tells them what to do there yet'
+    : returned ? `the owner returned the ${lent} and needs the result or the next step`
+    : handAsked ? `the ${lent} waits for the owner, and nothing tells them what to do there yet`
     : `this run is due to deliver its ${kind} and has said nothing yet`;
   turnCtx.forcedReplySpent = true;
   turnCtx.state = persistEngineSteer(advance(state, { phase: 'preCallGates' }), {

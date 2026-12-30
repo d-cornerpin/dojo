@@ -50,9 +50,10 @@ function workFor(agentId: string, turn: number | null): string | null {
 }
 
 const WAITS = 'Waiting for the owner:';
-/** Opens the question and holds its task. The same words asked again take the place of the question before, but never of
- *  the browser's request: that one `stands`. Asked for two tasks or for two people, they are two. */
-export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; browser?: boolean; messageId?: string }): { id: string; stands: boolean } {
+/** Opens the question and holds its task. `hand`: it asks for his hand in the browser or on the Mac (`browser/handoff.ts`).
+ *  The same words asked again take the place of the question before, but a question never that of a request for his hand,
+ *  which `stands`, nor the Mac's that of the browser's. Asked for two tasks or for two people, they are two. */
+export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; hand?: 'browser' | 'mac'; messageId?: string }): { id: string; stands: boolean } {
   const { agentId } = p;
   const words = redactHandedCredentials(agentId, p.question).trim(), title = plainWords(words).trim();
   return withUnit(() => {
@@ -60,16 +61,16 @@ export function openOwnerTask(p: { agentId: string; question: string; taskId: st
     const { turnNumber } = turnStamp(agentId);
     const open = db.prepare(`SELECT id, title, intent, parent_id AS task, origin_turn AS turn FROM work WHERE root_kind = '${OWNER_TASK}' AND state = 'open' AND agent_id = ?`)
       .all(agentId) as Array<{ id: string; title: string; intent: string; task: string | null; turn: number | null }>;
-    const before = open.find((q) => normalizeQuote(q.title) === normalizeQuote(title)
+    const before = open.find((q) => !(p.hand === 'mac' && q.intent === 'browser') && normalizeQuote(q.title) === normalizeQuote(title)
       && (p.taskId && q.task ? q.task === p.taskId : workFor(agentId, q.turn) === workFor(agentId, turnNumber)));
     const taskId = p.taskId ?? before?.task ?? null;
-    const stands = !p.browser && before?.intent === 'browser';
+    const stands = !p.hand && !!before && before.intent !== 'question';
     const id = stands ? before.id : `owner:${randomUUID()}`;
     if (stands) db.prepare('UPDATE work SET parent_id = ? WHERE id = ?').run(taskId, id);
     else {
       db.prepare(`INSERT INTO work (id, kind, parent_id, agent_id, assignee_agent, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, description, origin_turn, opened_at, updated_at)
         VALUES (?, 'task', ?, ?, ?, 'agent', '${OWNER_TASK}', ?, 'open', ?, 0, 0, ?, ?, ?, ?, ?)`)
-        .run(id, taskId, agentId, OWNER_ID, p.messageId ?? '', p.browser ? 'browser' : 'question', title, words, turnNumber, at, at);
+        .run(id, taskId, agentId, OWNER_ID, p.messageId ?? '', p.hand ?? 'question', title, words, turnNumber, at, at);
       appendWorkEvent(id, 'opened', agentId, { parent_id: taskId });
       if (before) endOwnerTask(before.id, 'agent', agentId, 'asked again');
     }
@@ -98,11 +99,11 @@ export function endOwnerTasksOf(agentId: string, reason: string): void {
 }
 
 export interface OwnerTask {
-  id: string; agentId: string; turn: number | null; question: string; taskId: string | null; browser: number;
+  id: string; agentId: string; turn: number | null; question: string; taskId: string | null; hand: 'browser' | 'mac' | null;
   messageId: string; seq: number; conversationId: string | null; thread: string | null; channel: string; at: number; endedAt: number | null; byHim: number;
 }
 /** The questions that reached him, newest first: the open ones, or all that were asked with one message. */
-const askedTasks = (messageId?: string): OwnerTask[] => getDb().prepare(`SELECT w.id, w.agent_id AS agentId, w.origin_turn AS turn, w.title AS question, w.parent_id AS taskId, w.intent = 'browser' AS browser,
+const askedTasks = (messageId?: string): OwnerTask[] => getDb().prepare(`SELECT w.id, w.agent_id AS agentId, w.origin_turn AS turn, w.title AS question, w.parent_id AS taskId, NULLIF(w.intent, 'question') AS hand,
     m.id AS messageId, m.seq, m.conversation_id AS conversationId, c.thread_root AS thread, COALESCE(c.channel, 'dashboard') AS channel, m.sent_at AS at,
     w.closed_at AS endedAt, ${abandonedBySql('w', 'owner')} AS byHim
   FROM work w JOIN messages m ON m.id = w.root_id LEFT JOIN conversations c ON c.id = m.conversation_id
@@ -113,7 +114,7 @@ type HisMessage = Parameters<typeof ownerWords>[0] & { id: string; at: number; s
 /** His messages after the question and before its end, newest first: in its thread, or anywhere on its channel when it
  *  stands in none, or as a reply to it; one he took back unread is none. `answers`: what was judged of it for this question. */
 function hisMessages(q: OwnerTask): HisMessage[] {
-  if (q.browser) return [];   // the browser waits for Return alone
+  if (q.hand === 'browser') return [];   // the browser waits for Return alone
   const places = q.thread ? [] : HERE.includes(q.channel) ? HERE : [q.channel];
   const judged = new Map((getDb().prepare(`SELECT json_extract(payload, '$.evidence_json') AS id, json_extract(payload, '$.to_status') = 'yes' AS yes FROM work_events
     WHERE work_id = ? AND kind = '${AUDIT_KIND}' AND json_extract(payload, '$.entry_kind') = '${JUDGED}'`).all(q.id) as Array<{ id: string; yes: number }>).map((e) => [e.id, e.yes === 1]));
@@ -215,7 +216,7 @@ export function assignToOwner(agentId: string, args: Record<string, unknown>): s
     return 'Refused: your words on this work do not reach the owner. Ask the agent that gave it to you, with send_to_agent; it can ask the owner.';
   }
   if (openOwnerTask({ agentId, question, taskId: servedTask(agentId)?.id ?? null }).stands) {
-    return '[OK] This stands in their Activity already, as your browser request; nothing new was opened. You are called when they return the page: end your turn.';
+    return '[OK] This stands in their Activity already, as your request for their hand; nothing new was opened. You are called when they return it: end your turn.';
   }
   return `[OK] The owner's task: "${question}". It stands in their Activity until it is answered. If your words this turn do not ask it yet, ask it now, then go on or end your turn.${heldLine(agentId)}`;
 }
@@ -268,18 +269,22 @@ async function endAndGoOn(find: () => OwnerTask[], by: 'agent' | 'owner', reason
 }
 
 /** He pressed Done on the message: its questions end, and the agent goes on with what they held. */
-export const doneByOwner = (messageId: string): Promise<boolean> => endAndGoOn(() => waitsOnOwner().filter((q) => q.messageId === messageId && !q.browser),
+export const doneByOwner = (messageId: string): Promise<boolean> => endAndGoOn(() => waitsOnOwner().filter((q) => q.messageId === messageId && !q.hand),
   'owner', 'the owner pressed Done', 'pressed Done on what you asked, so they have dealt with it:');
 
-/** The end of an agent's turn: each new question is tied to the message that brought it to him, and one standing alone ends
- *  once the turn that took his answer is over. True when the agent had a question open. */
+/** The end of an agent's turn: each new question is tied to the message that brought it to him, and one standing alone, or
+ *  that asked for his hand on the Mac, ends once the turn that took his answer is over. True when the agent had a question open. */
 export async function settleOwnerTasks(agentId: string): Promise<boolean> {
   const db = getDb();
   const open = db.prepare(`SELECT id, description AS words, root_id AS asked, origin_turn AS turn FROM work WHERE agent_id = ? AND root_kind = '${OWNER_TASK}' AND state = 'open'`)
     .all(agentId) as Array<{ id: string; words: string; asked: string; turn: number | null }>;
   for (const q of open) if (!q.asked) db.prepare('UPDATE work SET root_id = ? WHERE id = ?').run(await broughtBy(agentId, q.turn, q.words), q.id);
   if (onTheModel(ANSWERS)) await judgeHisWords(agentId);
-  await endAndGoOn(() => askedTasks().filter((q) => q.agentId === agentId && !q.taskId && (answerTo(q)?.served ?? null) !== null),
+  const answered = () => askedTasks().filter((q) => q.agentId === agentId && (answerTo(q)?.served ?? null) !== null);
+  const { endMacRequest, macRequests } = await import('../agent/browser/handoff.js');
+  const lent = new Set(answered().filter((q) => q.taskId && q.hand === 'mac').map((q) => q.id));
+  for (const r of macRequests()) if (lent.has(r.id)) endMacRequest(r, 'over');   // as Return does, so that a routine goes on as its run
+  await endAndGoOn(() => answered().filter((q) => !q.taskId),
     'agent', 'the owner answered it', 'answered what you asked:');
   return open.length > 0;
 }

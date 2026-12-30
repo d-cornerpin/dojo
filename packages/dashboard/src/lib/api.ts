@@ -2309,6 +2309,9 @@ export const markActivitySeen = (what: ActivitySeen): Promise<ApiResponse<unknow
 /** He has dealt with what the agent asked at this message. */
 export const markAskDone = (id: string): Promise<ApiResponse<unknown>> =>
   request(`/activity/${encodeURIComponent(id)}/done`, { method: 'POST' });
+/** He gives back the Mac that the agent handed him with this message. */
+export const returnMac = (id: string): Promise<ApiResponse<unknown>> =>
+  request(`/activity/${encodeURIComponent(id)}/return`, { method: 'POST' });
 
 export const markGreeted = (through: number): Promise<ApiResponse<unknown>> =>
   request('/activity/greeted', { method: 'POST', body: JSON.stringify({ through }) });

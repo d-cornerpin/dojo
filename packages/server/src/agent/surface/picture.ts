@@ -136,7 +136,7 @@ async function read(agentId: string, { region, query }: { region?: Region; query
 
 export async function screenRead(agentId: string, args: { region?: Region; query?: string }): Promise<string> {
   try { return await read(agentId, args); } catch (err) {
-    const msg = err instanceof PictureModelTimeout ? `screen_screenshot ${err.message}. Try again, or pick a different vision model in Settings → Models.` : (err as Error).message;
+    const msg = err instanceof PictureModelTimeout ? `display ${err.message}. Try again, or pick a different vision model in Settings → Models.` : (err as Error).message;
     logger.error('Screen read failed', { error: msg }, agentId);
     return `Error: Screen read failed: ${msg}`;
   }

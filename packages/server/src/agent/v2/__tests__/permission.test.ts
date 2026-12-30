@@ -140,14 +140,14 @@ describe('permissionAlternativeFinder', () => {
   it('returns empty suggestions when no alternatives are possible', () => {
     const noEscalation: PermissionManifest = { ...subAgentManifest, exec_allow: [] };
     const r = permissionAlternativeFinder({
-      toolName: 'mouse_click',
+      toolName: 'mac_control',
       toolArgs: {},
       denyReason: 'not allowed',
       manifest: noEscalation,
       hasSendToAgent: false,
       hasCompleteTask: false,
     });
-    // No tool-specific suggestions for mouse_click; without escalation tools,
+    // No tool-specific suggestions for mac_control; without escalation tools,
     // suggestions should be empty (the agent gets the bare deny reason).
     expect(r.suggestions).toEqual([]);
   });

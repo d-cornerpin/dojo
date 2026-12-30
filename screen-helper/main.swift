@@ -17,7 +17,7 @@ struct Control {
     func render(_ token:Int)->Obj {
         var r:Obj=["token":token,"role":info.role,"name":cut(name,160),"near":cut(near,240),"frame":ints(info.frame),
                    "enabled":info.enabled,"press":info.press,"editable":info.editable,"secure":info.secure]
-        if let v=state {r["value"]=cut(v,80)}
+        if let v=state {r["value"]=cut(v,info.role=="AXStaticText" ? 240:80)}   // what a dialog asks is read whole
         return r
     }
 }
@@ -191,7 +191,7 @@ func act(_ q:Obj)throws->Obj {
 }
 
 func handle(_ q:Obj)throws->Obj {
-    unanswered=0;omitted=0;page=false
+    unanswered=0;omitted=0;page=false;begun=false
     #if SIMULATED
     if let r=setup(q){return r}
     #endif
@@ -205,6 +205,8 @@ func handle(_ q:Obj)throws->Obj {
     case "open": guard openApp(q["app"] as? String ?? "") else {throw Fault("missing")};return ["status":"opened"]
     case "read": return try read(q)
     case "act": return try act(q)
+    case "input": return try input(q)
+    case "release": releaseModifiers();return ["status":"released"]
     default: throw Fault("request")
     }
 }
@@ -221,7 +223,8 @@ while let line=readLine(){
             var answer:Obj
             do {answer=try handle(q)} catch {
                 let code=(error as? Fault)?.code ?? "failed"
-                answer=["error":unanswered>0 && ["no_app","no_window","no_menu"].contains(code) ? "silent":code]   // a window that did not answer is not a missing window
+                answer=["error":unanswered>0 && ["no_app","no_window","no_menu"].contains(code) ? "silent":code,"begun":begun]   // a window that did not answer is not a missing window
+                if code=="front",let pid=focusedPid() {answer["front"]=owners(true).first{$0.pid==pid}?.name}
             }
             answer["id"]=q["id"]
             if let data=try? JSONSerialization.data(withJSONObject:answer) {FileHandle.standardOutput.write(data+Data([10]))}

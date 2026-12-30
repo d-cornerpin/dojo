@@ -13,7 +13,7 @@ export const PER_TOOL_VALIDATED_AT_BOUNDARY: readonly string[] = [
   'work_note', 'healer_log_action', 'healer_propose', 'convert_time',
   'set_user_presence', 'update_agent', 'get_agent_profile', 'create_agent_group',
   'update_group', 'assign_to_group', 'get_group_detail', 'delete_group',
-  'mouse_click', 'mouse_move', 'applescript_run', 'web_browse',
+  'mac_control', 'applescript_run', 'web_browse',
   'imessage_send', 'sms_send', 'voice_call', 'voice_call_end',
   'save_technique', 'use_technique', 'technique_read', 'publish_technique',
   'update_technique', 'submit_technique_for_review', 'delete_technique', 'technique_set_placeholder',

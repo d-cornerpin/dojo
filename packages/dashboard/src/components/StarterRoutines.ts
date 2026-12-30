@@ -54,7 +54,7 @@ export const STARTER_ROUTINES: StarterRoutine[] = [
   {
     label: 'Day journal',
     title: 'Day journal',
-    description: "Take a picture of my screen with screen_screenshot and add one short line on what I am working on to today's journal note, a file named journal-YYYY-MM-DD.md in your own uploads folder (~/.dojo/uploads/ and your agent id), one note per day. Only do this on weekdays between 9 am and 5 pm, and skip it if the screen is locked or nothing changed. The picture is read by this agent's picture model: assign this to an agent whose model runs on this Mac to keep it on this Mac.",
+    description: "Take a picture of my screen with mac_control, action display, and add one short line on what I am working on to today's journal note, a file named journal-YYYY-MM-DD.md in your own uploads folder (~/.dojo/uploads/ and your agent id), one note per day. Only do this on weekdays between 9 am and 5 pm, and skip it if the screen is locked or nothing changed. The picture is read by this agent's picture model: assign this to an agent whose model runs on this Mac to keep it on this Mac.",
     schedule: { repeatUnit: 'minutes', repeatInterval: 30, time: '09:00' },
     when: 'every 30 minutes from 9 am',
   },

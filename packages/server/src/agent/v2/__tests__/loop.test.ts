@@ -152,7 +152,7 @@ describe('canonicalToolSignature', () => {
       'history_search', 'history_get', 'history_expand',
       'gmail_search', 'outlook_search', 'calendar_search', 'calendar_search_ms',
       'drive_list', 'onedrive_search', 'contacts_search',
-      'plaud_search_recordings', 'squad_recall', 'screen_screenshot', 'technique_read',
+      'plaud_search_recordings', 'squad_recall', 'technique_read',
       // The twins — runtime-generated, in no carve-out set, and the family the
       // old registry-exhaustive scan was structurally blind to.
       'user_gmail_search', 'user_outlook_search', 'user_calendar_search', 'user_drive_list',

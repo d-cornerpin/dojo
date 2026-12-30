@@ -10,7 +10,7 @@ vi.mock('../lib/api', async () => {
     request: vi.fn(async (path: string) => {
       // The second start is the one that takes.
       if (path.endsWith('/ollama-start') && ++ollama.starts === 2) ollama.running = true;
-      if (path.endsWith('/deps/check')) return { ok: true, data: { node: there, brew: there, ollama: { installed: true, running: ollama.running }, cliclick: there, playwright: there, nomic: there } };
+      if (path.endsWith('/deps/check')) return { ok: true, data: { node: there, brew: there, ollama: { installed: true, running: ollama.running }, playwright: there, nomic: there } };
       return { ok: true, data: path.endsWith('/ollama/models') ? [] : {} };
     }),
   };

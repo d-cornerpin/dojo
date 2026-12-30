@@ -12,3 +12,12 @@ it('opens the waiting page from the closed message and from the open one', async
   await press(await screen.findByRole('button', { name: 'Continue in browser' }));
   expect(stub.dock.mock.calls).toEqual(Array(2).fill([{ kind: 'browser', agentId: 'main', request: 'ask-1' }]));
 });
+
+it('gives the Mac back from the message that handed it over, and shows no Done for it', async () => {
+  stub.back.mockResolvedValue({ ok: true, data: null });
+  serve(item(1, { asks: { questions: ['Finish the sign-in'], channel: 'dashboard' }, mac: true }), item(2, { asks: { questions: ['Which day?', 'Sign in'], channel: 'dashboard' }, mac: true }));
+  await show();
+  expect(screen.getAllByRole('button', { name: 'Done' })).toHaveLength(1);   // of the other question alone
+  await press(screen.getAllByRole('button', { name: 'Return to agent' })[1]);
+  expect([stub.back.mock.calls, stub.done.mock.calls]).toEqual([[['m1']], []]);
+});

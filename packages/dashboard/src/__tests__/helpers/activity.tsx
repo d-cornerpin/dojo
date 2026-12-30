@@ -7,7 +7,7 @@ import { ActivityProvider } from '../../components/ActivityProvider';
 import { ToastProvider } from '../../hooks/useToast';
 
 const stub = vi.hoisted(() => ({
-  list: vi.fn(), one: vi.fn(), seen: vi.fn(), history: vi.fn(), select: vi.fn(), reply: vi.fn(), dock: vi.fn(), done: vi.fn(),
+  list: vi.fn(), one: vi.fn(), seen: vi.fn(), history: vi.fn(), select: vi.fn(), reply: vi.fn(), dock: vi.fn(), done: vi.fn(), back: vi.fn(),
   all: [] as unknown[], heard: {} as Record<string, () => void>,
 }));
 vi.mock('../../hooks/useWebSocket', () => {
@@ -15,7 +15,7 @@ vi.mock('../../hooks/useWebSocket', () => {
   return { useWebSocket: () => ({ subscribe, reconnectCount: 0 }) };
 });
 vi.mock('../../lib/api', () => ({
-  markAskDone: stub.done, getActivity: stub.list, getActivityItem: stub.one, markActivitySeen: stub.seen, getChatHistory: stub.history,
+  markAskDone: stub.done, returnMac: stub.back, getActivity: stub.list, getActivityItem: stub.one, markActivitySeen: stub.seen, getChatHistory: stub.history,
   getActivitySummary: async () => ({ ok: true, data: { unread: (stub.all as ActivityItem[]).filter((i) => !i.seen).length, welcome: [], through: null } }),
   getAgents: async () => ({ ok: true, data: [] }),
 }));

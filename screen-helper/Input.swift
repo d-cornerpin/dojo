@@ -14,10 +14,88 @@ func person(_ w:Window?)->Bool {
     guard let w,let front=focusedPid() else {return true}
     return front==w.pid
 }
+private func ownEvent(){since=ProcessInfo.processInfo.systemUptime+0.02}   // may be counted as input a moment later
+/** An event of this request went out: what stops the rest stops it part way. */
+var begun=false
 /** Every event this program posts goes through here. A press or a text through Accessibility is no event. */
-func ours(_ post:()throws->Void)throws {
+private func ours(_ post:()throws->Void)throws {
     if interrupted() {throw Fault("cancelled")}
     if person(nil) {throw Fault("person")}
+    if let goal,let front=focusedPid(),front != goal {throw Fault("front")}
+    begun=true
     try post()
-    since=ProcessInfo.processInfo.systemUptime+0.02   // our own event may be counted as input a moment later
+    ownEvent()
+}
+/** The app this request is for: no event goes out while another one is in front. */
+private var goal:Int32?
+/** Brings an app to the front, and waits until macOS says that it is there. */
+private func bringFront(_ app:String)throws {
+    if let pid=appNamed(app),focusedPid()==pid {goal=pid;return}
+    if person(nil) {throw Fault("person")}
+    guard openApp(app) else {throw Fault("front")}
+    let until=ProcessInfo.processInfo.systemUptime+3
+    repeat {
+        if interrupted() {throw Fault("cancelled")}
+        if let pid=appNamed(app),focusedPid()==pid {goal=pid;return}
+        Thread.sleep(forTimeInterval:0.05)
+    } while ProcessInfo.processInfo.systemUptime<until
+    throw Fault("front")
+}
+/** The keys of sound, light and playing are no keyboard keys: macOS knows them by numbers of their own, here from 0x100 on. */
+private let media:UInt16=0x100
+private let named:[String:UInt16]=[
+    "return":36,"enter":36,"escape":53,"esc":53,"tab":48,"space":49," ":49,"delete":51,"backspace":51,"forward-delete":117,"fwd-delete":117,
+    "home":115,"end":119,"pageup":116,"page-up":116,"pagedown":121,"page-down":121,"up":126,"down":125,"left":123,"right":124,
+    "f1":122,"f2":120,"f3":99,"f4":118,"f5":96,"f6":97,"f7":98,"f8":100,"f9":101,"f10":109,"f11":103,"f12":111,"f13":105,"f14":107,"f15":113,"f16":106,
+    "num-0":82,"num-1":83,"num-2":84,"num-3":85,"num-4":86,"num-5":87,"num-6":88,"num-7":89,"num-8":91,"num-9":92,
+    "num-plus":69,"num-minus":78,"num-multiply":67,"num-divide":75,"num-equals":81,"num-enter":76,"num-clear":71,
+    "volume-up":media,"volume-down":media+1,"brightness-up":media+2,"brightness-down":media+3,"mute":media+7,
+    "play-pause":media+16,"play-next":media+17,"play-previous":media+18,"keys-light-up":media+21,"keys-light-down":media+22,"keys-light-toggle":media+23
+]
+/** The US keyboard in the order of its key codes, for a layout that has no such sign. A space holds the place of a key with a name. */
+private let places=Array("asdfhgzxcv§bqweryt123465=97-80]ou[ip lj'k;\\,/nm.  `").map(String.init)
+private let modifiers:[String:UInt64]=["command":0x100000,"cmd":0x100000,"control":0x40000,"ctrl":0x40000,
+    "option":0x80000,"opt":0x80000,"alt":0x80000,"shift":0x20000]
+private let modifierKeys:[(UInt16,UInt64)]=[(55,0x100000),(59,0x40000),(58,0x80000),(56,0x20000)]
+private func key(_ combo:String)throws -> (UInt16,UInt64) {
+    var parts=combo.lowercased().split(separator:"+").map(String.init)
+    guard let k=parts.popLast()?.replacingOccurrences(of:"arrow-",with:""),
+          let (code,shift)=named[k].map({($0,0)}) ?? keyGiving(k) ?? places.firstIndex(of:k).map({(UInt16($0),0)}) else {throw Fault("key")}
+    return (code,try parts.reduce(shift){ guard let m=modifiers[$1] else {throw Fault("key")};return $0|m })
+}
+private func letGo(_ flags:UInt64) {
+    var held=flags
+    for (k,m) in modifierKeys.reversed() where held&m != 0 {held&=(~m);try? postModifier(k,false,held)}
+}
+/** Lets go of the modifiers macOS still holds, after a program of ours that ended before it could. */
+func releaseModifiers(){letGo(modifiersDown());ownEvent()}
+/** As a hand does it: the modifiers down, the key, the modifiers up. macOS goes on holding a modifier that only the key's event named. */
+private func shortcut(_ code:UInt16,_ flags:UInt64)throws {
+    var held:UInt64=0
+    defer {letGo(held)}
+    for (k,m) in modifierKeys where flags&m != 0 {held|=m;try postModifier(k,true,held)}
+    if code<media {try postKey(code,flags,[])} else {try postMedia(Int(code-media),flags)}
+}
+func input(_ q:Obj)throws->Obj {
+    let combo=try (q["key"] as? String).map(key)
+    goal=nil
+    if let app=q["app"] as? String {try bringFront(app)}
+    if let text=q["text"] as? String {
+        var chunk=[UInt16]()
+        for scalar in text.unicodeScalars {
+            if chunk.count>=18 {try ours{try postKey(0,0,chunk)};chunk=[];Thread.sleep(forTimeInterval:0.03)}
+            chunk.append(contentsOf:scalar.utf16)
+        }
+        if !chunk.isEmpty {try ours{try postKey(0,0,chunk)}}
+    }
+    if let (code,flags)=combo {try ours{try shortcut(code,flags)}}
+    if let x=q["x"] as? Double,let y=q["y"] as? Double {
+        let p=CGPoint(x:x,y:y), clicks=q["clicks"] as? Int ?? 0
+        try ours{try postMove(p)}
+        for n in 0..<clicks {try ours{try postClick(p,q["right"] as? Bool ?? false,n+1)}}
+    }
+    if let lines=q["lines"] as? Int {try ours{try postScroll(Int32(clamping:lines))}}
+    var out:Obj=["status":"sent"]
+    if let role=focusedRole() {out["focus"]=role}
+    return out
 }

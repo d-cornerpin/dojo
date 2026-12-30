@@ -5,7 +5,7 @@ import { broadcast } from '../gateway/ws.js';
 import { turnContext } from '../agent/turn-context.js';
 import { getDb } from '../db/connection.js';
 import { originOfTasks, type JobOrigin } from '../work/job-origin.js';
-import { THREAD_HOP_CAP } from '../work/store.js';
+import { THREAD_HOP_CAP, askIdForMessage } from '../work/store.js';
 import { isScreenShareEnabled } from './manager.js';
 
 /** The last act stays in view this long, and the next turn of the same request goes on in the same picture. */
@@ -42,6 +42,9 @@ function requestOf(agentId: string): string {
   const from = !own && task ? originOfTasks(agentId, [task]) : null;
   return requestBehind(own?.id ?? askOrThread(from) ?? task ?? root?.id ?? `${agentId}:${turnNumber ?? ''}`);
 }
+
+/** Does its turn work for a person's request, also through a helper's result or a task's wake? A routine's run does not. */
+export const worksForPerson = (agentId: string): boolean => turnContext(agentId)?.root?.kind === 'ask' || !!getDb().prepare("SELECT 1 FROM work WHERE id = ? AND kind = 'ask'").get(askIdForMessage(requestOf(agentId)));
 
 /** An agent is about to act on the screen. The request names the run, so a view the owner closed stays closed for it. */
 export function actingOnScreen(agentId: string): void {

@@ -3,6 +3,7 @@
 // a rule comes from a manifest, and a manifest can be edited.
 
 import type { PermissionManifest } from '@dojo/shared';
+import { macOpens } from '../mac/contract.js';
 import { getAgentPermissions } from '../manifest.js';
 import { matchAgentPathGlob, matchAgentGlob } from '../path-resolve.js';
 
@@ -106,10 +107,10 @@ export function evaluateRules(
   return { decided: false };
 }
 
-/** One Mac tool's rules, named by `*`, its category or its own name; AppleScript has a kind of its own. */
+/** One Mac tool's rules, named by `*`, its category, its own name or the name of a tool it replaced; AppleScript has a kind of its own. */
 export function evaluateMacControl(grant: Grant, category: string, toolName: string): RuleVerdict {
   return evaluateRules(grant, category === 'applescript' ? 'applescript' : 'system_control', (pattern) =>
-    pattern === '*' || pattern === category || pattern === toolName);
+    pattern === '*' || pattern === category || pattern === toolName || macOpens(pattern, category));
 }
 
 /** Path matching: `*` is every path, anything else a path glob. */

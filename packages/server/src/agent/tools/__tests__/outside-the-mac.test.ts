@@ -5,7 +5,7 @@ import { MAIN, OPEN_SCOPE, scratchDojo } from './scratch-dojo.js';
 const image = vi.hoisted(() => vi.fn());
 const script = vi.hoisted(() => vi.fn());
 vi.mock('../../screen-picture.js', () => ({ takeScreenPicture: image, SCREEN_PERMISSION_WORDS: 'missing permission' }));
-vi.mock('../../stop-bound-run.js', () => ({ runBoundToTheStop: script, programOnPath: () => false }));
+vi.mock('../../stop-bound-run.js', () => ({ runBoundToTheStop: script }));
 vi.mock('../../../services/vision-model.js', () => ({ getEffectiveVisionModel: () => ({modelId:'test'}) }));
 vi.mock('../../ask-picture.js', () => ({ askPicture: async () => ({ text:'Error: from outside',cutNote:'' }) }));
 vi.mock('../../../services/office-render.js', () => ({ isOfficeRenderable: (ext: string) => ext === '.docx', renderOfficeToHtml: async () => null }));
@@ -14,7 +14,7 @@ const { setCurrentCanvas } = await import('../../canvas-state.js');
 
 it('distinguishes engine words from output through the executor', async () => {
   const check = async (name: string, count: number) => {
-    const content = await text(MAIN,name,name==='applescript_run'?{script:'return 1'}:{});
+    const content = await text(MAIN,name,name==='applescript_run'?{script:'return 1'}:name==='mac_control'?{action:'display'}:{});
     if (count) expect(content).toContain('from outside');
     expect(fenceRanges(content),content).toHaveLength(count);
   };
@@ -31,8 +31,8 @@ it('distinguishes engine words from output through the executor', async () => {
   const { dotPicture } = await import('../../surface/picture.js');
   (await import('node:fs')).writeFileSync(home+'/image.png',dotPicture([100,100]));
   image.mockResolvedValueOnce(null).mockResolvedValueOnce(home+'/image.png');
-  await check('screen_screenshot',0);
-  await check('screen_screenshot',1);
+  await check('mac_control',0);
+  await check('mac_control',1);
   script.mockResolvedValueOnce('').mockResolvedValueOnce('from outside');
   await check('applescript_run',0);
   await check('applescript_run',1);

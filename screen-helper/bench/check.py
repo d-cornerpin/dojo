@@ -1,4 +1,4 @@
-import json,sys,time,subprocess,copy
+import json,os,sys,tempfile,time,subprocess
 p=subprocess.Popen([sys.argv[1]],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 def req(op,**kw):
  p.stdin.write(json.dumps(dict(op=op,**kw))+'\n');p.stdin.flush()
@@ -44,6 +44,7 @@ r=look(s)['rows']
 check('title, placeholder, enabled, ellipsis',r[0]['name']=='City' and r[1]['name']=='Town' and r[0]['enabled'] and r[0]['value'].endswith('…'))
 check('secure isolation',r[2]['secure'] and 'value' not in r[2] and act(r[0],'type','a'*80)['status']=='changed' and facts()['secretReads']==0)
 check('nearest text',look(scene(dict(role='AXStaticText',value='Name'),field))['rows'][-1]['name']=='Name')
+check('a text to read is longer than the start of a field',[len(r['value']) for r in look(scene(dict(role='AXStaticText',value='q'*200),dict(field,value='q'*200)))['rows']]==[200,81])
 check('odd geometry',not look(scene(dict(box,box=[0,0,1e40,2])))['rows'])
 s=dict(nodes={1:dict(children=[2,3]),2:dict(title='Home',children=[4]),3:dict(title='Work',children=[5]),4:box,5:box})
 r=look(s)['rows']
@@ -99,10 +100,66 @@ check('a hand in another app stops nothing',press(dict(quiet,remote=0,front=99))
 check('an owner who only watches stops nothing',press(quiet)==('changed',1) and press(dict(quiet,hand=3,remote=2.1))==('changed',1))
 r=req('read',scene=dict(quiet,remote=0),begin=True)['rows'][0]
 check('a hand from before the turn stops nothing',act(r).get('status')=='changed')
+def sends(scene,**kw):
+ answer=req('input',scene=scene,**kw);f=facts()
+ return answer.get('error') or answer['status'],f['posted'],f['modifiers']
+def pressed(k,**scene):return sends(dict(quiet,**scene),key=k)
 r=look(quiet)['rows'][0]
-check('own events are not taken for a hand',[req('own').get('status') for _ in range(3)]==['sent']*3 and act(r).get('status')=='changed')
+check('own events are not taken for a hand',[req('input',key='tab').get('status') for _ in range(3)]==['sent']*3 and act(r).get('status')=='changed')
 time.sleep(.03)
-check('a hand after an own event is',act(look(dict(quiet,remote=0))['rows'][0]).get('error')=='person' and req('own').get('error')=='person')
+check('a hand after an own event is',req('input',scene=dict(quiet,joins=1),key='tab').get('status')=='sent' and time.sleep(.03) is None and req('input',key='tab').get('error')=='person')
+check('a click moves there first, left of the main display too',sends(quiet,x=-456.0,y=5.0,clicks=1)==('sent',['move -456,5','left 1'],0))
+check('a right click is a right click',sends(quiet,x=1.0,y=2.0,clicks=1,right=True)[1]==['move 1,2','right 1'])
+check('double, triple and none',[sends(quiet,x=1.0,y=2.0,clicks=n)[1][1:] for n in (2,3,0)]==[['left 1','left 2'],['left 1','left 2','left 3'],[]])
+check('the wheel turns where the pointer was put, or where it is',[sends(quiet,lines=-5,**at)[1] for at in (dict(x=1.0,y=2.0),{})]==[['move 1,2','scroll -5'],['scroll -5']])
+long='Zoë 🚲 '*60
+r,out,_=sends(quiet,text=long,key='cmd+s')
+check('a long text goes whole and in order, then the key',''.join(x[5:] for x in out[:-1])==long and out[-1]=='key 1 1048576' and all(len(x[5:].encode('utf-16-le'))//2<=20 for x in out[:-1]))
+check('names, signs and places of keys',[pressed(k)[1] for k in ['shift+arrow-left','space',' ','return','page-up','f12','`',',']]==[['key %s'%k] for k in ['123 131072','49 0','49 0','36 0','116 0','111 0','50 0','43 0']])
+check('a letter is looked up in the layout in use, and has its US place where there is none',[pressed(k,layout=dict(a=12))[1] for k in ['cmd+a','cmd+c']]==[['key 12 1048576'],['key 8 1048576']])
+check('a sign that needs Shift is sent with it',[pressed(k,shifted={'_':27,'?':44})[1:] for k in ['_','cmd+?','cmd+shift+?']]==[(['key 27 131072'],0),(['key 44 1179648'],0),(['key 44 1179648'],0)])
+check('the keys of the number pad and past f12',[pressed(k)[1] for k in ['cmd+num-plus','num-enter','cmd+f13']]==[['key 69 1048576'],['key 76 0'],['key 105 1048576']])
+media=['volume-up','volume-down','brightness-up','brightness-down','mute','play-pause','play-next','play-previous','keys-light-up','keys-light-down','keys-light-toggle']
+for k,n in zip(media,[0,1,2,3,7,16,17,18,21,22,23]):
+ check(k+', alone and in a combination that is up again',[pressed(c+k)[1:] for c in ['','shift+option+']]==[(['media %d 0'%n],0),(['media %d 655360'%n],0)])
+two=dict(quiet,apps=[dict(pid=12,name='Trips',front=True),dict(pid=31,name='Notes'),dict(pid=99,name='Mail')])
+check('keys for an app wait until it is in front',(sends(dict(two,comes=4),app='Notes',text='x',key='cmd+s'),facts()['opened'])==(('sent',['text x','key 1 1048576'],0),['Notes']))
+check('an app that is in front already is not opened again',(sends(two,app='Trips',key='tab')[0],facts()['opened'])==('sent',[]))
+def front(scene,**kw):
+ r=req('input',scene=scene,**kw);return r.get('error'),r.get('front'),r.get('begun'),facts()['posted']
+check('an app that does not come to the front gets no key, and the one in front is named',front(two,app='Notes',key='cmd+s')==('front','Trips',False,[]))
+check('nor one that is not there',front(two,app='Nowhere',text='x')==('front','Trips',False,[]))
+check('another app that comes in front stops a text part way',front(dict(two,leaves=1),app='Trips',text='x'*90)==('front','Mail',True,['text '+'x'*18]))
+check('without an app the keys go to the one in front',sends(dict(two,front=99),key='tab')[0]=='sent')
+time.sleep(.03)
+check('a hand on the Mac stops the switch too',(req('input',scene=dict(two,comes=0,remote=0),app='Notes',key='tab').get('error'),facts()['opened'])==('person',[]))
+check('an unknown key sends nothing, the text before it neither',all(sends(quiet,text='x',key=k)==('key',[],0) for k in ['_','nonsense','hyper+a','cmd+','cmd+shift']))
+signs=['cmd','ctrl','option','shift']
+combos=['+'.join(m for i,m in enumerate(signs) if n>>i&1) for n in range(1,16)]
+check('every combination of modifiers is up again after its key',all((lambda r:r[0]=='sent' and len(r[1])==1 and r[1][0]!='key 40 0' and r[2]==0)(pressed(c+'+k')) for c in combos))
+check('also when the key itself could not be sent',pressed('cmd+shift+z',noEvent=1)[::2]==('event',0))
+p.stdin.write(json.dumps(dict(op='input',scene=dict(quiet,slowKeys=1),text='x',key='cmd+shift+z'))+'\n');p.stdin.flush();time.sleep(.2)
+p.stdin.write('{"op":"cancel"}\n');p.stdin.flush();p.stdout.readline();f=facts()
+check('and after a Stop in the middle of it',(f['posted'],f['modifiers'])==(['text x','key 6 1179648'],0))
+p.stdin.write(json.dumps(dict(op='input',scene=quiet,text='x'*1800,key='cmd+s'))+'\n');p.stdin.flush();time.sleep(.2)
+p.stdin.write('{"op":"cancel"}\n');p.stdin.flush();r=json.loads(p.stdout.readline());f=facts()
+check('a Stop in the middle of a text ends it there, and no key follows',(r.get('error'),r.get('begun'))==('cancelled',True) and 0<len(f['posted'])<50 and all(x[:4]=='text' for x in f['posted']))
+keyboard=tempfile.mktemp();down=lambda:int(open(keyboard).read())
+q=subprocess.Popen([sys.argv[1]],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+q.stdin.write(json.dumps(dict(op='input',scene=dict(quiet,slowKeys=1,keyboard=keyboard),key='cmd+shift+z'))+'\n');q.stdin.flush();time.sleep(.25)
+q.kill();q.wait();left=down()
+r=look(dict(quiet,keyboard=keyboard,remote=0))['rows'][0]
+check('killed in the middle of it, the next program lets go',left!=0 and req('release')['status']=='released' and down()==0)
+check('and does not take that for a hand',act(r).get('status')=='changed')
+q=subprocess.Popen([sys.argv[1]],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+q.stdin.write(json.dumps(dict(op='input',scene=dict(quiet,slowKeys=1,keyboard=keyboard),key='cmd+shift+z'))+'\n');q.stdin.flush();time.sleep(.1);left=down();q.stdin.close()
+check('the end of its input in the middle of it leaves nothing down either',left!=0 and q.wait(timeout=2)==0 and down()==0)
+os.unlink(keyboard)
+r=req('input',scene=dict(quiet,joins=2),text='x'*90)
+check('a hand in the middle of a text stops it there, and that is said',(r.get('error'),r.get('begun'),len(facts()['posted']))==('person',True,2))
+check('a hand before it stops all of it',(lambda r:(r.get('error'),r.get('begun'),facts()['posted']))(req('input',scene=dict(quiet,remote=0,front=99),text='x'))==('person',False,[]))
+check('told of it, the text goes on beside the hand',sends(dict(quiet,joins=0),text='x'*90,anyway=True)[0]=='sent')
+check('without the permission nothing is sent',sends(dict(quiet,trusted=False),key='cmd+k')==('no_accessibility',[],0))
 trips=dict(pid=12,name='Trips',front=True); notes=dict(pid=31,name='Notes',bundle='com.example.notes')
 check('no such app yet',req('read',app='Notes',scene=dict(quiet,apps=[trips])).get('error')=='missing')
 check('an app opened later is found and listed',req('read',app='Notes',scene=dict(quiet,apps=[trips,notes])).get('pid')==31 and [a['name'] for a in req('apps')['apps']]==['Trips','Notes'])

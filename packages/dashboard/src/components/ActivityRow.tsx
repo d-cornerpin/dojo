@@ -48,20 +48,21 @@ function Before({ item }: { item: ActivityItem }) {
 }
 
 /** One message an agent brought: closed its words in two lines, open all of it, what led to it, its files and the answer. */
-export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onReply, onDone }: {
-  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onSeen: () => void; onReply: () => void; onDone: () => void;
+export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onReply, onDone, onReturn }: {
+  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onSeen: () => void; onReply: () => void; onDone: () => void; onReturn: () => void;
 }) {
   const dock=useRightDock();
   const row = useRef<HTMLElement>(null);
   useLayoutEffect(() => { if (open) row.current?.scrollIntoView?.({ block: 'nearest' }); }, [open]);
   const at = new Date(item.at);
-  const { asks, browser } = item;
+  const { asks, browser, mac } = item;
   const untold = asks?.questions.filter((q) => !plainWords(item.text).includes(q)).join(' · ');
   const waits = asks && <div className="browser-invitation">
     {browser && <Button small kind="main" onClick={()=>{onSeen();dock.open({kind:'browser',agentId:item.agentId,request:browser.id});}}>
       <Icon name="globe" small/>Continue in browser
     </Button>}
-    {asks.questions.length > (browser ? 1 : 0) && <>{!open && <Button small kind={browser ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}
+    {mac && <Button small kind="main" onClick={onReturn}>Return to agent</Button>}
+    {asks.questions.length > Number(!!browser) + Number(!!mac) && <>{!open && <Button small kind={browser || mac ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}
     <span className="t-desc">{untold ? `${askedBy(asks.channel)}: ${untold}` : browser ? askedBy(asks.channel) : waitingForReply(asks.channel)}</span>
   </div>;
   return (

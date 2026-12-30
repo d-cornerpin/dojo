@@ -65,13 +65,16 @@ func hidesPages(_ pid:Int32)->Bool {
 }
 func openApp(_ name:String)->Bool {
     let open=Process()   // starts an app that is not running, and brings one that is to the front
-    open.executableURL=URL(fileURLWithPath:"/usr/bin/open");open.arguments=["-a",name]
+    let running=appNamed(name).flatMap(program)?.bundleURL?.path   // its name on the screen may differ from its file's
+    open.executableURL=URL(fileURLWithPath:"/usr/bin/open");open.arguments=["-a",running ?? name]
     open.standardError=FileHandle.nullDevice
     guard (try? open.run()) != nil else {return false}
     open.waitUntilExit()
     return open.terminationStatus==0
 }
-private func frontApp()->Element? {element(props(AXUIElementCreateSystemWide(),["AXFocusedApplication"])["AXFocusedApplication"])}
+private func focused(_ key:String)->Element? {element(props(AXUIElementCreateSystemWide(),[key])[key])}
+private func frontApp()->Element? {focused("AXFocusedApplication")}
+func focusedRole()->String? {focused("AXFocusedUIElement").flatMap{props($0,["AXRole"])["AXRole"] as? String}}
 func focusedPid()->Int32? {
     var pid:Int32=0
     guard let app=frontApp(),AXUIElementGetPid(app,&pid) == .success else {return nil}
@@ -178,4 +181,51 @@ func apply(_ el:Element,_ kind:String,_ text:String)throws {
         throw Fault("option")
     default:throw Fault("unsupported")
     }
+}
+
+/** The modifiers held in this session, by anybody. */
+func modifiersDown()->UInt64 {CGEventSource.flagsState(.combinedSessionState).rawValue & 0x1e0000}
+/** The key that gives this sign on the keyboard layout in use, alone or with Shift. */
+func keyGiving(_ sign:String)->(UInt16,UInt64)? {
+    for flags in [0,0x20000] as [UInt64] { for code in 0..<51 as Range<UInt16> {
+        let e=CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:true)
+        var n=0, units=[UniChar](repeating:0,count:4)
+        e?.flags=CGEventFlags(rawValue:flags)
+        e?.keyboardGetUnicodeString(maxStringLength:4,actualStringLength:&n,unicodeString:&units)
+        if n>0 && String(utf16CodeUnits:units,count:n)==sign {return (code,flags)}
+    } }
+    return nil
+}
+private func post(_ events:[CGEvent?])throws {
+    guard !events.contains(where:{$0==nil}) else {throw Fault("event")}
+    for e in events {e!.post(tap:.cghidEventTap)}
+}
+func postKey(_ code:UInt16,_ flags:UInt64,_ units:[UInt16])throws {
+    try post([true,false].map{ down in
+        let e=CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:down)
+        e?.flags=CGEventFlags(rawValue:flags)
+        if !units.isEmpty {e?.keyboardSetUnicodeString(stringLength:units.count,unicodeString:units)}
+        return e
+    })
+}
+func postMedia(_ key:Int,_ flags:UInt64)throws {
+    try post([0xa,0xb].map{ state in   // down, up
+        NSEvent.otherEvent(with:.systemDefined,location:.zero,modifierFlags:NSEvent.ModifierFlags(rawValue:UInt(flags)|UInt(state<<8)),
+            timestamp:0,windowNumber:0,context:nil,subtype:8,data1:key<<16|state<<8,data2:-1)?.cgEvent
+    })
+}
+/** One modifier key goes down or up; flags is what is held after that. */
+func postModifier(_ code:UInt16,_ down:Bool,_ flags:UInt64)throws {
+    let e=CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:down)
+    e?.type = .flagsChanged;e?.flags=CGEventFlags(rawValue:flags)
+    try post([e])
+}
+func postScroll(_ lines:Int32)throws {try post([CGEvent(scrollWheelEvent2Source:nil,units:.line,wheelCount:1,wheel1:lines,wheel2:0,wheel3:0)])}
+func postMove(_ p:CGPoint)throws {try post([CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:p,mouseButton:.left)])}
+func postClick(_ p:CGPoint,_ right:Bool,_ n:Int)throws {
+    try post([right ? .rightMouseDown:.leftMouseDown,right ? .rightMouseUp:.leftMouseUp].map{ (kind:CGEventType) in
+        let e=CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:p,mouseButton:right ? .right:.left)
+        e?.setIntegerValueField(.mouseEventClickState,value:Int64(n))
+        return e
+    })
 }

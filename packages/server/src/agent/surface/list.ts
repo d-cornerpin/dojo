@@ -23,6 +23,7 @@ export abstract class Surface<T extends Row = Row> {
   protected abstract capture(): Promise<T[]>;
   protected abstract header(): Promise<string>;
   protected reset() {}
+  protected stale() { return stale(); }
   protected async isSending(_ref: string) { return false; }
   protected async anchor(_rows: T[]) { return 0; }
   /** What an ID of the last look stands for, in words that stay the same from look to look. */
@@ -41,8 +42,8 @@ export abstract class Surface<T extends Row = Row> {
     this.reset();
     const gen = this.generation;
     const all = await this.capture();
-    if (this.generation !== gen) throw stale();
-    if (cursor && saved?.id !== cursor) throw stale();
+    if (this.generation !== gen) throw this.stale();
+    if (cursor && saved?.id !== cursor) throw this.stale();
     const term = (cursor ? saved!.query : query).toLowerCase();
     const offset = cursor ? saved!.offset : 0;
     const version = String(++serial);
@@ -74,7 +75,7 @@ export abstract class Surface<T extends Row = Row> {
     const next = offset + lines.length;
     if (next < ordered.length) this.continuation = { id: 'p' + version, query: term, offset: next, rotation };
     const header = await this.header();
-    if (this.generation !== gen) throw stale();
+    if (this.generation !== gen) throw this.stale();
     return (
       outsideSpan(header + '\n' + (lines.join('\n') || 'No matching content.')) +
       (this.continuation ? '\n' + (ordered.length - next) + ' more. Use state with cursor ' + this.continuation.id : '')
@@ -117,7 +118,7 @@ export abstract class Surface<T extends Row = Row> {
     const another = (list: Row[], near?: string) => list.some((r) => r.ref && r.key !== now.key && r.near === near);
     if (now.near !== expected.near && (!this.warned.has(now.key) || another(fresh, expected.near) || another([...this.shown.values()], now.near))) {
       this.warned.add(now.key);
-      throw new SurfaceFault('CHANGED. Text beside this control changed from ' + outsideSpan(label(expected.near)) + ' to ' + outsideSpan(label(now.near)) + ' Use state; if you still want it, choose it again.');
+      throw new SurfaceFault('CHANGED. Text beside this control changed from ' + outsideSpan(label(expected.near, 300)) + ' to ' + outsideSpan(label(now.near, 300)) + ' Use state; if you still want it, choose it again.');
     }
     if (!readOnly) this.warned.delete(now.key);
     if (now.disabled) throw new SurfaceFault('BLOCKED. This control is disabled. Fill what is missing, press Tab in the last field, then look again.');

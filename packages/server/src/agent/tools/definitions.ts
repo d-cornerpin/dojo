@@ -10,6 +10,7 @@
 // silently stop covering a tool somebody adds here.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { macTool } from '../mac/contract.js';
 import { interactiveTool } from '../browser/contract.js';
 import type { ToolDefinition } from './types.js';
 import { workProp, WORK_PRIORITY_ENUM, WORK_FIELD_TEXT, WORK_MEASURE_PROP, WORK_MEASURE_REF_PROP } from '../work-verb-schema.js';
@@ -1984,77 +1985,7 @@ export const toolDefinitions: ToolDefinition[] = [
     },
   },
   // ── System Control Tools ──
-  {
-    name: 'mouse_click',
-    writes: true,
-    description: 'Move the mouse to coordinates and click. Use after screen_screenshot to identify target positions.',
-    effects: [{ kind: 'proc', from: 'derived:cliclick' }],
-    input_schema: {
-      type: 'object',
-      properties: {
-        x: { type: 'number', description: 'X coordinate (pixels from left)' },
-        y: { type: 'number', description: 'Y coordinate (pixels from top)' },
-        click_type: { type: 'string', enum: ['left', 'right', 'double'], description: 'Click type (default: left)' },
-      },
-      required: ['x', 'y'],
-    },
-  },
-  {
-    name: 'mouse_move',
-    writes: true,
-    description: 'Move the mouse without clicking. Useful for hovering to reveal tooltips or menus.',
-    effects: [{ kind: 'proc', from: 'derived:cliclick' }],
-    input_schema: {
-      type: 'object',
-      properties: {
-        x: { type: 'number', description: 'X coordinate' },
-        y: { type: 'number', description: 'Y coordinate' },
-      },
-      required: ['x', 'y'],
-    },
-  },
-  {
-    name: 'keyboard_type',
-    writes: true,
-    description: 'Type text or keys into the front app. For a web page use web_browse if you have it: it checks fields.',
-    effects: [{ kind: 'proc', from: 'derived:cliclick' }],
-    input_schema: {
-      type: 'object',
-      properties: {
-        text: { type: 'string', description: 'Text to type' },
-        key_combo: { type: 'string', description: 'Special key combination: cmd+c, cmd+v, cmd+tab, cmd+shift+3, return, escape, tab, delete, arrow-up, arrow-down, arrow-left, arrow-right' },
-      },
-      required: [],
-    },
-    fields: { text: { typed: true } },
-  },
-  {
-    name: 'screen_screenshot',
-    description: 'A vision model describes a picture of the screen, for YOU to see it (then act). Costs a model call: for a web page use web_browse, for a scriptable app applescript_run, if you have them; use this when they cannot show the answer. Gives [x,y] points to click where it can place controls; name the controls in `query`.\n\nIMPORTANT, do NOT use this to "show the user the screen." If the user wants to SEE your live screen, watch what you are doing, or take control of this Mac remotely (common when they\'re away and need to click/approve something here), use `screen_broadcast` instead, it opens a live, interactive viewer in their canvas. screen_screenshot only gives YOU a still snapshot; it shows the user nothing.',
-    effects: [
-      { kind: 'proc', from: 'derived:screencapture' },
-      { kind: 'fs_write', from: 'derived:the screenshot temp directory', aside: true },
-    ],
-    input_schema: {
-      type: 'object',
-      properties: {
-        region: {
-          type: 'object',
-          description: 'Capture a specific region instead of full screen',
-          properties: {
-            x: { type: 'number' },
-            y: { type: 'number' },
-            width: { type: 'number' },
-            height: { type: 'number' },
-          },
-        },
-        query: { type: 'string', description: 'Specific question about the screen, e.g., "where is the Submit button?". Strongly recommended, without it the description is generic and longer.' },
-      },
-      required: [],
-    },
-    concurrency: 'special',
-    maxResultTokens: 2000,
-  },
+  macTool,
   {
     name: 'applescript_run',
     description: 'Run an AppleScript command. Use for macOS automation: opening apps, controlling windows, running Shortcuts, interacting with system features.',

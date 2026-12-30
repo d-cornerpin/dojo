@@ -725,8 +725,8 @@ export function renderVisionCapBanner(agentId: string, modelId: string): string 
       const fallbackUsable = getFallbackVisionModel() !== null;
       const fallbackSection = fallbackUsable
         ? `- When an image arrives in your context, the engine routes it through the fallback vision model and substitutes a marked text description: \`[Image content (described by fallback vision model "..."): <description>]\`. That description is your authoritative account of the image; do not speculate beyond it.\n` +
-          `- To see something on demand: \`screen_screenshot\` (host display) and \`web_browse\` with action="screenshot" (web page) return descriptions via the same fallback. For deep multi-image analysis, delegate to a vision-capable peer via \`send_to_agent\`.\n`
-        : `- No fallback vision model is configured either. When an image arrives, the engine substitutes a text marker; the pixels never reach you. \`screen_screenshot\` and \`web_browse\` screenshots will error until a fallback is set.\n` +
+          `- To see something on demand: \`mac_control\` with action="display" (this Mac's screen) and \`web_browse\` with action="screenshot" (web page) return descriptions via the same fallback. For deep multi-image analysis, delegate to a vision-capable peer via \`send_to_agent\`.\n`
+        : `- No fallback vision model is configured either. When an image arrives, the engine substitutes a text marker; the pixels never reach you. \`mac_control\` with action="display" and \`web_browse\` screenshots cannot describe anything until a fallback is set; the state action of both works without one.\n` +
           `- For tasks that need vision, tell the person you are talking to that the owner can set a fallback vision model (${settingsPath('fallbackVision')}) or switch you to a vision-capable model (${settingsPath('models')}). Do not pretend to see anything in the meantime.\n`;
       return (
         `**Your current model does NOT support image input${fallbackUsable ? '; the platform has a fallback vision model configured' : ', and NO fallback vision model is configured'}.**\n\n` +

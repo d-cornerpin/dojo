@@ -79,7 +79,7 @@ it('an assigned question and a raised one of the same turn both wait', async () 
 
 it('beside a browser request of the same turn it waits too, and his next words answer it alone', async () => {
   writes('first', 'Find the amount and the date.');
-  await turn({ ...raise(Q), during: () => { openOwnerTask({ agentId: AGENT, question: 'Sign in to the shop', taskId: null, browser: true }); } }, { content: WAITING });
+  await turn({ ...raise(Q), during: () => { openOwnerTask({ agentId: AGENT, question: 'Sign in to the shop', taskId: null, hand: 'browser' }); } }, { content: WAITING });
   deliverAll();
   expect(asked().sort()).toEqual(['Sign in to the shop', Q]);
   await ownerSays('Forty two pounds');

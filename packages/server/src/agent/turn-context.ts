@@ -143,6 +143,9 @@ export interface TurnContext {
   // Names loaded DURING this turn; a call turn's request carries only these (tool-session-set.ts).
   toolsLoadedThisTurn: Set<string>;
 
+  /** Told once this turn that a person is using the Mac: from then on its calls go on beside them. */
+  goesOnBesideOwner?: boolean;
+
   /** Fields this turn set that the page may still take back (`surface/late.ts`). */
   watched?: import('./surface/late.js').Fact[];
 

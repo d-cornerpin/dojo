@@ -9,7 +9,8 @@ import { evaluateMacControl, grantForManifest } from '../brokers/grants.js';
 import { toolGrantsFor, toolCategoryGranted, alwaysHeld, mayUsePlaud, holdsCredentialGrant, widestIntegrationLevel, mayUseChannel } from '../access/read.js';
 import { channelForTool } from '../access/channels.js';
 import { accountKindForTool, levelAllows, serviceOfTool } from '../access/workspace.js';
-import { PRIMARY_ONLY_TOOLS, SYSTEM_CONTROL_CATEGORY } from './gates.js';
+import { PRIMARY_ONLY_TOOLS, SYSTEM_CONTROL_GRANTS } from './gates.js';
+import { macWithheld } from '../mac/contract.js';
 import { agentCanSelfComplete } from './util.js';
 import { holdsDojoInspect, DOJO_INSPECT } from '../../inspect/grant.js';
 import { toolDefinitions } from './definitions.js';
@@ -140,7 +141,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   let filtered = [...toolDefinitions, ...pdfToolDefinitions];
 
   if (toolsPolicy.allow.length > 0) {
-    filtered = filtered.filter(t => toolsPolicy.allow.includes(t.name));
+    filtered = filtered.filter(t => toolsPolicy.allow.includes(t.name) || t.name === 'mac_control');   // its own test, by kind of act, is below
   }
 
   // 2b. Squad coordination stays auto-available to any agent with a group_id, even under a curated
@@ -175,9 +176,9 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   if (!hasShell) removeTools.push('shell');
   if (!hasNetwork) removeTools.push('web_search', 'web_fetch');
   const grant = grantForManifest(agentId, manifest);
-  for (const [tool, category] of Object.entries(SYSTEM_CONTROL_CATEGORY)) {
-    const held = evaluateMacControl(grant, category, tool);
-    if (!held.decided || !held.allowed) removeTools.push(tool);
+  for (const [tool, categories] of Object.entries(SYSTEM_CONTROL_GRANTS)) {
+    const opens = (c: string) => { const held = evaluateMacControl(grant, c, tool); return held.decided && held.allowed && !(tool === 'mac_control' && macWithheld(toolsPolicy, [c])); };
+    if (!categories.some(opens)) removeTools.push(tool);
   }
   if (!hasWebBrowse) removeTools.push('web_browse');
   if (!manifest.can_spawn_agents) removeTools.push('spawn_agent', 'kill_agent', 'spawn_timeout_decision');

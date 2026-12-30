@@ -36,7 +36,7 @@ const ORIGINAL_PATH = process.env.PATH;
 const realSetTimeout = globalThis.setTimeout;   // captured before any test fakes timers
 
 beforeAll(() => {
-  fs.writeFileSync(path.join(BIN, 'cliclick'), '#!/bin/sh\necho $$ >> "$ONE_RUNNER_PIDS"\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(BIN, 'osascript'), '#!/bin/sh\necho $$ >> "$ONE_RUNNER_PIDS"\nexit 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'deaf'), '#!/bin/sh\ntrap "" TERM\necho $$ >> "$ONE_RUNNER_PIDS"\nwhile :; do sleep 1; done\n', { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'deaf-ready'), '#!/bin/sh\ntrap "" TERM\necho $$ >> "$ONE_RUNNER_PIDS"\nwhile :; do sleep 1; done\n', { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'quits-on-term'), '#!/bin/sh\necho $$ >> "$ONE_RUNNER_PIDS"\nwhile :; do sleep 1; done\n', { mode: 0o755 });
@@ -61,14 +61,14 @@ const alive = (pid: number): boolean => { try { process.kill(pid, 0); return tru
 
 describe('one runner for every platform program the Stop can cut', () => {
 
-  it('screen control: with the Stop already standing, the program never starts (no click can land first)', async () => {
+  it('screen control: with the Stop already standing, the program never starts (no act can land first)', async () => {
     stoppedAgents.add(AGENT);
-    const tc = { id: 'call-type', name: 'keyboard_type', arguments: { text: 'the crate count' } } as unknown as ToolCall;
-    const out = await hidHandlers.keyboard_type({ agentId: AGENT, name: 'keyboard_type', args: { text: 'the crate count' }, callId: tc.id, toolCall: tc });
+    const tc = { id: 'call-script', name: 'applescript_run', arguments: { script: 'the crate count' } } as unknown as ToolCall;
+    const out = await hidHandlers.applescript_run({ agentId: AGENT, name: 'applescript_run', args: { script: 'the crate count' }, callId: tc.id, toolCall: tc });
     await new Promise((r) => setTimeout(r, 300));
     expect(pids(), 'the stand-in never ran').toEqual([]);
     expect(JSON.stringify(out)).toMatch(/not started/);
-    expect(JSON.stringify(out), 'the agent\'s typed text is not quoted back in the error').not.toContain('the crate count');
+    expect(JSON.stringify(out), 'the agent\'s script is not quoted back in the error').not.toContain('the crate count');
     expect(stopWaiterCount(AGENT)).toBe(0);
   });
 
@@ -130,7 +130,7 @@ describe('one runner for every platform program the Stop can cut', () => {
     await expect(runBoundToTheStop('stand\0in', [], { timeout: 1_000, agentId: AGENT })).rejects.toThrow();
     expect(stopWaiterCount(AGENT)).toBe(0);
     stoppedAgents.add(AGENT);
-    const err = await runBoundToTheStop(path.join(BIN, 'cliclick'), ['c:1,1'], { timeout: 1_000, agentId: AGENT }).catch((e: unknown) => e);
+    const err = await runBoundToTheStop(path.join(BIN, 'osascript'), ['c:1,1'], { timeout: 1_000, agentId: AGENT }).catch((e: unknown) => e);
     expect(wasNeverStarted(err)).toBe(true);
     expect(pids()).toEqual([]);
   });

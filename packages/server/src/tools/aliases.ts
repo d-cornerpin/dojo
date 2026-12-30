@@ -36,7 +36,12 @@ export const TOOL_ALIASES: Record<string, AliasEntry> = {
   show_canvas: { to: 'canvas_render' },
   // view_canvas's path/url/html args are dropped: canvas_read reads only the current canvas.
   view_canvas: { to: 'canvas_read' },
-  screen_read: { to: 'screen_screenshot' },
+  // Saved techniques, routines and helpers' grants still name the four tools that mac_control replaced.
+  screen_screenshot: { to: 'mac_control', transform: (a) => ({ ...a, action: 'display' }) },
+  screen_read: { to: 'mac_control', transform: (a) => ({ ...a, action: 'display' }) },
+  mouse_click: { to: 'mac_control', transform: ({ click_type, ...a }) => ({ ...a, action: 'click', button: click_type }) },
+  mouse_move: { to: 'mac_control', transform: (a) => ({ ...a, action: 'hover' }) },
+  keyboard_type: { to: 'mac_control', transform: ({ key_combo, ...a }) => ({ ...a, action: a.text ? 'type' : 'press', key: key_combo }) },
   screen_share: { to: 'screen_broadcast' },
   open_page: { to: 'dashboard_navigate' },
   contact_describe: { to: 'contacts_overview' },
