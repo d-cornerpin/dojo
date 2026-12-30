@@ -399,6 +399,12 @@ const commandRuns = (askId: string, commandId: string | null = null): boolean =>
 /** Is the request held on a command that still runs? The end of any other command is not what it waits for. */
 export const waitsOnCommand = (askId: string): boolean => commandRuns(askId, heldSince(askId, COMMAND_HOLD_REASON)?.task ?? '');
 
+/** Does a command bring this agent back by itself: a request of this conversation, for the owner any request, is held on one that
+ *  still runs, or its result is here to be served? */
+export const commandBringsBack = (agentId: string, conversationId: string | null, toOwner: boolean): boolean => (getDb().prepare(`SELECT id FROM work
+  WHERE agent_id = ? AND kind = 'ask' AND state IN ('blocked', 'open') AND (conversation_id = ? OR ?)`).all(agentId, conversationId, Number(toOwner)) as Array<{ id: string }>)
+  .some(({ id }) => waitsOnCommand(id) || heldSince(id, RESULT_REASON) !== null);
+
 /** Is a request that stood down with no part at work answered after all, or may it still be: by its helpers, a repeating
  *  task, or a command one of its turns left running? */
 function answeredOrStillComing(ask: AskRow): boolean {
@@ -729,6 +735,12 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     });
     serveLater({ kind: 'ask', id: workId }, Date.now(), 'its delegated answer is back');
     return r;
+  }
+
+  // Nor did one that was already running when the result of its command came: the request's own turn reads that.
+  const result = ask.state === 'open' ? heldSince(workId, RESULT_REASON) : null;
+  if (result && getDb().prepare('SELECT 1 FROM turns WHERE agent_id = ? AND turn_number = ? AND started_at <= ?').get(ask.agent_id, ctx.turnNumber ?? null, result.at)) {
+    return out('unchanged', 'the result it waited for came while this turn ran');
   }
 
   const evidence = qualifyingDelivery(ask, ctx.turnNumber)

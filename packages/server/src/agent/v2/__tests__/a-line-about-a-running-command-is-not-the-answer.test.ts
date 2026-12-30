@@ -37,7 +37,7 @@ import { getRecentMessages } from '../../../memory/store.js';
 import { resolveOrCreateConversation } from '../../../memory/conversations.js';
 import { insertInboundMessageIfAbsent } from '../../../work/ask-title.js';
 import { listActivity } from '../../../services/activity.js';
-import { call, deliverAll, FIRST, ownerSays, requestState, results, turn, writes } from '../../../work/__tests__/helpers/contact-desk.js';
+import { call, deliverAll, FIRST, OWNER_PHONE, ownerSays, requestState, results, SECOND, turn, writes } from '../../../work/__tests__/helpers/contact-desk.js';
 
 const ASKED = 'What was the total?';
 const inboundMeta = {
@@ -171,6 +171,55 @@ it('a second message while it runs is answered in its own turn and does not star
   await turn({ content: ANSWER });
   deliverAll();
   expect([sent('auto-route'), requestState(id), runs()]).toEqual([['108.', ANSWER], 'done', ['started', 'ended']]);
+});
+
+const NOT_YET = "Not yet, it still runs. I'll report the total as soon as it finishes.";
+describe.each(['imessage', 'dashboard'] as const)('asked later on %s whether it is done', (channel) => {
+  it.each(['still runs', 'has just ended'])('"not yet, I will report" goes out as written when the command %s, and the report comes once', async (when) => {
+    const id = channel === 'imessage' ? asksBy(channel) : await ownerSays(ASKED);
+    await turn(search(2), { content: LINE });
+    const second = 'Is it done yet?', before = model.calls.length;
+    const later = channel === 'imessage' ? (writes('second', second), 'second') : await ownerSays(second);
+    verdicts.promises_later_follow_up = true;
+    await turn({ content: NOT_YET, during: when === 'has just ended' ? commandEnds : undefined });
+    deliverAll();
+    expect([steers(), told(), requestState(later), model.calls.length - before]).toEqual([[], [LINE, NOT_YET], 'done', 1]);
+    verdicts.promises_later_follow_up = false;
+    await commandEnds();
+    await turn({ content: ANSWER });
+    deliverAll();
+    expect([told(), requestState(id), cards()]).toEqual([[LINE, NOT_YET, ANSWER], 'done', []]);
+    if (channel === 'imessage') expect(sent('auto-route')).toEqual([NOT_YET, ANSWER]);
+  });
+});
+
+it('a later promise to one person is not kept by the command another person waits on', async () => {
+  asksBy('imessage');
+  await turn(search(2), { content: LINE });
+  writes('second', 'Will you remind me about Friday?', SECOND);
+  verdicts.promises_later_follow_up = true;
+  await turn({ content: 'I will remind you on Friday.' }, { content: '[no-reply]' });
+  expect(steers()).toEqual([expect.stringContaining('promised to follow up later')]);
+});
+
+it('the owner who asked in the dashboard may ask by iMessage whether it is done', async () => {
+  await ownerSays(ASKED);
+  await turn(search(2), { content: LINE });
+  writes('second', 'Is it done yet?', OWNER_PHONE);
+  verdicts.promises_later_follow_up = true;
+  await turn({ content: NOT_YET });
+  expect([steers(), told()]).toEqual([[], [LINE, NOT_YET]]);
+});
+
+it('a later promise is looked at again once the result was told, also while a server of the agent runs', async () => {
+  asksBy('imessage');
+  await turn(call('shell', { script: 'sleep 3', background: true }), search(1), { content: LINE });
+  await vi.waitFor(() => { expect(notices()[0]).toContain('the total is 42'); }, 10_000);
+  await turn({ content: ANSWER });
+  writes('second', 'And the piano lesson?');
+  verdicts.promises_later_follow_up = true;
+  await turn({ content: 'I will remind you on Friday.' }, { content: '[no-reply]' });
+  expect(steers()).toEqual([expect.stringContaining('promised to follow up later')]);
 });
 
 it('a command that ended before the line was written brings the answer all the same, once', async () => {

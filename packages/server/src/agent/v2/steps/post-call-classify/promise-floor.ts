@@ -12,7 +12,7 @@ import { persistEngineSteer } from '../../engine-steer.js';
 import { mayHold } from '../../steer-queue.js';
 import { namesOpenWork, openBoardTitlesBefore } from '../../open-work-names.js';
 import { replyClaim } from '../../reply-claims.js';
-import { linkedTaskOf, joinOutstanding } from '../../../../work/ask-settlement.js';
+import { commandBringsBack, linkedTaskOf, joinOutstanding } from '../../../../work/ask-settlement.js';
 import { standing } from '../../work-lineage.js';
 import { servedBy } from '../../../../work/task-turns.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
@@ -110,8 +110,8 @@ export function runPromiseFloor(
         (tr) => !tr.isError && !!tr.name && isBoardContact(tr.name),
       );
     }
-    // A later follow-up is kept only by what comes back: a helper's answer, work that goes on, a call this turn that sets it up, or work the reply names.
-    const laterUnkept = laterPromise && !helperAnswers && !workGoesOn(ctx.turnCtx) && !state.toolResults.some((tr) => !tr.isError && !!tr.name && setsLater(tr.name, tr.arguments))
+    // A later follow-up is kept only by what comes back: a helper's answer, work that goes on, an earlier request's command, a call this turn that sets it up, or work the reply names.
+    const laterUnkept = laterPromise && !helperAnswers && !workGoesOn(ctx.turnCtx) && !commandBringsBack(agentId, ctx.turnCtx.root?.conversationId ?? null, counterparty.relation === 'owner') && !state.toolResults.some((tr) => !tr.isError && !!tr.name && setsLater(tr.name, tr.arguments))
       && !namesOpenWork(persistedContent, openBoardTitlesBefore(agentId, Date.now(), true));
     if (laterUnkept || (!laterPromise && !didEffectfulWorkThisTurn && !transitionedATaskThisTurn && !openedFutureScheduledWorkThisTurn
       && !wroteSomethingDurableThisTurn && !readTheBoardThisTurn && !ownerHoldsItsTask && !notThisTurns)) {
