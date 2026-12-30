@@ -21,7 +21,7 @@ var begun=false
 private func ours(_ post:()throws->Void)throws {
     if interrupted() {throw Fault("cancelled")}
     if person(nil) {throw Fault("person")}
-    if let goal,let front=focusedPid(),front != goal {throw Fault("front")}
+    if let goal,focusedPid() != goal {throw Fault("front")}
     begun=true
     try post()
     ownEvent()
@@ -52,16 +52,24 @@ private let named:[String:UInt16]=[
     "volume-up":media,"volume-down":media+1,"brightness-up":media+2,"brightness-down":media+3,"mute":media+7,
     "play-pause":media+16,"play-next":media+17,"play-previous":media+18,"keys-light-up":media+21,"keys-light-down":media+22,"keys-light-toggle":media+23
 ]
-/** The US keyboard in the order of its key codes, for a layout that has no such sign. A space holds the place of a key with a name. */
-private let places=Array("asdfhgzxcv§bqweryt123465=97-80]ou[ip lj'k;\\,/nm.  `").map(String.init)
+/** The key that gives this sign on the layout in use while `held` is down, with Shift if it needs it: never a key that gives another one.
+    A digit that needs Shift comes from the number pad, because Command and 3 is another shortcut than Command, Shift and 3.
+    With Command many layouts give other signs, most often Latin letters; an app reads Control that way too. */
+private func keyGiving(_ sign:String,_ held:UInt64)->(UInt16,UInt64)? {
+    let command:UInt64=0x100000,control:UInt64=0x40000,shift:UInt64=0x20000
+    func on(_ flags:UInt64)->(UInt16,UInt64)? {(0..<51 as Range<UInt16>).first{signOf($0,flags)==sign}.map{($0,flags&shift)}}
+    return on(held&command) ?? on(held&shift) ?? on(0) ?? named["num-"+sign].map{($0,0)} ?? on(shift) ?? (held&control != 0 ? on(command):nil)
+}
 private let modifiers:[String:UInt64]=["command":0x100000,"cmd":0x100000,"control":0x40000,"ctrl":0x40000,
     "option":0x80000,"opt":0x80000,"alt":0x80000,"shift":0x20000]
 private let modifierKeys:[(UInt16,UInt64)]=[(55,0x100000),(59,0x40000),(58,0x80000),(56,0x20000)]
 private func key(_ combo:String)throws -> (UInt16,UInt64) {
-    var parts=combo.lowercased().split(separator:"+").map(String.init)
-    guard let k=parts.popLast()?.replacingOccurrences(of:"arrow-",with:""),
-          let (code,shift)=named[k].map({($0,0)}) ?? keyGiving(k) ?? places.firstIndex(of:k).map({(UInt16($0),0)}) else {throw Fault("key")}
-    return (code,try parts.reduce(shift){ guard let m=modifiers[$1] else {throw Fault("key")};return $0|m })
+    var parts=combo.lowercased().split(separator:"+",omittingEmptySubsequences:false).map(String.init)
+    if parts.suffix(2)==["",""] {parts.removeLast(2);parts.append("+")}   // the sign plus itself: + or cmd++
+    let k=parts.removeLast().replacingOccurrences(of:"arrow-",with:"")
+    let held=try parts.reduce(0 as UInt64){ guard let m=modifiers[$1] else {throw Fault("key")};return $0|m }
+    guard let (code,shift)=named[k].map({($0,0)}) ?? keyGiving(k,held) else {throw Fault("key")}
+    return (code,held|shift)
 }
 private func letGo(_ flags:UInt64) {
     var held=flags
@@ -78,7 +86,7 @@ private func shortcut(_ code:UInt16,_ flags:UInt64)throws {
 }
 /** The window of a picture is still where it was, and nothing lies over it at this point. It may need a moment to come to the front. */
 private func reachable(_ p:CGPoint,_ number:Int,_ box:[Int])throws {
-    guard onDisplay(p) else {throw Fault("off_screen")}   // macOS would press at the nearest edge
+    guard displays().contains(where:{$0.contains(p)}) else {throw Fault("off_screen")}   // macOS would press at the nearest edge
     var why=""
     for _ in 0..<10 {
         let shown=shownWindows()
@@ -88,6 +96,11 @@ private func reachable(_ p:CGPoint,_ number:Int,_ box:[Int])throws {
         Thread.sleep(forTimeInterval:0.05)
     }
     throw Fault(why)
+}
+/** The Dock, the menu bar and notices have windows as large as the screen: only what macOS finds at the point says that one lies there. */
+private func overlaid(_ p:CGPoint)->Bool {
+    guard let pid=pidAt(p),pid != focusedPid() else {return false}
+    return shownWindows().contains{$0.layer>=20 && $0.pid==pid && $0.box.contains(p)}
 }
 func input(_ q:Obj)throws->Obj {
     let combo=try (q["key"] as? String).map(key)
@@ -102,13 +115,16 @@ func input(_ q:Obj)throws->Obj {
         if !chunk.isEmpty {try ours{try postKey(0,0,chunk)}}
     }
     if let (code,flags)=combo {try ours{try shortcut(code,flags)}}
+    var at:CGPoint?
     if let x=q["x"] as? Double,let y=q["y"] as? Double {
         let p=CGPoint(x:x,y:y), clicks=q["clicks"] as? Int ?? 0
+        at=p
         if let number=q["window"] as? Int,let box=q["frame"] as? [Int] {try reachable(p,number,box)}
+        if q["window"] != nil || q["control"] != nil,overlaid(p) {throw Fault("covered")}
         try ours{try postMove(p)}
         for n in 0..<clicks {try ours{try postClick(p,q["right"] as? Bool ?? false,n+1)}}
     }
-    if let lines=q["lines"] as? Int {try ours{try postScroll(Int32(clamping:lines))}}
+    if let lines=q["lines"] as? Int {try ours{try postScroll(Int32(clamping:lines),at)}}
     var out:Obj=["status":"sent"]
     if let role=focusedRole() {out["focus"]=role}
     return out

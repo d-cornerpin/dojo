@@ -4,14 +4,14 @@ import Foundation
 
 typealias Element=AXUIElement
 private var enabled=[pid_t:Date]()
-func startAX(){ AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(),0.12) }
+func startAX(){ AXUIElementSetMessagingTimeout(everything,0.12) }
 func trust(_ ask:Bool)->Bool {
     ask ? AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt":true] as CFDictionary) : AXIsProcessTrusted()
 }
 private func counted(_ code:AXError){
     if code == .cannotComplete || code == .invalidUIElement || code == .failure { unanswered+=1 }
 }
-private func props(_ el:Element,_ keys:[String])->Obj {
+func props(_ el:Element,_ keys:[String])->Obj {
     if ProcessInfo.processInfo.systemUptime >= deadline {unanswered+=1;return [:]}
     var reply:CFArray?
     let code=AXUIElementCopyMultipleAttributeValues(el,keys as CFArray,[],&reply)
@@ -29,7 +29,19 @@ private func props(_ el:Element,_ keys:[String])->Obj {
     }
     return out
 }
-private func element(_ v:Any?)->Element? {
+/** The element that stands for the whole Mac. */
+let everything=AXUIElementCreateSystemWide()
+/** One value by itself. */
+func one(_ el:Element,_ key:String)->Any? {
+    var v:CFTypeRef?
+    counted(AXUIElementCopyAttributeValue(el,key as CFString,&v))
+    return v
+}
+func pidOf(_ el:Element)->Int32? {
+    var pid:Int32=0
+    return AXUIElementGetPid(el,&pid) == .success ? pid:nil
+}
+func element(_ v:Any?)->Element? {
     guard let v,CFGetTypeID(v as AnyObject)==AXUIElementGetTypeID() else{return nil}
     return (v as! Element)
 }
@@ -57,9 +69,16 @@ func shownWindows()->[(number:Int,pid:Int32,box:CGRect,layer:Int)] {
         return (number,pid,CGRect(x:x,y:y,width:w,height:h),n["kCGWindowLayer"] as? Int ?? 0)
     }
 }
-func onDisplay(_ p:CGPoint)->Bool {
-    var id=CGDirectDisplayID(),n:UInt32=0
-    return CGGetDisplaysWithPoint(p,1,&id,&n) == .success && n>0
+func displays()->[CGRect] {
+    var ids=[CGDirectDisplayID](repeating:0,count:16), n:UInt32=0
+    CGGetActiveDisplayList(16,&ids,&n)
+    return ids.prefix(Int(n)).map(CGDisplayBounds)
+}
+/** Whose control lies at a point of the screen. */
+func pidAt(_ p:CGPoint)->Int32? {
+    var el:AXUIElement?
+    counted(AXUIElementCopyElementAtPosition(everything,Float(p.x),Float(p.y),&el))
+    return el.flatMap(pidOf)
 }
 func program(_ pid:Int32)->NSRunningApplication? {NSRunningApplication(processIdentifier:pid)}
 func scriptable(_ app:NSRunningApplication)->Bool {
@@ -84,14 +103,6 @@ func openApp(_ name:String)->Bool {
     open.waitUntilExit()
     return open.terminationStatus==0
 }
-private func focused(_ key:String)->Element? {element(props(AXUIElementCreateSystemWide(),[key])[key])}
-private func frontApp()->Element? {focused("AXFocusedApplication")}
-func focusedRole()->String? {focused("AXFocusedUIElement").flatMap{props($0,["AXRole"])["AXRole"] as? String}}
-func focusedPid()->Int32? {
-    var pid:Int32=0
-    guard let app=frontApp(),AXUIElementGetPid(app,&pid) == .success else {return nil}
-    return pid
-}
 /** Seconds since anybody's last event on this clock. */
 func sinceInput(_ clock:CGEventSourceStateID)->Double {
     let types:[CGEventType]=[.mouseMoved,.leftMouseDown,.rightMouseDown,.otherMouseDown,.keyDown,.scrollWheel,.flagsChanged,.leftMouseDragged]
@@ -99,9 +110,7 @@ func sinceInput(_ clock:CGEventSourceStateID)->Double {
 }
 /** The window in hand of this program, or of the one in front. */
 func focus(_ program:Int32?,_ menu:Bool)throws->Window {
-    guard let app=program.map(AXUIElementCreateApplication) ?? frontApp() else {throw Fault("no_app")}
-    var pid:Int32=0
-    guard AXUIElementGetPid(app,&pid) == .success else {throw Fault("no_app")}
+    guard let app=program.map(AXUIElementCreateApplication) ?? frontApp(),let pid=pidOf(app) else {throw Fault("no_app")}
     let process=asked{NSRunningApplication(processIdentifier:pid)}
     if let date=process?.launchDate,enabled[pid] != date,
        let url=process?.bundleURL,FileManager.default.fileExists(atPath:url.appendingPathComponent("Contents/Frameworks/"+electron).path) {
@@ -191,16 +200,11 @@ func apply(_ el:Element,_ kind:String,_ text:String)throws {
 
 /** The modifiers held in this session, by anybody. */
 func modifiersDown()->UInt64 {CGEventSource.flagsState(.combinedSessionState).rawValue & 0x1e0000}
-/** The key that gives this sign on the keyboard layout in use, alone or with Shift. */
-func keyGiving(_ sign:String)->(UInt16,UInt64)? {
-    for flags in [0,0x20000] as [UInt64] { for code in 0..<51 as Range<UInt16> {
-        let e=CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:true)
-        var n=0, units=[UniChar](repeating:0,count:4)
-        e?.flags=CGEventFlags(rawValue:flags)
-        e?.keyboardGetUnicodeString(maxStringLength:4,actualStringLength:&n,unicodeString:&units)
-        if n>0 && String(utf16CodeUnits:units,count:n)==sign {return (code,flags)}
-    } }
-    return nil
+/** What a key gives on the keyboard layout in use, alone, with Shift or with Command. The event itself has no sign on this queue; AppKit's has. */
+func signOf(_ code:UInt16,_ flags:UInt64)->String? {
+    let e=CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:true)
+    e?.flags=CGEventFlags(rawValue:flags)
+    return e.flatMap{NSEvent(cgEvent:$0)}?.characters
 }
 private func post(_ events:[CGEvent?])throws {
     guard !events.contains(where:{$0==nil}) else {throw Fault("event")}
@@ -226,7 +230,12 @@ func postModifier(_ code:UInt16,_ down:Bool,_ flags:UInt64)throws {
     e?.type = .flagsChanged;e?.flags=CGEventFlags(rawValue:flags)
     try post([e])
 }
-func postScroll(_ lines:Int32)throws {try post([CGEvent(scrollWheelEvent2Source:nil,units:.line,wheelCount:1,wheel1:lines,wheel2:0,wheel3:0)])}
+/** At a place, or where the pointer is. A wheel's event without a place goes to where the pointer was before a move just made. */
+func postScroll(_ lines:Int32,_ p:CGPoint?)throws {
+    let e=CGEvent(scrollWheelEvent2Source:nil,units:.line,wheelCount:1,wheel1:lines,wheel2:0,wheel3:0)
+    if let p {e?.location=p}
+    try post([e])
+}
 func postMove(_ p:CGPoint)throws {try post([CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:p,mouseButton:.left)])}
 func postClick(_ p:CGPoint,_ right:Bool,_ n:Int)throws {
     try post([right ? .rightMouseDown:.leftMouseDown,right ? .rightMouseUp:.leftMouseUp].map{ (kind:CGEventType) in

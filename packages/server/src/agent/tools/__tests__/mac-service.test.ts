@@ -94,9 +94,18 @@ it('a control takes only the action shown beside it', async () => {
 it('a right click on a control is made at its middle, never as an ordinary press', async () => {
   expect(await mac('click', { ref: await find('Review'), button: 'right' })).toMatch(/^Clicked right at \(30, 12\)\. Not checked/);
   expect(acts()).toEqual(['input']);
-  expect(asks().at(-1)).toMatchObject({ op: 'input', x: 30, y: 12, clicks: 1, right: true });
+  expect(asks().at(-1)).toMatchObject({ op: 'input', x: 30, y: 12, control: true, clicks: 1, right: true });
+  await mac('click', { x: 30, y: 12 });
+  expect(asks().at(-1)).toEqual({ op: 'input', id: expect.any(Number), begin: expect.any(Boolean), x: 30, y: 12, clicks: 1, right: false });   // a bare point is never checked
   await mac('scroll', { ref: await find('City'), scroll_direction: 'up', scroll_amount: 3 });
   expect(asks().at(-1)).toMatchObject({ op: 'input', x: 10, y: 12, lines: 3 });
+});
+it('a hand is not sent to a control that does not show', async () => {
+  const r = await find('Review');
+  mode('off-screen');
+  expect(await mac('click', { ref: r, button: 'right' })).toMatch(/^Error: This control is not in view\. Nothing was done\. Bring it into view/);
+  expect(await mac('scroll', { ref: await find('City') })).toContain('not in view');
+  expect(acts()).toEqual([]);
 });
 it('and only with the app that was looked at by its name in front', async () => {
   await mac('click', { ref: ref(await mac('state', { app: 'Trips' }), 'Hotel'), button: 'double' });
@@ -140,7 +149,7 @@ it('after a menu command the window is shown again, not the menu', async () => {
 it.each([
   ['a page whose controls cannot be listed', 'page', /its controls cannot be listed here.*web_browse/],
   ['an app that is frozen', 'frozen', /^Error: The app did not answer in time/],
-  ['an app without a window', 'closed', /^Error: No window\. Use apps or open/],
+  ['an app without a window', 'closed', /^Error: No window\. .*a small menu of macOS may be in front\. Use state with the name of the app/],
 ])('says so of %s', async (_what, how, says) => {
   mode(how);
   expect(await mac('state')).toMatch(says);

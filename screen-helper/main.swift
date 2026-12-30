@@ -14,11 +14,17 @@ struct Info {
     let secure:Bool, enabled:Bool, editable:Bool, press:Bool
 }
 struct Control {
-    let el:Element, info:Info, name:String, near:String, page:Bool
+    let el:Element, info:Info, name:String, near:String, page:Bool, seen:CGRect   // seen: the part that shows in its window
     var state:String? { info.secure ? nil : value(el) }
+    /** Where a hand presses it: the middle of the part that shows on a screen, or nowhere. */
+    var place:[Int]? {
+        displays().map{$0.intersection(seen)}.filter(usable).max{$0.width*$0.height<$1.width*$1.height}
+            .map{ [$0.midX,$0.midY].map{Int($0.rounded(.down))} }
+    }
     func render(_ token:Int)->Obj {
-        var r:Obj=["token":token,"role":info.role,"name":cut(name,160),"near":cut(near,240),"frame":ints(info.frame),
+        var r:Obj=["token":token,"role":info.role,"name":cut(name,160),"near":cut(near,240),
                    "enabled":info.enabled,"press":info.press,"editable":info.editable,"secure":info.secure]
+        if let place {r["at"]=place}
         if let v=state {r["value"]=cut(v,info.role=="AXStaticText" ? 240:80)}   // what a dialog asks is read whole
         return r
     }
@@ -52,7 +58,7 @@ func scan(_ w:Window)->[Control] {
         let start=result.count
         if valid && clip.intersects(b) && (info.editable || info.press || info.secure || role=="AXStaticText") {
             let name=[info.title,parts[info.subrole] ?? "",info.label ?? "",info.placeholder ?? ""].first{!$0.isEmpty} ?? ""
-            result.append(Control(el:el,info:info,name:name,near:group,page:inside))
+            result.append(Control(el:el,info:info,name:name,near:group,page:inside,seen:clip.intersection(b)))
         }
         if role=="AXStaticText" && !info.secure { labels[el]=value(el) ?? info.title }
         if info.secure || info.editable || role=="AXStaticText" {return}
@@ -74,7 +80,7 @@ func scan(_ w:Window)->[Control] {
                     .compactMap{labels[$0.el]}.filter{!$0.isEmpty}
                 if !words.isEmpty {
                     result[i]=Control(el:c.el,info:c.info,name:c.name.isEmpty ? words[0]:c.name,
-                         near:[c.near,words.joined(separator:" ")].filter{!$0.isEmpty}.joined(separator:" > "),page:c.page)
+                         near:[c.near,words.joined(separator:" ")].filter{!$0.isEmpty}.joined(separator:" > "),page:c.page,seen:c.seen)
                 }
             }
         }
@@ -98,9 +104,14 @@ func appNamed(_ name:String)->Int32? {
 }
 func apps()->[Obj] {
     var seen=Set<Int32>()
+    let front=focusedPid()
     return owners(false).filter{seen.insert($0.pid).inserted}.compactMap{ o in asked{program(o.pid)} }
-        .map{["name":$0.localizedName ?? "","front":$0.isActive,"scriptable":scriptable($0)]}
+        .map{["name":$0.localizedName ?? "","front":$0.processIdentifier==front,"scriptable":scriptable($0)]}
 }
+/** Who has the keyboard: the one answer to which app is in front. macOS gives the whole Mac's values one at a time only. */
+func frontApp()->Element? {element(one(everything,"AXFocusedApplication"))}
+func focusedPid()->Int32? {frontApp().flatMap(pidOf)}
+func focusedRole()->String? {element(one(everything,"AXFocusedUIElement")).flatMap{props($0,["AXRole"])["AXRole"] as? String}}
 func target(_ app:String?=selected,_ bar:Bool=menu)throws->Window {
     guard let app else {return try focus(nil,bar)}
     guard let pid=appNamed(app) else {throw Fault("missing")}
@@ -152,6 +163,8 @@ func held(_ tokens:[Int])->Obj {
         return walks[k.at.el]!.first{$0.el==k.c.el && $0.info.role==k.c.info.role && $0.name==k.c.name && !$0.info.secure}?.render(k.token)
     }]
 }
+/** What is wrong with a control that the walk of its window did not find. */
+func lost(_ c:Control)->Fault { Fault(omitted==0 && attributes(c.el)?.role==c.info.role ? "unseen":"stale") }
 func act(_ q:Obj)throws->Obj {
     guard let before=window,let kind=q["kind"] as? String else {throw Fault("stale")}
     // After a toggle without an observed result, let the next check sample past the previous deadline.
@@ -164,11 +177,12 @@ func act(_ q:Obj)throws->Obj {
     let all=scan(w)
     func now(_ token:Int)->Control? { saved[token].flatMap{ old in all.first{$0.el==old.el} } }
     if kind=="inspect" {   // several controls from one walk; a control that left the window is not in the answer
-        let rows=(q["tokens"] as? [Int] ?? []).compactMap{ t in now(t)?.render(t) }
-        guard !rows.isEmpty else {throw Fault("stale")}
+        let tokens=q["tokens"] as? [Int] ?? [], rows=tokens.compactMap{ t in now(t)?.render(t) }
+        guard !rows.isEmpty else {throw tokens.first.flatMap{saved[$0]}.map(lost) ?? Fault("stale")}
         return ["rows":rows]
     }
-    guard let token=q["token"] as? Int,let old=saved[token],let c=now(token) else {throw Fault("stale")}
+    guard let token=q["token"] as? Int,let old=saved[token] else {throw Fault("stale")}
+    guard let c=now(token) else {throw lost(old)}
     let prior=c.state
     guard c.info.secure==old.info.secure,c.info.role==old.info.role,c.name==old.name,c.near==old.near,c.info.frame==old.info.frame else {throw Fault("changed")}
     guard c.info.enabled else {throw Fault("blocked")}
@@ -249,6 +263,7 @@ func handle(_ q:Obj)throws->Obj {
 
 if CommandLine.arguments.contains("--version") { print("dojo-screen 1");exit(0) }
 startAX()
+_=owners(false)   // macOS says who is in front only to a program that has asked for the windows
 let work=DispatchQueue(label:"dojo.screen")
 while let line=readLine(){
     guard let q=autoreleasepool(invoking:{(try? JSONSerialization.jsonObject(with:Data(line.utf8))) as? Obj}) else {print("{\"error\":\"request\"}");fflush(stdout);continue}

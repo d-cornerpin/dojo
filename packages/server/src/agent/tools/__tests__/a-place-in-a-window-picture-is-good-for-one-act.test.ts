@@ -69,7 +69,7 @@ it('looking spoils neither: the list stays good after a picture, the picture aft
   expect(await mac('click', { ref: id(again, 'Cancel'), button: 'double' })).toContain('Clicked double at (-600, 450)');
   expect(view).toContain('Places in this window');
 });
-it.each([['moved', /window moved, closed or changed its size/], ['covered', /Another window lies over that place/], ['off_screen', /off the screen/]])('the helper says %s: nothing was clicked', async (how, says) => {
+it.each([['moved', /window moved, closed or changed its size/], ['covered', /another window or the Dock, lies over that place/], ['off_screen', /off the screen/]])('the helper says %s: nothing was clicked', async (how, says) => {
   const view = await picture();
   mode(how);
   const said = await mac('click', { ref: id(view, 'Save') });

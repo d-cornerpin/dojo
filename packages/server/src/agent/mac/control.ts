@@ -148,15 +148,16 @@ class Mac extends Surface<Entry> {
     const now = entry(await (look ?? looking(ask, [token])).at(token));
     if (now.role !== expected.role || now.name !== expected.name) throw new SurfaceFault('CHANGED. This is another control now. Choose again.');
     this.check(expected, now, await this.capture(), false);
-    return { ...expected, frame: now.target.frame };
+    return { ...expected, at: now.target.at };
   }
-  /** The middle of a control on the screen, or a place in the picture. An app looked at by its name must be in front, so that no other window lies there. */
+  /** Where a hand presses a control: the middle of the part that shows, or a place in the picture. An app looked at by its name must be in front, so that no other window lies there. */
   async point(ref: string, ask: Ask) {
     const place = this.place(ref);
     if (place) return { x: place[1], y: place[2], ...this.shot! };
-    const { frame: [x, y, w, h] } = await this.pick(ref, ask);
+    const { at } = await this.pick(ref, ask);
     if (this.scope.menu) throw new SurfaceFault('A command of the menu bar takes only a plain click.');
-    return { x: x + w / 2, y: y + h / 2, app: this.scope.app && this.window.app };
+    if (!at) throw new SurfaceFault(FAULTS.unseen);
+    return { x: at[0], y: at[1], control: true, app: this.scope.app && this.window.app };
   }
 }
 const macs = new Map<string, Mac>();

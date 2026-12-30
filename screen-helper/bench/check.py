@@ -7,8 +7,8 @@ def req(op,**kw):
 box=dict(role='AXCheckBox',title='Done',press=True,value='0')
 def scene(*items):
  return dict(nodes={1:dict(children=list(range(2,len(items)+2))),**{i+2:x for i,x in enumerate(items)}})
-def look(s):
- r=req('read',scene=s)
+def look(s,**kw):
+ r=req('read',scene=s,**kw)
  assert 'rows'in r,r
  return r
 def act(r,kind='check',text='1',**params):
@@ -74,6 +74,12 @@ s=scene(dict(box,box=[-750,900,20,20]))
 check('offscreen clipped',not look(s)['rows'])
 s['nodes'][2].update(role='AXGroup',children=[3])
 s['nodes'][3]=box
+pane=lambda b,area=[-700,300,400,200]:dict(nodes={1:dict(children=[2]),2:dict(role='AXScrollArea',box=area,children=[3]),3:dict(role='AXTextArea',title='Lines',press=True,box=b)})
+def at(b,**kw):return look(dict(pane(b),**kw))['rows'][0].get('at')
+check('a hand presses the middle of what shows: of a long text in its pane, of a control half below the window',(at([-700,-900,400,3000]),at([-740,580,100,40],nodes=scene(dict(box,box=[-740,580,100,40]))['nodes']))==([-500,400],[-690,590]))
+check('of a window over two screens the larger part, and none off them',(at([-700,300,400,200],displays=[[-800,0,150,600],[-650,0,650,600]]),at([-700,300,400,200],displays=[[0,0,1000,800]]))==([-475,400],None))
+r=look(pane([-700,300,400,20]))['rows'][0];n=facts()['writes'];out=pane([-700,900,400,20])
+check('a control scrolled out of view is said to be so, and one that is gone to be gone',[req('act',token=r['token'],tokens=[r['token']],kind=k,scene=x).get('error') for k in ('inspect','click') for x in (out,scene(box))]==['unseen','stale']*2 and facts()['writes']==n)
 check('offscreen group with a visible child',[x['role'] for x in look(s)['rows']]==['AXCheckBox'])
 s=scene(dict(role='AXPopUpButton',value='A4',press=True))
 check('selection',act(look(s)['rows'][0],'select','Letter')['status']=='changed')
@@ -90,13 +96,13 @@ first=act(look(s)['rows'][0])
 second=act(req('read')['rows'][0])
 check('a 1.6 second toggle pressed only once',first['status']=='unchanged' and second['status']=='already' and facts()['writes']==n+1)
 quiet=scene(box)
-def press(s,**kw):
- r=look(s)['rows'][0]; n=facts()['writes']; got=act(r,**kw)
+def press(s,app=None,**kw):
+ r=look(s,**({'app':app} if app else {}))['rows'][0]; n=facts()['writes']; got=act(r,**kw)
  return got.get('error') or got['status'],facts()['writes']-n
 check('a hand on the Mac stops the act before it',press(dict(quiet,hand=0))==('person',0))
 check('a hand that comes through Screen Sharing does too',press(dict(quiet,remote=0))==('person',0))
 check('told of it, the call goes on beside the hand',press(dict(quiet,remote=0),anyway=True)==('changed',1))
-check('a hand in another app stops nothing',press(dict(quiet,remote=0,front=99))==('changed',1))
+check('a hand in another app stops nothing',press(dict(quiet,remote=0,front=99),app='Trips')==('changed',1))
 check('an owner who only watches stops nothing',press(quiet)==('changed',1) and press(dict(quiet,hand=3,remote=2.1))==('changed',1))
 r=req('read',scene=dict(quiet,remote=0),begin=True)['rows'][0]
 check('a hand from before the turn stops nothing',act(r).get('status')=='changed')
@@ -111,13 +117,22 @@ check('a hand after an own event is',req('input',scene=dict(quiet,joins=1),key='
 check('a click moves there first, left of the main display too',sends(quiet,x=-456.0,y=5.0,clicks=1)==('sent',['move -456,5','left 1'],0))
 check('a right click is a right click',sends(quiet,x=1.0,y=2.0,clicks=1,right=True)[1]==['move 1,2','right 1'])
 check('double, triple and none',[sends(quiet,x=1.0,y=2.0,clicks=n)[1][1:] for n in (2,3,0)]==[['left 1','left 2'],['left 1','left 2','left 3'],[]])
-check('the wheel turns where the pointer was put, or where it is',[sends(quiet,lines=-5,**at)[1] for at in (dict(x=1.0,y=2.0),{})]==[['move 1,2','scroll -5'],['scroll -5']])
+check('the wheel turns at the place asked for, also after a click elsewhere, or where the pointer is',[sends(quiet,**at)[1][-1] for at in (dict(x=1.0,y=2.0,lines=-5),dict(x=9.0,y=9.0,clicks=1),dict(x=3.0,y=4.0,lines=2),dict(lines=-5))]==['scroll -5 at 1,2','left 1','scroll 2 at 3,4','scroll -5 at 3,4'])
 long='Zoë 🚲 '*60
 r,out,_=sends(quiet,text=long,key='cmd+s')
 check('a long text goes whole and in order, then the key',''.join(x[5:] for x in out[:-1])==long and out[-1]=='key 1 1048576' and all(len(x[5:].encode('utf-16-le'))//2<=20 for x in out[:-1]))
 check('names, signs and places of keys',[pressed(k)[1] for k in ['shift+arrow-left','space',' ','return','page-up','f12','`',',']]==[['key %s'%k] for k in ['123 131072','49 0','49 0','36 0','116 0','111 0','50 0','43 0']])
-check('a letter is looked up in the layout in use, and has its US place where there is none',[pressed(k,layout=dict(a=12))[1] for k in ['cmd+a','cmd+c']]==[['key 12 1048576'],['key 8 1048576']])
-check('a sign that needs Shift is sent with it',[pressed(k,shifted={'_':27,'?':44})[1:] for k in ['_','cmd+?','cmd+shift+?']]==[(['key 27 131072'],0),(['key 44 1179648'],0),(['key 44 1179648'],0)])
+german=['asdfhgyxcv\x01bqwerzt123465\x0197ß80+ouüip\rljäkö#,-nm.\t <','ASDFHGYXCV°BQWERZT!"§$&%\x01)/?(=*OUÜIP\rLJÄKÖ'+"';_NM:\t >"]
+russian,french,dvorak=[['фыварпячсм>ийцукне123465=97-80ъщгхшз\rдоэлжёб/тью\t ]','ФЫВАРПЯЧСМ<ИЙЦУКНЕ!"№%,:+(._;)ЪЩГХШЗ\rДОЭЛЖЁБ?ТЬЮ\t [',"asdfhgzxcv§bqweryt123465=97-80]ou[ip\rlj'k;\\,/nm.\t `"],
+ ['qsdfhgwxcv@bazeryt&é"\'§(-çè)!à$ou\x01ip\rljùkm\x01;=n,:\t <','QSDFHGWXCV#BAZERYT123465_97°80*OU\x01IP\rLJ%KM£.+N?/\t >','qsdfhgwxcv@bazeryt&é"\'§(-çè)!à$ou\x01ip\rljùkm\x01;=n,:\t <'],
+ ["aoeudi;qjk§x',.pfy123465]97[80=rg/cl\rnh-ts\\wzbmv\t `",'AOEUDI:QJK±X"<>PFY!@#$^%}(&{*)+RG?CL\rNH_TS|WZBMV\t ~',"asdfhgzxcv§bqweryt123465=97-80]ou[ip\rlj'k;\\,/nm.\t `"]]
+keys=lambda ks,**kw:[pressed(k,**kw)[1] for k in ks]
+check('a letter is looked up in the layout in use',keys(['cmd+z','cmd+a'],layout=german)==[['key 16 1048576'],['key 0 1048576']])
+check('and with Command or Control as that layout gives it then, also where it has no Latin letters',(keys(['cmd+z','cmd+shift+z','ctrl+c','cmd+1'],layout=russian),keys(['cmd+c','ctrl+c'],layout=dvorak))==([['key 6 1048576'],['key 6 1179648'],['key 8 262144'],['key 18 1048576']],[['key 8 1048576'],['key 34 262144']]))
+check('a digit that needs Shift is no other shortcut: the key of the number pad, or the one that Shift was asked for',keys(['cmd+a','cmd+3','cmd+shift+3','3'],layout=french)==[['key 12 1048576'],['key 85 1048576'],['key 20 1179648'],['key 85 0']])
+check('a sign that needs Shift is sent with it',[pressed(k)[1:] for k in ['_','cmd+?','cmd+shift+?','+','cmd++']]==[(['key %s'%k],0) for k in ['27 131072','44 1179648','44 1179648','24 131072','24 1179648']])
+check('on another layout with the key it has there',keys(['?','_','cmd++'],layout=german)==[['key 27 131072'],['key 44 131072'],['key 30 1048576']])
+check('a sign the layout does not have is no key, never the one in its US place',[pressed(k,layout=german)[:2] for k in ['[','cmd+[','~']]+[pressed(k,layout=russian)[:2] for k in ['a','option+a']]==[('key',[])]*5)
 check('the keys of the number pad and past f12',[pressed(k)[1] for k in ['cmd+num-plus','num-enter','cmd+f13']]==[['key 69 1048576'],['key 76 0'],['key 105 1048576']])
 media=['volume-up','volume-down','brightness-up','brightness-down','mute','play-pause','play-next','play-previous','keys-light-up','keys-light-down','keys-light-toggle']
 for k,n in zip(media,[0,1,2,3,7,16,17,18,21,22,23]):
@@ -130,6 +145,7 @@ def front(scene,**kw):
 check('an app that does not come to the front gets no key, and the one in front is named',front(two,app='Notes',key='cmd+s')==('front','Trips',False,[]))
 check('nor one that is not there',front(two,app='Nowhere',text='x')==('front','Trips',False,[]))
 check('another app that comes in front stops a text part way',front(dict(two,leaves=1),app='Trips',text='x'*90)==('front','Mail',True,['text '+'x'*18]))
+check('and so does nobody in front',front(dict(two,leaves=1,nobody=1),app='Trips',text='x'*90)==('front',None,True,['text '+'x'*18]))
 check('the window of a picture is named with its number and place, and the list stays good',(lambda r:({k:v for k,v in req('window').items() if k!='id'},act(r).get('status')))(look(quiet)['rows'][0])==(dict(pid=12,title='Trip',app='Trips',frame=[-800,0,800,600],number=7),'changed'))
 check('the window of an app by its name; none and an unknown app are said',(req('window',app='Notes',scene=two).get('pid'),req('window',app='Nots').get('error'),req('window',scene=dict(quiet,closed=1)).get('error'))==(31,'missing','no_window'))
 check('two windows at one place have no number','number' not in req('window',scene=dict(quiet,numbers=[7,8])))
@@ -141,14 +157,19 @@ check('a window that moved, changed its size or closed: nothing is sent',[pic(*w
 check('another window over the place: nothing is sent; one beside it does not matter',(pic((9,0,-500,200,200,200),trip),pic((9,3,-500,200,200,200),trip),pic((9,0,-800,0,100,100),trip))==(('covered',[],0),('covered',[],0),done))
 check('a window that needs a moment to come to the front gets it',pic((9,0,-500,200,200,200),trip,world=dict(leaving=5))==done)
 check('the Dock and the menu bar, as wide as the screen, do not count',pic((9,20,-800,0,1800,800),(8,24,-800,0,800,24),trip)==done)
+dock=(9,20,-800,0,1800,800,5)
+check('but where macOS finds the Dock at the place, nothing is sent: not for a picture nor a control; a bare point goes there',(pic(dock,trip,world=dict(lies=5)),[sends(dict(two,shown=[dock,trip],lies=5),x=-400.0,y=300.0,clicks=1,**kw)[0] for kw in (dict(control=True),{})])==(('covered',[],0),['covered','sent']))
 half=(7,0,-1200,0,800,600);cut=dict(frame=[-1200,0,800,600])
 check('a window partly off the screen: its places on the screen are pressed, the others are not',(pic(half,x=-700.0,**cut),pic(half,x=-1000.0,**cut))==(('sent',['move -700,300','left 1'],0),('off_screen',[],0)))
 check('a window over two displays has places on both',(pic((7,0,-300,0,800,600),frame=[-300,0,800,600],x=-100.0)[0],pic((7,0,-300,0,800,600),frame=[-300,0,800,600],x=200.0)[0])==('sent','sent'))
 check('a click at a point of the screen asks for no window',sends(dict(quiet,shown=[]),x=5000.0,y=5.0,clicks=1)[0]=='sent')
+check('without an app the window of the one in front is read, and with nobody in front that is said',(req('read',scene=dict(two,front=31)).get('pid'),req('read',scene=dict(two,front=0)).get('error'))==(31,'no_app'))
+check('the list of apps marks the one that has the keyboard',[a['front'] for a in req('apps',scene=dict(two,front=31))['apps']]==[False,True,False])
+check('the element that has the keyboard is named',req('input',scene=two,key='tab').get('focus')=='AXTextField')
 check('without an app the keys go to the one in front',sends(dict(two,front=99),key='tab')[0]=='sent')
 time.sleep(.03)
 check('a hand on the Mac stops the switch too',(req('input',scene=dict(two,comes=0,remote=0),app='Notes',key='tab').get('error'),facts()['opened'])==('person',[]))
-check('an unknown key sends nothing, the text before it neither',all(sends(quiet,text='x',key=k)==('key',[],0) for k in ['_','nonsense','hyper+a','cmd+','cmd+shift']))
+check('an unknown key sends nothing, the text before it neither',all(sends(quiet,text='x',key=k)==('key',[],0) for k in ['é','nonsense','hyper+a','cmd+','cmd+shift','']))
 signs=['cmd','ctrl','option','shift']
 combos=['+'.join(m for i,m in enumerate(signs) if n>>i&1) for n in range(1,16)]
 check('every combination of modifiers is up again after its key',all((lambda r:r[0]=='sent' and len(r[1])==1 and r[1][0]!='key 40 0' and r[2]==0)(pressed(c+'+k')) for c in combos))
@@ -215,7 +236,7 @@ s=scene(dict(field,title='From',value=''),dict(field,title='To',value=''),dict(f
 r=look(s)['rows'];walks=facts()['electron']
 got=inspect(r)
 check('a whole form is looked at with one look at its window',[x['token'] for x in got['rows']]==[x['token'] for x in r] and facts()['electron']==walks+1)
-s['nodes'][1]['children']=[2,4]
+s['nodes'][1]['children']=[2,4];s['nodes'].pop(3)
 check('a control that left the window is left out of it',[x['name'] for x in inspect(r,scene=s)['rows']]==['From','Day'] and inspect(r[1:2]).get('error')=='stale')
 for label,change in [('another window in front',dict(win=9)),('a sheet over it',dict(sheet='Review')),('the window closed',dict(closed=1))]:
  s=scene(dict(field,title='From',value=''),dict(field,title='To',value=''));r=look(s)['rows'];n=facts()['writes']
