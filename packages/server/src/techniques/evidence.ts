@@ -8,7 +8,7 @@ import { vectorSearchMany } from '../memory/vector-search.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
 import { toMs } from '../inspect/scope.js';
 import { COVERED_SIMILARITY, coveredJobs } from './distillation.js';
-import { listTechniques, type TechniqueMetadata } from './store.js';
+import { draftDifference, listTechniques, type TechniqueMetadata } from './store.js';
 
 const WINDOW_DAYS = 90;
 const MIN_BAD_TASKS = 3;
@@ -67,16 +67,18 @@ export function worthALook(now = Date.now()): Record<string, string> {
   }));
 }
 
-/** Up to three other techniques, in any state, for nearly the same job: closest first, from the stored vectors. */
-export async function sameJob(id: string): Promise<Array<{ id: string; name: string; state: string }>> {
+/** Up to three other techniques, in any state, for nearly the same job: closest first, from the stored vectors;
+ *  `differs` is what the Trainer said a learned draft does otherwise than that one, which is named past the three too. */
+export async function sameJob(id: string): Promise<Array<{ id: string; name: string; state: string; differs?: string }>> {
   const mine = getDb().prepare("SELECT embedding, dimensions FROM embeddings WHERE source_type = 'technique' AND source_id = ? AND embedding_model = ?")
     .get(id, embeddingModelKey()) as { embedding: Buffer; dimensions: number } | undefined;
   if (!mine) return [];
   const [found] = await vectorSearchMany([new Float32Array(mine.embedding.buffer, mine.embedding.byteOffset, mine.dimensions)], undefined,
-    { kinds: ['technique'], limit: { technique: 4 }, minSimilarity: COVERED_SIMILARITY });
+    { kinds: ['technique'], limit: { technique: Infinity }, minSimilarity: COVERED_SIMILARITY });
+  const said = draftDifference(id);
   const byId = new Map(listTechniques().map((t) => [t.id, t]));
-  return found.technique.filter((hit) => hit.sourceId !== id).slice(0, 3).flatMap((hit) => {
+  return found.technique.filter((hit) => hit.sourceId !== id).filter((hit, i) => i < 3 || hit.sourceId === said?.technique).flatMap((hit) => {
     const t = byId.get(hit.sourceId);
-    return t ? [{ id: t.id, name: t.name, state: t.state }] : [];
+    return t ? [{ id: t.id, name: t.name, state: t.state, ...(said?.technique === t.id && { differs: said.how }) }] : [];
   });
 }

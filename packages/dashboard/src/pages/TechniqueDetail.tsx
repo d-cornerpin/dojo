@@ -14,7 +14,7 @@ interface TechniquePage extends TechniqueData {
   instructions: string | null;
   reviewRevision?: string;
   learnedItems?: Array<{ kind: 'practice' | 'lesson'; text: string }>;
-  sameJob?: Array<{ id: string; name: string; state: string }>;
+  sameJob?: Array<{ id: string; name: string; state: string; differs?: string }>;
   files: Array<{ path: string; size: number; isDirectory: boolean }>;
 }
 
@@ -128,6 +128,7 @@ const TechniqueDetailFor = ({ id }: { id: string | undefined }) => {
           {technique.sameJob.map((t, i) => (
             <span key={t.id}>{i > 0 && ', '}<button type="button" className="link" onClick={() => navigate(`/techniques/${t.id}`)}>{t.name}</button> ({(stateBadge[t.state] ?? stateBadge.draft).label.toLowerCase()})</span>
           ))}. Keep one, or make clear when each is for.
+          {technique.sameJob.filter((t) => t.differs).map((t) => <p key={t.id} className="mt-2 break-words">{`Differs from "${t.name}", as first drafted: ${t.differs}`}</p>)}
         </Note>
       )}
       {activeTab === 'instructions' && <InstructionsTab technique={technique} />}

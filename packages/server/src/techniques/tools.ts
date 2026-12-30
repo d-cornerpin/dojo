@@ -151,6 +151,9 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
   if (learnedFrom && files?.some((f) => insideFolder(path.join(TECHNIQUES_DIR, slugifyTechniqueName(name)), f.path) === null)) {
     return 'Refused: the files of a learned draft stay in its own folder. Give each a plain relative name.';
   }
+  // A difference that names no saved technique is not kept; the draft is.
+  const said = (learnedFrom ? args.differs_from : null) as { technique?: unknown; how?: unknown } | null | undefined;
+  const other = resolveTechniqueRef(String(said?.technique ?? '')), how = String(said?.how ?? '').trim();
 
   try {
     const technique = createTechnique({
@@ -165,6 +168,7 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
       authorAgentId: agentId,
       authorAgentName: agentName,
       learnedFrom,
+      differsFrom: other.ok && how ? { technique: other.id, how } : undefined,
     });
     try { tipOnce('technique', displayName); } catch { /* a tip never fails the work */ }
 

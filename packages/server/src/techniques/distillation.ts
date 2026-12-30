@@ -200,7 +200,8 @@ export async function runDistillationCycle(): Promise<void> {
     const list = lessons.map((l, i) => `${i + 1}. When: ${l.cue}\n   Lesson: ${l.lesson} (task ${l.task_id}, confidence ${l.confidence})${l.close ? `\n   Closest saved technique: "${l.close.name}" (${l.close.id}, ${l.close.state}). Read it first.` : ''}`).join('\n');
     bodies.push(
       `These lessons came from tasks that went badly or that the owner corrected; each says what a technique should have covered:\n${list}\n\n` +
-      `For each: author a DRAFT technique (save_technique with publish: false) for the better procedure, unless the closest saved technique already covers it, in which case leave it alone. When it is for the same job but lacks this, draft its whole procedure with the change in it.`,
+      `For each: author a DRAFT technique (save_technique with publish: false) for the better procedure, unless the closest saved technique already covers it, in which case leave it alone. When it is for the same job but lacks this, draft its whole procedure with the change in it. ` +
+      `Where your draft does something otherwise than that technique, say so in differs_from: technique is its id, how is one plain sentence to the owner with what the draft does and what that technique does. Leave differs_from out when nothing differs.`,
     );
   }
   try {

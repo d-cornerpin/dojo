@@ -74,6 +74,8 @@ export interface CreateTechniqueParams {
   buildProjectId?: string;
   buildSquadId?: string;
   learnedFrom?: string | null;
+  /** What the Trainer said a learned draft does otherwise than a saved technique (its id). */
+  differsFrom?: { technique: string; how: string };
 }
 
 
@@ -164,6 +166,7 @@ function fillNewTechnique(id: string, dirPath: string, fileTargets: Map<string, 
     last_used_at: null,
     build_project_id: params.buildProjectId ?? null,
     build_squad_id: params.buildSquadId ?? null,
+    differs_from: params.differsFrom,
   };
   fs.writeFileSync(path.join(dirPath, 'metadata.json'), JSON.stringify(metadata, null, 2), 'utf-8');
 
@@ -214,6 +217,13 @@ export function getTechniqueDetail(id: string): TechniqueDetail | null {
   const files = getFileTree(technique.directoryPath);
 
   return { ...technique, instructions, files };
+}
+
+/** The difference a learned draft was saved with, from its metadata.json. */
+export function draftDifference(id: string): CreateTechniqueParams['differsFrom'] {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(getTechnique(id)!.directoryPath, 'metadata.json'), 'utf-8')).differs_from;
+  } catch { return undefined; }
 }
 
 export function listTechniques(filters?: {

@@ -2138,6 +2138,7 @@ export const toolDefinitions: ToolDefinition[] = [
           },
         },
         publish: { type: 'boolean', description: 'TRUE = save and publish immediately so other agents can use_technique it. FALSE (default) = save as draft, only usable after a separate publish_technique call. Pass TRUE whenever the user expects the technique to be usable now.' },
+        differs_from: { type: 'object', description: 'Nightly learning only.', properties: { technique: { type: 'string' }, how: { type: 'string' } } },
       },
       required: ['name', 'display_name', 'description', 'instructions'],
     },
