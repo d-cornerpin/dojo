@@ -7,6 +7,7 @@ import { createLogger } from '../logger.js';
 import { sendAlert } from '../services/imessage-bridge.js';
 import { classifyProviderErrorText } from '../agent/provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../agent/stream-patience.js';
+import { injuredSql } from '../agent/error-loop-state.js';
 import { broadcast } from '../gateway/ws.js';
 import { clearAgentLastError, setAgentStatus } from '../agent/agent-status.js';
 import { isDeclaredPatienceText, isTransientProviderError } from './diagnostic.js';
@@ -204,7 +205,7 @@ function maybeRecordProviderPattern(agentId: string): string | null {
       JOIN providers p ON p.id = m.provider_id
       WHERE p.name = ?
         AND a.id != ?
-        AND a.status IN ('error', 'paused') AND instr(COALESCE(a.last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(a.last_error, ''), '[no_model_fits]') != 1
+        AND ${injuredSql('a')}
         AND a.last_error IS NOT NULL
         AND a.last_error_at > datetime('now', '-${lookbackSec} seconds')
     `).all(row.provider_name, agentId) as Array<{ last_error: string }>).filter((p) => isTransientProviderError(p.last_error)).length;
@@ -466,9 +467,9 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
   try {
     const db = getDb();
 
-    const agent = db.prepare('SELECT id, name, status, classification, last_error FROM agents WHERE id = ?')
+    const agent = db.prepare(`SELECT id, name, status, classification, last_error FROM agents a WHERE id = ? AND ${injuredSql('a')}`)
       .get(agentId) as { id: string; name: string; status: string; classification: string; last_error: string | null } | undefined;
-    if (!agent || (agent.status !== 'error' && agent.status !== 'paused')) {
+    if (!agent) {
       logger.debug('Agent recovered before healer notification fired, skipping', { agentId });
       return;
     }
@@ -777,16 +778,13 @@ function auditSessionResetBypass(
 
 /**
  * Called at server startup to pick up agents injured before a restart: timers are lost on restart, so scan the DB
- * for error/paused agents and schedule Healer notifications for each.
+ * for injured agents (a crash can leave `last_error` NULL) and schedule Healer notifications for each.
  */
 export function rehydrateInjuredAgents(): void {
   try {
     const db = getDb();
-    // No last_error filter: error/paused is itself the durable record that a dispatch is owed, and a crash can leave
-    // a NULL last_error.
     const injured = db.prepare(`
-      SELECT id, last_error, recovery_attempts FROM agents
-      WHERE status IN ('error', 'paused') AND instr(COALESCE(last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(last_error, ''), '[no_model_fits]') != 1  -- a parked agent is not an injury
+      SELECT id, last_error, recovery_attempts FROM agents a WHERE ${injuredSql('a')}
     `).all() as Array<{ id: string; last_error: string | null; recovery_attempts: number | null }>;
 
     if (injured.length > 0) {

@@ -48,27 +48,27 @@ export function recordErrorInWindow(agentId: string, nowMs: number = Date.now())
 }
 
 /** On a trip: keep the decision, clear the working state. The `'error'` rows go; one `'paused'`
- *  row stays with the numbers the decision was made on, the durable answer to why it paused. */
+ *  row stays with the numbers the decision was made on, the durable answer to why it paused.
+ *  Throws when it cannot be written; the caller's transaction then takes the pause back. */
 export function noteErrorLoopPause(agentId: string, window: ErrorLoopWindow, nowMs: number = Date.now()): void {
-  try {
-    const db = getDb();
-    db.transaction(() => {
-      db.prepare(
-        "INSERT INTO error_loop_state (agent_id, kind, at_ms, detail) VALUES (?, 'paused', ?, ?)",
-      ).run(agentId, nowMs, JSON.stringify({
-        errorCount: window.count,
-        windowMs: ERROR_LOOP_WINDOW_MS,
-        threshold: ERROR_LOOP_THRESHOLD,
-        firstErrorAtMs: window.firstAtMs,
-      }));
-      db.prepare("DELETE FROM error_loop_state WHERE agent_id = ? AND kind = 'error'").run(agentId);
-    })();
-  } catch (err) {
-    logger.error('error-loop pause evidence could not be written', {
-      agentId, error: err instanceof Error ? err.message : String(err),
-    }, agentId);
-  }
+  const db = getDb();
+  db.prepare(
+    "INSERT INTO error_loop_state (agent_id, kind, at_ms, detail) VALUES (?, 'paused', ?, ?)",
+  ).run(agentId, nowMs, JSON.stringify({
+    errorCount: window.count,
+    windowMs: ERROR_LOOP_WINDOW_MS,
+    threshold: ERROR_LOOP_THRESHOLD,
+    firstErrorAtMs: window.firstAtMs,
+  }));
+  db.prepare("DELETE FROM error_loop_state WHERE agent_id = ? AND kind = 'error'").run(agentId);
 }
+
+/** Paused by a trip that still stands. Any other pause was made on purpose or is a park. */
+export const trippedSql = (a: string): string => `(${a}.status = 'paused' AND EXISTS (SELECT 1 FROM error_loop_state e
+  WHERE e.agent_id = ${a}.id AND e.kind = 'paused' AND e.owner_card_closed_at IS NULL))`;
+
+/** Stopped by a fault: the one answer to "is this agent injured". */
+export const injuredSql = (a: string): string => `(${a}.status = 'error' OR ${trippedSql(a)})`;
 
 /** A clean turn ends the loop: the window is emptied, the evidence is not. */
 export function clearErrorLoop(agentId: string): void {

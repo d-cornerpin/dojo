@@ -196,9 +196,8 @@ describe('T10 Step 2 — direction of error: an unreadable spine never pauses an
     expect(w).toEqual({ count: 0, firstAtMs: null, tripped: false });
   });
 
-  it('the writers fail soft too, rather than throwing into the error path', () => {
+  it('clearing the window fails soft too, rather than throwing into the turn', () => {
     mockDb.current!.exec('DROP TABLE error_loop_state');
     expect(() => clearErrorLoop(AGENT)).not.toThrow();
-    expect(() => noteErrorLoopPause(AGENT, { count: 5, firstAtMs: T0, tripped: true })).not.toThrow();
   });
 });

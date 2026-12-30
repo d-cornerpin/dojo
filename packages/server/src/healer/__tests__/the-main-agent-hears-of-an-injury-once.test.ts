@@ -29,6 +29,7 @@ import { deliverA2AMessage } from '../../agent/a2a-transport.js';
 const db = (): Database.Database => mockDb.current!;
 const injure = async (status: 'error' | 'paused'): Promise<void> => {
   db().prepare("UPDATE agents SET status = ?, recovery_attempts = 0 WHERE id = 'ag'").run(status);
+  if (status === 'paused') db().prepare("INSERT INTO error_loop_state (agent_id, kind, at_ms) VALUES ('ag', 'paused', 1)").run();
   onAgentInjured('ag', 'tool_result malformed');
   await vi.runAllTimersAsync();
 };

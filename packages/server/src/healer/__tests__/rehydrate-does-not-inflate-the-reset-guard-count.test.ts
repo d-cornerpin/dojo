@@ -54,6 +54,7 @@ function seed(db: Database.Database, opts: { status: 'error' | 'paused'; recover
   db.prepare(
     `INSERT INTO agents (id, name, status, last_error, recovery_attempts) VALUES (?, 'Courier', ?, ?, ?), (?, 'Healer', 'idle', NULL, 0)`,
   ).run(AGENT, opts.status, PATIENCE_LAST_ERROR, opts.recoveryAttempts ?? 0, HEALER);
+  if (opts.status === 'paused') db.prepare("INSERT INTO error_loop_state (agent_id, kind, at_ms) VALUES (?, 'paused', 1)").run(AGENT);
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('healer_agent_id', ?)").run(HEALER);
 }
 

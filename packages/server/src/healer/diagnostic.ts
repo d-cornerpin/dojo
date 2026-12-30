@@ -9,6 +9,7 @@ import { getBudgets } from '../costs/budget.js';
 import { getDailySpend } from '../costs/tracker.js';
 import { createLogger } from '../logger.js';
 import { classifyProviderErrorText } from '../agent/provider-error.js';
+import { injuredSql } from '../agent/error-loop-state.js';
 import { v4 as uuidv4 } from 'uuid';
 import { getRecurringToolErrors } from './recurring-tool-errors.js';
 import { collect } from './collect-guard.js';
@@ -60,12 +61,10 @@ function getAgentStatusAnomalies(): DiagnosticItem[] {
   const db = getDb();
   const items: DiagnosticItem[] = [];
 
-  // Agents in error or paused state; dormant agents (no activity in 7+ days) are skipped to avoid
+  // Injured agents; dormant agents (no activity in 7+ days) are skipped to avoid
   // false alarms from old test groups or paused projects.
   const troubled = db.prepare(`
-    SELECT id, name, status, updated_at FROM agents
-    WHERE status IN ('error', 'paused')
-      AND status != 'terminated' AND instr(COALESCE(last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(last_error, ''), '[no_model_fits]') != 1  -- a parked agent is not an injury
+    SELECT a.id, a.name, a.status, a.updated_at FROM agents a WHERE ${injuredSql('a')}
   `).all() as Array<{ id: string; name: string; status: string; updated_at: string }>;
 
   // From the one stuck-threshold table (7 days).

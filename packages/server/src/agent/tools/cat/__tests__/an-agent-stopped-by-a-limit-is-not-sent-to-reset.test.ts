@@ -35,6 +35,7 @@ describe('an agent stopped by a limit is not sent to reset', () => {
 
   it('an agent paused by an error loop is still to be reset', async () => {
     pause('the same call failed five times');
+    doneDb().prepare("INSERT INTO error_loop_state (agent_id, kind, at_ms) VALUES (?, 'paused', 1)").run(WORKER);
     expect((await call(MAIN, 'list_agents', {})).content).toContain('1 agent(s) injured/paused. Use reset_session');
   });
 });
