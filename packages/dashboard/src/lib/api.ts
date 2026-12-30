@@ -1438,10 +1438,14 @@ export const getRouterStats = async (
 
 // ── Screen Share ──
 
+/** Whether the Mac account of the live view is saved, and whether the Mac still takes it. */
+export type MacSignIn = 'none' | 'saved' | 'refused';
+
 export interface ScreenShareStatus {
   enabled: boolean;
   managedByDojo: boolean;
   running: boolean;
+  macSignIn: MacSignIn;
   restartStrands: boolean | null;
 }
 
@@ -1465,7 +1469,7 @@ export const disableScreenShare = () =>
 // Saved VNC password (opt-in auto-fill). The dojo stores it encrypted only if
 // the user checks "Save password" and the connection succeeds.
 export const getSavedVncPassword = () =>
-  request<{ password: string | null }>('/screen-share/vnc-password');
+  request<{ password: string | null; macSignIn: MacSignIn }>('/screen-share/vnc-password');
 
 export const saveVncPassword = (password: string) =>
   request<{ saved: boolean }>('/screen-share/vnc-password', {
@@ -1475,6 +1479,12 @@ export const saveVncPassword = (password: string) =>
 
 export const forgetVncPassword = () =>
   request<{ saved: boolean }>('/screen-share/vnc-password', { method: 'DELETE' });
+
+export const saveMacAccount = (username: string, password: string) =>
+  request<{ macSignIn: MacSignIn }>('/screen-share/mac-account', { method: 'POST', body: JSON.stringify({ username, password }) });
+
+export const removeMacAccount = () =>
+  request<{ macSignIn: MacSignIn }>('/screen-share/mac-account', { method: 'DELETE' });
 
 
 // ── Canvas (right dock) ──

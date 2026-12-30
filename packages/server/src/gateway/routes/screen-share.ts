@@ -1,4 +1,4 @@
-// Screen Share routes (JWT-protected via the mount): status, enable, disable, saved VNC password.
+// Screen Share routes (JWT-protected via the mount): status, enable, disable, saved VNC password, the Mac's sign-in.
 
 import { Hono } from 'hono';
 import { createLogger } from '../../logger.js';
@@ -9,6 +9,8 @@ import {
   saveVncPassword,
   getSavedVncPassword,
   clearSavedVncPassword,
+  setMacAccount,
+  macSignIn,
 } from '../../screen-share/manager.js';
 
 const logger = createLogger('screen-share-routes');
@@ -41,9 +43,9 @@ screenShareRouter.post('/disable', async (c) => {
   }
 });
 
-// GET /vnc-password (the saved password or null, for auto-fill; empty unless the user opted in)
+// GET /vnc-password (the saved password or null, for auto-fill; and whether the Mac's sign-in is saved)
 screenShareRouter.get('/vnc-password', (c) => {
-  return c.json({ ok: true, data: { password: getSavedVncPassword() } });
+  return c.json({ ok: true, data: { password: getSavedVncPassword(), macSignIn: macSignIn() } });
 });
 
 // POST /vnc-password (save after a successful connect)
@@ -59,6 +61,21 @@ screenShareRouter.post('/vnc-password', async (c) => {
 screenShareRouter.delete('/vnc-password', (c) => {
   clearSavedVncPassword();
   return c.json({ ok: true, data: { saved: false } });
+});
+
+// POST /mac-account (kept sealed for the bridge; no route gives it back)
+screenShareRouter.post('/mac-account', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const password = body?.password, username = typeof body?.username === 'string' ? body.username.trim() : '';
+  const fits = (v: unknown): v is string => typeof v === 'string' && v !== '' && Buffer.byteLength(v) < 64;   // macOS's own limit here
+  if (!fits(username) || !fits(password)) return c.json({ ok: false, error: 'Enter the Mac user name and password, each shorter than 64 characters.' }, 400);
+  setMacAccount({ username, password });
+  return c.json({ ok: true, data: { macSignIn: macSignIn() } });
+});
+
+screenShareRouter.delete('/mac-account', (c) => {
+  setMacAccount('none');
+  return c.json({ ok: true, data: { macSignIn: macSignIn() } });
 });
 
 export { screenShareRouter };

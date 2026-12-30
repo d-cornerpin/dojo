@@ -82,7 +82,7 @@ it('says for the first seconds, until he takes control, that the Mac may ask him
   vi.useFakeTimers();
   try {
     expect(line()).toBeNull();
-    act(() => FakeRfb.last.fire('connect'));
+    act(() => { FakeRfb.last.fire('credentialsrequired', { types: ['password'] }); FakeRfb.last.fire('connect'); });
     expect(line()).toBeTruthy();
     act(() => { vi.advanceTimersByTime(15_000); });
     expect(line()).toBeNull();

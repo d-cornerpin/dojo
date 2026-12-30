@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import RFB from '@novnc/novnc/core/rfb.js';
 import { useRightDock } from './RightDockProvider';
-import { getSavedVncPassword, saveVncPassword, forgetVncPassword } from '../lib/api';
+import { type MacSignIn, getSavedVncPassword, saveVncPassword, forgetVncPassword } from '../lib/api';
 import { LOW, useViewport } from '../hooks/useViewport';
 import { holdKey, letGo, pressKey, showArrow, trackpad } from '../lib/mac-view';
 import { Button, Check, Icon, Note, Loading } from './ui';
 
 // Live view of the agent's Mac screen in the right dock. Connects to the JWT-
 // gated VNC bridge (/api/screen/vnc) and renders with noVNC. View-only by
-// default; "Take control" enables mouse/keyboard. The user enters the VNC
-// password set on the Mac (the second factor); they can opt to save it (stored
-// encrypted in the vault), and a saved password is auto-filled on later connects.
+// default; "Take control" enables mouse/keyboard. With the Mac's sign-in saved in
+// Settings the bridge signs in and nothing is asked here. Else the user enters the VNC
+// password set on the Mac; they can opt to save it (stored encrypted in the vault),
+// and a saved password is auto-filled on later connects.
 //
 // Zoom + pan: noVNC always runs scaleViewport (so it owns the scale and input
 // mapping stays correct). We size the noVNC target to framebuffer × zoom inside
@@ -21,6 +22,11 @@ type ViewerStatus = 'connecting' | 'credential' | 'connected' | 'disconnected' |
 
 const CONNECT_TIMEOUT_MS = 20_000;
 const LOGIN_LINE_MS = 15_000;
+// Why the view may show the Mac's login screen, and what ends that.
+const SIGN_IN_LINE: Partial<Record<MacSignIn, string>> = {
+  none: "Save the Mac's sign-in in Settings, Security to see its desktop here.",
+  refused: 'The Mac refused the saved sign-in. Enter it again in Settings, Security to see its desktop here.',
+};
 const ZOOM_STEP = 1.5;
 const ZOOM_MAX = 16;
 // What a Mac needs and a phone's keyboard lacks; Return and the way to erase are on every phone's own.
@@ -58,6 +64,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
   const [command, setCommand] = useState(false);
   const fieldRef = useRef<HTMLInputElement | null>(null);
   const [loginLine, setLoginLine] = useState(false);
+  const [macSignIn, setMacSignIn] = useState<MacSignIn>();
   const [needsUsername, setNeedsUsername] = useState(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -133,7 +140,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
     pendingSaveRef.current = null;
     setError(''); setControlling(false); setButtons(true); setStatus('connecting');
 
-    let cancelled = false;
+    let cancelled = false, asked = false;
     let ro: ResizeObserver | null = null;
 
     const start = async () => {
@@ -142,7 +149,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
       let saved: string | null = null;
       try {
         const res = await getSavedVncPassword();
-        if (res.ok) saved = res.data.password;
+        if (res.ok) { saved = res.data.password; setMacSignIn(res.data.macSignIn); }
       } catch { /* treat as no saved password */ }
       if (cancelled) return;
       savedPasswordRef.current = saved;
@@ -171,8 +178,8 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
         if (cancelled) return; // a closing old connection must not disturb the current one
         clearTimer();
         connectedRef.current = true;
-        // macOS may answer with its login screen, and nothing it sends says so.
-        setLoginLine(true);
+        // To a password that names no user macOS may answer with its login screen, and nothing it sends says so.
+        setLoginLine(asked);
         timerRef.current = setTimeout(() => setLoginLine(false), LOGIN_LINE_MS);
         setStatus('connected');
         setError('');
@@ -203,6 +210,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
       rfb.addEventListener('credentialsrequired', (ev: Event) => {
         if (cancelled) return; // a closing old connection must not disturb the current one
         clearTimer();
+        asked = true;
         const types = (ev as CustomEvent).detail?.types;
         const wantsUsername = Array.isArray(types) ? types.includes('username') : true;
         setNeedsUsername(wantsUsername);
@@ -373,6 +381,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
     <Button small kind={typing ? 'main' : 'quiet'} aria-pressed={typing} tip="Type on the Mac with this phone's keyboard"
       onClick={() => typing ? fieldRef.current?.blur() : fieldRef.current?.focus()}>Keyboard</Button>
   );
+  const signInLine = macSignIn && SIGN_IN_LINE[macSignIn];
   const showCancel = status === 'connecting' || status === 'credential';
 
   // A view that opened by itself never covers the chat: it fills the screen once he keeps it or takes control.
@@ -417,13 +426,14 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
           {showCancel && <Button kind="word" small onClick={cancel}>Cancel</Button>}
         </div>
         {status === 'connected' && loginLine && (
-          <p className="t-desc w-full">If the Mac shows its login screen, sign in there with your Mac account.</p>
+          <p className="t-desc w-full">If the Mac shows its login screen, sign in there with your Mac account. {signInLine}</p>
         )}
       </div>
 
       {status === 'credential' && (
         <form onSubmit={submit} className="flex flex-col items-start gap-2 p-3">
           <p className="t-body text-ink-2">Enter the screen-sharing password set on this Mac.</p>
+          {signInLine && <p className="t-desc">{signInLine}</p>}
           {error && <Note kind="error">{error}</Note>}
           {needsUsername && (
             <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus={!automatic} placeholder="Username" aria-label="Username" autoComplete="off" />

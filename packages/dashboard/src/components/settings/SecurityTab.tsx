@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useAuth } from '../../hooks/useAuth';
+import { MacSignInCard } from './MacSignInCard';
 import { SudoCard } from './SudoCard';
 import { Button, Cards, Field, FoldCard, LoadFailed, Loading, Note } from '../ui';
 
@@ -77,6 +78,7 @@ export const SecurityTab = () => {
       </div>
     </FoldCard>
     <SudoCard />
+    <MacSignInCard />
     <FoldCard
       name="Change password"
       control={<Button small onClick={() => void signOut()}>Sign out</Button>}

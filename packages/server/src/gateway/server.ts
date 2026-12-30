@@ -162,8 +162,8 @@ export function createServer() {
   }));
 
   // Screen-share VNC bridge, binary WebSocket piped to local Screen Sharing
-  // (TCP 5900). JWT-gated and gated on the feature being enabled; noVNC does the
-  // VNC auth handshake (second factor). See screen-share/bridge.ts.
+  // (TCP 5900). JWT-gated and gated on the feature being enabled.
+  // See screen-share/bridge.ts.
   app.get('/api/screen/vnc', upgradeWebSocket((c) => {
     const token = requestToken(c);
     const bridge = createVncBridge(token);

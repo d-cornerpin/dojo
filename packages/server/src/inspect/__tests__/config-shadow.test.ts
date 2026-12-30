@@ -18,6 +18,8 @@ const { runMigrations } = await import('../../db/migrations.js');
 const { sql } = await import('../sql.js');
 const turnState = await import('../../agent/turn-state.js');
 const cap = await import('../../agent/effects/capability.js');
+const { setMacAccount } = await import('../../screen-share/manager.js');
+const { state } = await import('../state.js');
 runMigrations();
 {
   const db = connection.getDb();
@@ -42,6 +44,13 @@ describe('config values are blanked at the source', () => {
     expect(out).toContain('dark'); expect(out).toContain('light');
     expect(out).not.toContain(SECRET);
     expect(out).toContain('<redacted-credential>');
+  });
+  it('shows of the saved Mac sign-in only that the row is there, sealed or not', async () => {
+    setMacAccount({ username: 'casey-example', password: SECRET });
+    for (const out of [await q("select key, value from config where key like 'screen_share%'"), state()]) {
+      expect(out).toMatch(/screen_share_mac_password:?\s+<redacted-credential>/);
+      for (const part of ['casey', SECRET, 'dojo.v1.']) expect(out).not.toContain(part);
+    }
   });
   it.each([
     ['plain select without the key', "select value from config where key like '%api_key%'"],

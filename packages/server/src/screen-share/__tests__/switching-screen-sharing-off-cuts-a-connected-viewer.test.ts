@@ -13,7 +13,7 @@ vi.mock('node:child_process', () => ({ execFile: (...args: unknown[]) => (args.a
 vi.mock('jsonwebtoken', () => ({ default: { verify: () => ({ userId: 'admin' }) } }));
 vi.mock('../../db/connection.js', () => ({ getDb: () => ({ prepare: () => ({ get: () => ({ value: '0' }) }) }) }));
 const enabled = { value: true };
-vi.mock('../../config/config-value.js', () => ({ setConfigValue: vi.fn() }));
+vi.mock('../../config/config-value.js', () => ({ getConfigValue: () => null, setConfigValue: vi.fn() }));
 vi.mock('../manager.js', async (orig) => ({
   ...(await orig<typeof import('../manager.js')>()),
   isScreenShareEnabled: () => enabled.value,
