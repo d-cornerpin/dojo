@@ -4,6 +4,7 @@
 // unsent. The decision model is a scripted fetch that never answers.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import os from 'node:os';
 
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../db/connection.js', () => ({
@@ -18,7 +19,7 @@ import { __forgetResidencyForTests, decideTimeoutMs, LARGEST_TURN_CALL } from '.
 import { deliverableJudged } from '../v2/classifiers/inbound-routing.js';
 import { installDecisionModel } from './decision-fake.js';
 
-beforeEach(() => { mockDb.current = new Database(':memory:'); runMigrations(mockDb.current); installDecisionModel(mockDb.current); __forgetResidencyForTests(); });
+beforeEach(() => { vi.spyOn(os, 'totalmem').mockReturnValue(32 * 2 ** 30); mockDb.current = new Database(':memory:'); runMigrations(mockDb.current); installDecisionModel(mockDb.current); __forgetResidencyForTests(); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); mockDb.current?.close(); mockDb.current = null; });
 
 describe('a decision past its timeout', () => {

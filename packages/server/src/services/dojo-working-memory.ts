@@ -47,9 +47,12 @@ export function writerAssignedSummaries(): boolean {
 }
 
 /** How long the writer stays after a job: for ever where there is room; on a small Mac, longer while an agent may answer with it. */
-export function writerKeepAlive(assigned = writerAssignedSummaries()): -1 | '30m' | '5m' {
-  return os.totalmem() > STANDARD_FLOOR_BYTES ? -1 : assigned ? '30m' : '5m';
+export function writerKeepAlive(assigned = writerAssignedSummaries()): -1 | `${number}m` {
+  return os.totalmem() > STANDARD_FLOOR_BYTES ? -1 : assigned ? `${SMALL_MAC_REST_MINUTES}m` : '5m';
 }
+export const SMALL_MAC_REST_MINUTES = 30;
+/** The decision model stays as long as a writer that an agent may answer with. */
+export const decisionKeepAlive = (): ReturnType<typeof writerKeepAlive> => writerKeepAlive(true);
 
 /** The writer's reserved room in tokens: the summary window if summaries are assigned to it, else the smallest. */
 export async function writerReservedWindowTokens(configuredNumCtx: number | null, assigned = writerAssignedSummaries()): Promise<number> {

@@ -48,7 +48,7 @@ describe('lifetime sent', () => {
       await call('m-writer', 'agent_turn'); expect(o.bodies.at(-1)!.body.keep_alive).toBeUndefined();
       await call('m-agent', 'ask_title'); expect(o.bodies.at(-1)!.body.keep_alive).toBeUndefined();  // another local model
       await decide({ message: 'x' }, { q: { type: 'noul', instructions: 'Is it?' } }, { purpose: 't' });
-      expect(o.bodies.at(-1)!.body).toMatchObject({ model: DECIDER, keep_alive: -1 });
+      expect(o.bodies.at(-1)!.body).toMatchObject({ model: DECIDER, keep_alive: gib > 16 ? -1 : '30m' });
     });
   }
 });

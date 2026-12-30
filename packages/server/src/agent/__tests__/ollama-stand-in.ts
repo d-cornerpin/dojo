@@ -62,7 +62,8 @@ export class StandIn {
       }
     } finally { this.busy = false; }
   }
-  async start(): Promise<void> {
+  /** `port` 0 takes any free one; a taken port rejects. */
+  async start(port = 0): Promise<void> {
     this.server = http.createServer((req, res) => {
       let raw = ''; req.on('data', (c) => { raw += String(c); }); req.on('end', () => {
         const path = req.url ?? ''; const body = raw ? JSON.parse(raw) : {};
@@ -84,7 +85,7 @@ export class StandIn {
         });
       });
     });
-    await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', r));
+    await new Promise<void>((r, taken) => { this.server.once('error', taken); this.server.listen(port, '127.0.0.1', r); });
     this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
   async stop(): Promise<void> { for (const r of this.loaded.values()) clearTimeout(r.timer); this.server.closeAllConnections(); await new Promise<void>((r) => this.server.close(() => r())); }

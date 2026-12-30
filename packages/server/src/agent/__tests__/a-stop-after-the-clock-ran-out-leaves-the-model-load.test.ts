@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import os from 'node:os';
 
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../db/connection.js', () => ({
@@ -20,6 +21,7 @@ const ask = (which: number, agentId: string) =>
 
 let sent = 0, cut = 0;
 beforeEach(() => {
+  vi.spyOn(os, 'totalmem').mockReturnValue(32 * 2 ** 30);
   mockDb.current = new Database(':memory:');
   runMigrations(mockDb.current);
   installDecisionModel(mockDb.current);

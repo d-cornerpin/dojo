@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import os from 'node:os';
 
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../db/connection.js', () => ({
@@ -20,6 +21,7 @@ import { installDecisionModel } from './decision-fake.js';
 const ask = (which: number) => decide({ which }, { q: { type: 'noul', instructions: 'q?' } } satisfies Record<string, Question>, { purpose: 'probe', agentId: 'a' });
 const busy = () => getOllamaLock().localBusy('local');
 beforeEach(() => {
+  vi.spyOn(os, 'totalmem').mockReturnValue(32 * 2 ** 30);
   mockDb.current = new Database(':memory:');
   runMigrations(mockDb.current);
   installDecisionModel(mockDb.current);

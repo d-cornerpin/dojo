@@ -4,6 +4,7 @@
 // Every /v1/systemone call is a scripted fetch: no real model is asked.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import os from 'node:os';
 
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../db/connection.js', () => ({
@@ -49,7 +50,7 @@ function install(): void {
     VALUES ('m-decision', 'ollama-local', ?, ?, '["decision"]', 262144, 0, 0, 1)`).run(STANDARD_DECISION_MODEL.tag, STANDARD_DECISION_MODEL.tag);
 }
 
-beforeEach(() => {
+beforeEach(() => { vi.spyOn(os, 'totalmem').mockReturnValue(32 * 2 ** 30);
   mockDb.current = new Database(':memory:');
   runMigrations(mockDb.current);
   calls.length = 0;
