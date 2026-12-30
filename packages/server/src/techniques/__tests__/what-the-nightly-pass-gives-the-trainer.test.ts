@@ -150,4 +150,11 @@ describe('what the nightly pass gives the Trainer', () => {
     expect(sent[0]).toContain('Matched by invoice number');
     expect(sent[0]).not.toContain('unrelated chat');
   });
+
+  it('asks once that every example be made up, taking nothing from a run', async () => {
+    for (let i = 0; i < 3; i++) done(`e${i}`, 'Compare supplier invoices');
+    lesson('a', 'case 1');
+    await runDistillationCycle();
+    expect(sent[0].split('Make every example and counterexample up: take no value, count or wording of it from a run.')).toHaveLength(2);
+  });
 });
