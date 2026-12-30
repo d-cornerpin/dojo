@@ -11,6 +11,7 @@ import { bubble, PERSON_INBOUND, ROW_COLS, ownerWords } from '../tracker/owner-w
 import { agentUploadDir } from '../gateway/upload-store.js';
 import { sharedFileIdOf } from '../agent/tools/util.js';
 import { broadcast } from '../gateway/ws.js';
+import { isScreenShareEnabled } from '../screen-share/manager.js';
 import { OWNER_ID } from '../work/done/record.js';
 import { answeredAt, doneAt, waitsOnOwner, type OwnerTask } from '../work/owner-task.js';
 import { OWNER_TASK } from '../work/store.js';
@@ -141,7 +142,7 @@ function toItems(rows: Array<{ row: Row; files: ActivityFile[] }>): ActivityItem
     repliedAt: replied.get(r.id) ?? (r.own ? null : answeredAt(r.id)), doneAt: doneAt(r.id),
     ...(r.asks && { asks: { questions: r.asks.map((q) => q.question), channel: r.asks[0].channel } }),
     ...r.asks?.filter((q) => q.hand === 'browser').map((q) => ({ browser: { id: q.id, reason: q.question } }))[0],
-    ...(r.asks?.some((q) => q.hand === 'mac') && { mac: true }),
+    ...(r.asks?.some((q) => q.hand === 'mac') && { mac: { live: isScreenShareEnabled() } }),
   }));
 }
 

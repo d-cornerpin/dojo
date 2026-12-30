@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { plainWords, stripVoiceMarkers, type ActivityFile, type ActivityItem } from '@dojo/shared';
 import { getChatHistory } from '../lib/api';
 import { askedBy, waitingForReply } from '../lib/channel-display';
@@ -61,9 +62,11 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onRe
     {browser && <Button small kind="main" onClick={()=>{onSeen();dock.open({kind:'browser',agentId:item.agentId,request:browser.id});}}>
       <Icon name="globe" small/>Continue in browser
     </Button>}
-    {mac && <Button small kind="main" onClick={onReturn}>Return to agent</Button>}
+    {mac?.live && <Button small kind="main" onClick={() => { onSeen(); dock.open({ kind: 'screen' }); }}><Icon name="screen" small />Open the Mac</Button>}
+    {mac && <Button small kind={mac.live ? 'quiet' : 'main'} onClick={() => { window.dispatchEvent(new Event('dojo-mac-returned')); onReturn(); }}>Return to agent</Button>}
     {asks.questions.length > Number(!!browser) + Number(!!mac) && <>{!open && <Button small kind={browser || mac ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}
     <span className="t-desc">{untold ? `${askedBy(asks.channel)}: ${untold}` : browser ? askedBy(asks.channel) : waitingForReply(asks.channel)}</span>
+    {mac && !mac.live && <p className="t-desc w-full">To open this Mac here, turn on Screen Sharing in <Link to="/settings?tab=integrations" className="link">Settings, Integrations</Link>.</p>}
   </div>;
   return (
     <article ref={row} id={`activity-${item.id}`} className={open ? 'arrival arrival--open' : 'arrival'}>

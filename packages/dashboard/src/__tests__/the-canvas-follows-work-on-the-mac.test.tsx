@@ -37,8 +37,8 @@ const start = async (show = true) => {
   if (show) await screen.findByText('Canvas read');
   return view;
 };
-const work = (runId: string, active = true) => act(() => Socket.last.onmessage({
-  data: JSON.stringify({ type: 'screen:work', agentId: 'main', runId, active }),
+const work = (runId: string, active = true, agentId = 'main', agentName = 'Kai') => act(() => Socket.last.onmessage({
+  data: JSON.stringify({ type: 'screen:work', agentId, agentName, runId, active }),
 }));
 let hidden = false;
 const hide = (value: boolean) => {
@@ -72,6 +72,14 @@ it('follows another agent in view-only mode over the same document and leaves ty
   expect(viewer.disconnected).toBe(true);
   expect(screen.getByTitle('Notes')).toBe(frame);
   expect(setCanvasStatus).not.toHaveBeenCalled();
+});
+
+it('names each agent that gets the Mac, also one that is not the agent on the page', async () => {
+  await start();
+  work('one');
+  expect(screen.getByText('Kai is using the Mac')).toBeTruthy();
+  work('one', true, 'other', 'Noor');
+  expect(screen.getByText('Noor is using the Mac')).toBeTruthy();
 });
 
 it('can dismiss and recall one run, ignores a late end, then follows the next run', async () => {

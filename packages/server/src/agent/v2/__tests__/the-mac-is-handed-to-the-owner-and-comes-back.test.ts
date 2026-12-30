@@ -23,6 +23,7 @@ const { runMigrations } = await import('../../../db/migrations.js');
 const { submitUserMessage } = await import('../../../gateway/routes/chat.js');
 const { activityRouter } = await import('../../../gateway/routes/activity.js');
 const { clearPlatformConfigCache } = await import('../../../config/platform.js');
+const { setConfigValue } = await import('../../../config/config-value.js');
 const { installJudgment } = await import('../../decision-hooks.js');
 const { listActivity } = await import('../../../services/activity.js');
 const { endOwnerTasksOf } = await import('../../../work/owner-task.js');
@@ -76,7 +77,7 @@ afterAll(() => { closeHelper(); vi.unstubAllEnvs(); fs.rmSync(home, { recursive:
 
 it('stands in Activity as one question with its Return, which calls the agent once to go on', async () => {
   await handedOver();
-  expect(waiting().map((i) => [i.asks!.questions, i.mac, i.browser])).toEqual([[[REASON], true, undefined]]);
+  expect(waiting().map((i) => [i.asks!.questions, i.mac, i.browser])).toEqual([[[REASON], { live: false }, undefined]]);
   const { id } = waiting()[0];
   expect((await back('another')).status).toBe(404);
   expect((await back(id)).status).toBe(200);
@@ -87,6 +88,14 @@ it('stands in Activity as one question with its Return, which calls the agent on
   const [view] = await turn(call('state'), { content: 'The statement is saved.' });
   expect(view).toContain('City');
   expect(view).not.toContain('hand-over');
+});
+
+it('its message says whether the Mac can be opened here: only while Screen Sharing is on in the Dojo', async () => {
+  await handedOver();
+  const live = async () => ((await (await activityRouter.request('/?filter=yours')).json()) as { data: { items: Array<{ mac?: { live: boolean } }> } }).data.items.map((i) => i.mac);
+  expect(await live()).toEqual([{ live: false }]);
+  setConfigValue('screen_share_enabled', 'true');
+  expect(await live()).toEqual([{ live: true }]);
 });
 
 it('an open hand-over never refuses the main agent: each call goes through at once with one line, also under his hand', async () => {
@@ -163,7 +172,7 @@ it('a restart leaves it standing, and Return still calls the agent', async () =>
   await handedOver();
   reopenDesk();
   recoverBrowserRequests();
-  expect(waiting().map((i) => i.mac)).toEqual([true]);
+  expect(waiting().map((i) => i.mac)).toEqual([{ live: false }]);
   expect((await back()).status).toBe(200);
   recoverBrowserRequests();   // a second restart, before the agent looked
   expect(returns().map((r) => r.content)).toEqual([expect.stringMatching(/The owner gave the Mac back/)]);

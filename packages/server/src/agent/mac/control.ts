@@ -5,7 +5,6 @@ import { tookBack, watch } from '../surface/late.js';
 import { type Named, screenRead } from '../surface/picture.js';
 import { recordAct } from '../surface/receipt.js';
 import { type Row, Surface, SurfaceFault, label, nextRef } from '../surface/list.js';
-import { actingOnScreen } from '../../screen-share/work.js';
 import { isPrimaryAgent } from '../../config/platform.js';
 import { getEffectiveVisionModel } from '../../services/vision-model.js';
 import { bounded } from '../browser/control.js';
@@ -333,11 +332,7 @@ async function take(id: string, a: MacAction, stop: AbortController): Promise<st
     return 'This Mac is with the owner, and the request stands in their Activity, so open no task for it. Tell them in one reply what to finish, and to press Return to agent in Activity. Then end your turn: you are called when they do.';
   }
   const acts = !macLooks(a);
-  const go = async (moved = false) => {
-    const note = beside(id, acts);
-    if (acts) actingOnScreen(id);
-    return note + await perform(id, a, stop.signal, moved);
-  };
+  const go = async (moved = false) => beside(id, acts) + await perform(id, a, stop.signal, moved);
   if (acts) beside(id, acts);   // refused before it takes a place in the line
   return a.action === 'apps' || a.action === 'display' ? go() : atDesk(id, turn, acts, stop, go);
 }

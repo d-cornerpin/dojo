@@ -417,6 +417,7 @@ export interface DockCollapseEvent {
 export interface ScreenWorkEvent {
   type: 'screen:work';
   agentId: string;
+  agentName: string;
   runId: string;
   active: boolean;
 }

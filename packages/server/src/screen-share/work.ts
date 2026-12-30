@@ -4,6 +4,7 @@ import type { ScreenWorkEvent } from '@dojo/shared';
 import { broadcast } from '../gateway/ws.js';
 import { turnContext } from '../agent/turn-context.js';
 import { getDb } from '../db/connection.js';
+import { nameOf } from '../healer/owner-notices.js';
 import { originOfTasks, type JobOrigin } from '../work/job-origin.js';
 import { THREAD_HOP_CAP, askIdForMessage } from '../work/store.js';
 import { isScreenShareEnabled } from './manager.js';
@@ -53,7 +54,7 @@ export function actingOnScreen(agentId: string): void {
   const runId = requestOf(agentId);
   const showing = () => current?.runId === runId && current.agentId === agentId;
   clearTimeout(ending);
-  if (!showing()) broadcast(current = { type: 'screen:work', agentId, runId, active: true });
+  if (!showing()) broadcast(current = { type: 'screen:work', agentId, agentName: nameOf(agentId), runId, active: true });
   const over = () => { if (showing()) { clearTimeout(ending); ending = setTimeout(endScreenWork, STAYS_MS); ending.unref(); } };
   if (turn) turn.atEnd.set('screen', over); else over();
 }

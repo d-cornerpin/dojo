@@ -118,11 +118,9 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<DockSpec | null>(null);
   const available = work && visible && !screen && (!dock || isCollapsibleDock(dock));
   const following = available && !dismissed.includes(work.runId);
-  const actor = work?.agentId === activeAgent.agentId ? activeAgent.agentName
-    : work?.agentId === activeAgent.primaryId ? activeAgent.primaryName : '';
   const shownDock = useMemo<DockSpec | null>(() => screen ? { ...screen, behind: dock } : following
-    ? { kind: 'screen', automatic: work?.runId === asked ? 'asked' : 'offered', title: (actor || 'An agent') + ' is using the Mac', behind: dock }
-    : dock, [screen, following, actor, dock, work?.runId, asked]);
+    ? { kind: 'screen', automatic: work?.runId === asked ? 'asked' : 'offered', title: `${work?.agentName} is using the Mac`, behind: dock }
+    : dock, [screen, following, dock, work, asked]);
   const watchMac = useCallback(() => { setAsked(work?.runId); dismiss(dismissedRef.current.filter((r) => r !== work?.runId)); }, [work?.runId, dismiss]);
   const runRef = useRef<string>();
   runRef.current = following || screen ? work?.runId : undefined;

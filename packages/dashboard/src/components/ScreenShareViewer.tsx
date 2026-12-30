@@ -252,15 +252,20 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
     rfb.sendCredentials(needsUsername ? { username, password } : { password });
   };
 
-  const toggleControl = () => {
+  const control = (on: boolean) => {
     const rfb = rfbRef.current;
     if (!rfb) return;
-    const next = !controlling;
-    if (next) keepOpen();
-    rfb.viewOnly = !next;
-    setControlling(next);
-    if (next) { try { rfb.focus(); } catch { /* ignore */ } }
+    if (on) keepOpen();
+    rfb.viewOnly = !on;
+    setControlling(on);
+    if (on) { try { rfb.focus(); } catch { /* ignore */ } }
   };
+  // He gave the Mac back in Activity: from here he only watches.
+  useEffect(() => {
+    const givenBack = () => control(false);
+    window.addEventListener('dojo-mac-returned', givenBack);
+    return () => window.removeEventListener('dojo-mac-returned', givenBack);
+  }, []);
 
   // Ask the vault to forget the password; only a yes clears it from the screen. A refusal keeps
   // the "Forget password" button and says why, because the next connect would auto-fill it again.
@@ -330,7 +335,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
           {status === 'connected' && (
             <>
               {!automatic && <Button kind="danger" small tip="End the screen share and close" onClick={cancel}>Disconnect</Button>}
-              <Button kind={controlling ? 'main' : 'quiet'} small tip={controlling ? 'Stop sending mouse/keyboard' : 'Send mouse/keyboard to this Mac'} onClick={toggleControl}>
+              <Button kind={controlling ? 'main' : 'quiet'} small tip={controlling ? 'Stop sending mouse/keyboard' : 'Send mouse/keyboard to this Mac'} onClick={() => control(!controlling)}>
                 {controlling ? 'Release control' : 'Take control'}
               </Button>
             </>

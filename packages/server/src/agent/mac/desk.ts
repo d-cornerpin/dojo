@@ -3,7 +3,7 @@
 // the turn is free until its next one, which waits in the line.
 import { onArrivalWhileBusy } from '../shared-state.js';
 import { isPrimaryAgent } from '../../config/platform.js';
-import { worksForPerson } from '../../screen-share/work.js';
+import { actingOnScreen, worksForPerson } from '../../screen-share/work.js';
 import { SurfaceFault } from '../surface/list.js';
 import type { TurnContext } from '../turn-context.js';
 import { personsWaiting } from '../v2/owed.js';
@@ -56,6 +56,7 @@ export async function atDesk<T>(id: string, turn: TurnContext | undefined, acts:
       line.push(call);
       next();
     });
+    if (acts) actingOnScreen(id);   // the live view shows who has the screen
     return await run(!!turn && acts && lost.delete(turn));
   } finally {
     off();
