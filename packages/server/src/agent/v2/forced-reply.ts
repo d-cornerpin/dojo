@@ -52,7 +52,8 @@ export async function forcedReplyDue(
 ): Promise<boolean> {
   const state = turnCtx.state!;
   if (!mayHold(state.steerQueue, 'forced-reply') || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
-  const line = lineAlone(turnCtx, p);
+  // A line just written may still be on its way to a text channel; what a caller heard is known at once.
+  const line = lineAlone(turnCtx, p) ?? (onLiveCall(p.latestUserSource, state.inboundChannel) ? null : turnCtx.callsHeldForLine || null);
   // Words beside a call may be the answer or only a working line: the agent is asked, with all a caller heard quoted.
   const beside = state.replyHeld ? '' : await heardBeside(p.agentId, turnCtx, line);
   const told = [line, beside].filter(Boolean).join(' ') || null;
@@ -64,7 +65,7 @@ export async function forcedReplyDue(
   const browserWaits = openRequest(p.agentId)?.turn === p.turnNumber;
   const returned=turnCtx.triggerMessageId?.startsWith('browser-return:');
   if (!aPersonWaits && !owesItsDeliverable && !browserWaits && !returned) return false;
-  if (!browserWaits&&!returned&&await inboundAsksNothing(turnCtx)) return false;
+  if (!browserWaits&&!returned&&!turnCtx.callsHeldForLine&&await inboundAsksNothing(turnCtx)) return false;
   const kind = turnCtx.servedWork?.taskKind === 'notify' ? 'message' : turnCtx.servedWork?.taskKind;
   const owed = aPersonWaits ? `${userWords(turnCtx.address)} is waiting for your answer to their message`
     : returned ? 'the owner returned the browser and needs the result or the next step'
@@ -75,7 +76,7 @@ export async function forcedReplyDue(
     agentId: p.agentId, turnNumber: p.turnNumber, floor: 'forced-reply', atLoop: state.loopCount, key: told === null ? undefined : 'asked',
     content: told === null ? `[Engine: ${owed}. Write it now.]`
       : `[Engine: all ${userWords(turnCtx.address)} has from you since their message is this: "${told}" If it only says you are starting or looking, or leaves out what that message asks, they still have nothing: `
-        + 'write the answer or the result now. If it already answers them or confirms what they asked for, they need nothing more: reply [no-reply], do not confirm it again.]',
+        + (turnCtx.callsHeldForLine ? 'the calls you made before it did not run, so unless it asks them something, make those calls again now, finish the work and then ' : '') + 'write the answer or the result now. If it already answers them or confirms what they asked for, they need nothing more: reply [no-reply], do not confirm it again.]',
   }, { broadcast });
   turnCtx.forceReplyPending = told === null;
   if (told !== null) { turnCtx.startLineWasAnswer = 'asked'; turnCtx.deferredDeliveredByAck = false; }

@@ -143,10 +143,12 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
     floor: 'failed-save-claim',
     decide: (state, ctx) => {
       const { agentId } = ctx;
-      const vaultRemembers = state.toolResults.filter((r) => r.name === 'vault_remember');
+      // Calls sent back for a line are no failures: they are made again in this turn, and its answer is checked for them.
+      const results = ctx.turnCtx.callsHeldForLine === '' ? [] : state.toolResults;
+      const vaultRemembers = results.filter((r) => r.name === 'vault_remember');
       const rejected = vaultRemembers.filter((r) => r.isError).length;
       const succeeded = vaultRemembers.filter((r) => !r.isError).length;
-      const writes = state.toolResults.filter((r) => typeof r.arguments?.path === 'string'
+      const writes = results.filter((r) => typeof r.arguments?.path === 'string'
         && callerEffects(r.name, 'fs_write').some((e) => e.from === 'args.path'));
       const failed = [...new Map(writes.filter((r, i) => r.isError && !writes.slice(i + 1).some((l) => !l.isError
         && landedOn(String(r.arguments!.path), String(l.arguments!.path)) && !isPreview(l.name, l.arguments))).map((r) => [String(r.arguments!.path), r])).values()];
@@ -209,6 +211,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   // so only this turn's tool record can refute it.
   {
     floor: 'false-delivery-claim',
+    gate: (_state, ctx) => ctx.turnCtx.callsHeldForLine !== '',
     decide: (state, ctx) => {
       const refused = decideRefusedDelivery(state.toolResults);
       if (!refused) return null;

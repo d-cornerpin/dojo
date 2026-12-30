@@ -6,6 +6,7 @@ import { changesSomething } from '../../../tools/registry.js';
 import { CLOSING_WORK_OPS, isWorkVerb, toolOpKey } from '../../../../tools/work-verbs.js';
 import { normalizeTaskStatus } from '../../../../tracker/task-status-words.js';
 import { broadcast } from '../../../../gateway/ws.js';
+import { workGoesOn } from '../../../turn-context.js';
 import { type AgentTurnState } from '../../state.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import { mayHold } from '../../steer-queue.js';
@@ -81,7 +82,7 @@ export function runPromiseFloor(
     // owner holds.
     const requests = forwardPromise || laterPromise ? servedBy(agentId, turnNumber).filter((s) => s.id.startsWith('ask:') && ['root', 'claimed', 'forwarded'].includes(s.how)) : [];
     const helperAnswers = requests.some((s) => joinOutstanding(s.id));
-    const notThisTurns = helperAnswers || requests.some((s) => !['live', 'answered', null].includes(standing(s.id)));
+    const notThisTurns = helperAnswers || (forwardPromise && workGoesOn(ctx.turnCtx)) || requests.some((s) => !['live', 'answered', null].includes(standing(s.id)));
     const ownerHoldsItsTask = requests.some((s) => !!linkedTaskOf(agentId, s.id.slice(4)) && !linkedTaskOf(agentId, s.id.slice(4), { ownerHeldEnds: true }));
     // A promise backed by a row this turn opened with a future fire is the scheduler's to keep;
     // `origin_turn` is stamped on every tracker open, and a failed open leaves no row.
@@ -109,8 +110,8 @@ export function runPromiseFloor(
         (tr) => !tr.isError && !!tr.name && isBoardContact(tr.name),
       );
     }
-    // A later follow-up is kept only by what comes back: a helper's answer, the running command's result, a call this turn that sets it up, or work the reply names.
-    const laterUnkept = laterPromise && !helperAnswers && !ctx.turnCtx.commandOut && !state.toolResults.some((tr) => !tr.isError && !!tr.name && setsLater(tr.name, tr.arguments))
+    // A later follow-up is kept only by what comes back: a helper's answer, work that goes on, a call this turn that sets it up, or work the reply names.
+    const laterUnkept = laterPromise && !helperAnswers && !workGoesOn(ctx.turnCtx) && !state.toolResults.some((tr) => !tr.isError && !!tr.name && setsLater(tr.name, tr.arguments))
       && !namesOpenWork(persistedContent, openBoardTitlesBefore(agentId, Date.now(), true));
     if (laterUnkept || (!laterPromise && !didEffectfulWorkThisTurn && !transitionedATaskThisTurn && !openedFutureScheduledWorkThisTurn
       && !wroteSomethingDurableThisTurn && !readTheBoardThisTurn && !ownerHoldsItsTask && !notThisTurns)) {

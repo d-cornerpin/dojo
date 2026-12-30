@@ -32,7 +32,7 @@ import { runMigrations } from '../../../db/migrations.js';
 import { submitUserMessage } from '../../../gateway/routes/chat.js';
 import { resolveOrCreateConversation } from '../../../memory/conversations.js';
 import { insertInboundMessageIfAbsent } from '../../../work/ask-title.js';
-import { AGENT, cards, db, forcedCalls, freshDesk, model } from './helpers/scripted-turn.js';
+import { AGENT, cards, db, forcedCalls, freshDesk, model, toolsRun } from './helpers/scripted-turn.js';
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); freshDesk(runMigrations); line.said.length = 0; line.hushed = false; line.ended = false; shown.length = 0; });
 afterEach(() => { vi.useRealTimers(); });
@@ -73,6 +73,15 @@ describe.each(['voice', 'phone'] as const)('by %s', (by) => {
     expect(askState()).toBe('done');
     if (by === 'phone') expect(line.said).toContain('Take the second one.');
   });
+});
+
+it.each(['voice', 'phone'] as const)('by %s, a line written alone after its calls were held for it is said once, and the work and the answer follow', async (by) => {
+  const work = { toolCalls: [{ id: 'c3', name: 'file_write', arguments: { path: '/tmp/a.txt', content: 'x' } }] };
+  await turn(by, 'Which of the three quotes should I take?', '', [], () => { model.script.splice(0, 1, work, { content: 'On it.' }, work, { content: 'Take the second one.' }); });
+  expect(told()).toEqual(['On it.', 'Take the second one.']);
+  expect(toolsRun).toEqual(['vault_search', 'vault_remember', 'file_write']);
+  expect(askState()).toBe('done');
+  if (by === 'phone') expect(line.said.filter((s) => s === 'On it.' || s.startsWith('Take'))).toEqual(['On it.', 'Take the second one.']);
 });
 
 it.each(['voice', 'phone'] as const)('by %s, empty answers after the start line show no card: the agent is asked, and may choose silence', async (by) => {

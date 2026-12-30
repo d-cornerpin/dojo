@@ -88,6 +88,8 @@ export interface TurnContext {
   startAckSteerRequested: boolean;
   startAckSteersInjected: number;
   startAckSteerInjectedAtLoop: number;
+  /** Set while the last calls the agent made were sent back for a line and never ran: '' at first, then the line it wrote without them. */
+  callsHeldForLine?: string | null;
 
   // The start-ack timer reads this AT FIRE TIME: by value the timer stays quiet forever on a working turn.
   anyToolStartedThisTurn: boolean;
@@ -161,6 +163,10 @@ export class OnceKeys extends Set<string> {
     return super.has(key) && (this.answer === undefined || this.raisedIn.get(key) !== this.answer);
   }
 }
+
+/** Does the work go on after words written now, because calls held for a line never ran or a command still runs? Then they
+ *  are a line to the person, checked and sent as any reply, and never the answer. */
+export const workGoesOn = (t: TurnContext): boolean => !!t.commandOut || (t.callsHeldForLine === '' && !t.forcedReplySpent);
 
 /** How long a person may hear nothing: a turn still working by then owes a line, and a command still running makes way for it. */
 export const ENGINE_START_ACK_AFTER_MS = 30_000;

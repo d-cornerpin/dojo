@@ -29,7 +29,7 @@ vi.mock('../../../logger.js', async () => (await import(H)).loggerMock());
 
 import '../../tools/cat/comms.js';   // first, so that the send tool reads the bridge's status above
 import { AGENT, cards, db, model, reopenDesk } from './helpers/scripted-turn.js';
-import { ANSWER, LINE, commandEnds, notices, runs, search, sent, steers, useSlowCommands, verdicts } from './helpers/slow-command.js';
+import { ANSWER, LINE, commandEnds, notices, readRuns, runs, search, sent, steers, useSlowCommands, verdicts } from './helpers/slow-command.js';
 import { nextOwed, stoppedRequestsOf } from '../owed.js';
 import { tellAgentsOfCommandsCutByRestart } from '../../background-commands.js';
 import { turnContext } from '../../turn-context.js';
@@ -122,6 +122,19 @@ it('a line said beside a call and written again to close the turn is still a lin
   deliverAll();
   expect([sent('engine-ack'), sent('auto-route'), requestState(id)]).toEqual([[LINE], [], 'blocked']);
   await commandEnds();
+  await turn({ content: ANSWER });
+  deliverAll();
+  expect([sent('auto-route'), requestState(id)]).toEqual([[ANSWER], 'done']);
+});
+
+it('a line written after calls were held for it, while the command still runs, ends the turn and waits for the result', async () => {
+  const id = asksBy('imessage');
+  await turn(search(3), readRuns(), readRuns(), { content: LINE }, { content: 'one more' });
+  deliverAll();
+  expect(results().filter((r) => r.includes('nothing ran'))).toHaveLength(1);
+  expect([sent('engine-ack'), model.calls.length, requestState(id)]).toEqual([[LINE], 4, 'blocked']);
+  await commandEnds();
+  model.script.length = 0;
   await turn({ content: ANSWER });
   deliverAll();
   expect([sent('auto-route'), requestState(id)]).toEqual([[ANSWER], 'done']);

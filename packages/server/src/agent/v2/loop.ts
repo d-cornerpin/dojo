@@ -24,6 +24,7 @@ import { runPreflight } from './steps/preflight/index.js';
 import { ensureArtifactDir } from '../artifact-dir.js';
 import { handBackAsk } from '../../work/ask-settlement.js';
 import { forcedReplyDue } from './forced-reply.js';
+import { routeLineNow } from './steps/finalize/route-reply.js';
 import { askIdForMessage } from '../../work/store.js';
 import { withTitleOrder } from '../../work/title-order.js';
 import { isTerminated } from '../ended-mid-run.js';
@@ -171,7 +172,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext, ready: () =>
           // Closures over driver state, passed as values so they keep the bindings they closed over.
           reArmIfStrandedNoAnswer, noteTerminalAnswer, deliverEngineUserAck, startAckRepliedNow,
         });
-        turnCtx.state = classified.state;
+        turnCtx.state = await routeLineNow(classified.state, finalizeContext());
         if (classified.directive === 'exit') break;
         if (classified.directive === 'continue') continue;
         const {
