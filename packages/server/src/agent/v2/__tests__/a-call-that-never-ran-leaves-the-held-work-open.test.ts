@@ -38,6 +38,7 @@ it.each([
   ['a tool that was removed', () => call('tracker_clear_notes', { task_id: 't1' }), 'was removed'],
   ['arguments that are no JSON', () => call('file_read', { __malformed_args: '{"path": ' }), 'malformed JSON'],
   ['an address that is none', () => call('web_fetch', { url: 'no address' }), 'Invalid URL'],
+  ['a Mac step without its key', () => call('mac_control', { action: 'press' }), 'Error: '],
   ['a send with no recipient', () => call('imessage_send', { message: 'Hello' }), 'needs a recipient'],
 ])('%s: the line goes out, then the work is done and answered', async (_what, never, answer) => {
   const id = await ownerSays('Which mail confirms my booking? Write its name to a file.');

@@ -1,6 +1,8 @@
 import { createHash, randomInt } from 'node:crypto';
 import { outsideSpan } from '../../tools/external-content.js';
-export class SurfaceFault extends Error {}
+/** `ran` is false when the step was held before anything of it ran. */
+export class SurfaceFault extends Error { constructor(words: string, readonly ran = true) { super(words); } }
+export const hasRun = (e: unknown) => !(e instanceof SurfaceFault) || e.ran;
 export const label = (v: unknown, max = 160) => {
   if (typeof v !== 'string') return '';
   const s = v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\s]+/gu, ' ').trim();

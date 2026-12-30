@@ -36,6 +36,7 @@ import { turnContext } from '../../turn-context.js';
 import { getRecentMessages } from '../../../memory/store.js';
 import { resolveOrCreateConversation } from '../../../memory/conversations.js';
 import { insertInboundMessageIfAbsent } from '../../../work/ask-title.js';
+import { worksForPerson } from '../../../screen-share/work.js';
 import { listActivity } from '../../../services/activity.js';
 import { call, deliverAll, FIRST, OWNER_PHONE, ownerSays, requestState, results, SECOND, turn, writes } from '../../../work/__tests__/helpers/contact-desk.js';
 
@@ -90,7 +91,9 @@ it('asked in the dashboard, the request stands open and only the answer comes to
   // The line's own bubble is closed, as an answer's is: one end for each of the turn's two model answers.
   expect(shown.filter((e) => e.type === 'chat:chunk' && e.done)).toHaveLength(2);
   await commandEnds();
-  await turn({ content: ANSWER });
+  let forHim = false;   // so on the Mac's screen that turn goes before a routine's
+  await turn({ content: ANSWER, during: () => { forHim = worksForPerson(AGENT); } });
+  expect(forHim).toBe(true);
   expect([requestState(id), told(), inActivity(), nextOwed(AGENT)]).toEqual(['done', [LINE, ANSWER], [ANSWER], []]);
 });
 

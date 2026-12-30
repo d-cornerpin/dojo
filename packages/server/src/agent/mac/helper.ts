@@ -38,7 +38,7 @@ const STOPPED = 'Stopped. The last act may have happened. Use state.';
 const person = (begun?: boolean) => 'A person is using the Mac right now, so this step ' + (begun ? 'stopped part way. Look at what is there before you repeat it.' : 'was not done.')
   + ' You can go on at once: your next calls in this turn go on beside them.';
 /** A person's hand is on the app. */
-export class PersonFault extends SurfaceFault { constructor(readonly begun = false) { super(person(begun)); } }
+export class PersonFault extends SurfaceFault { constructor(readonly begun = false) { super(person(begun), begun); } }
 export const FAULTS: Record<string, string> = {
   no_app: 'No app is in front. Use apps, then state with app.',
   missing: 'This app is not running, or its name is different. Use apps for the names, or open.',
@@ -155,7 +155,7 @@ async function ask<T extends Op>(op: T, args: Record<string, unknown>, ms: numbe
     + (head.data?.begun ? 'This step stopped part way. Look at what is there before you repeat it.' : 'Nothing was sent. Use apps for the names.'));
   if (error === 'no_accessibility') throw new SurfaceFault(hadAccess
     ? 'macOS took back the permission to work in Mac windows, as it does after some updates. Tell the owner: ' + SETTINGS + ', turn the program that runs the Dojo off and on again.'
-    : 'macOS has not allowed the Dojo to work in Mac windows. Nothing was done. Tell the owner: ' + SETTINGS + ', turn on the program that runs the Dojo (it may be listed as node). If it is not listed, "Open Settings" on the Dojo page /setup?step=3 puts it there.');
+    : 'macOS has not allowed the Dojo to work in Mac windows. Nothing was done. Tell the owner: ' + SETTINGS + ', turn on the program that runs the Dojo (it may be listed as node). If it is not listed, "Open Settings" on the Dojo page /setup?step=3 puts it there.', false);
   if (error) throw new SurfaceFault(FAULTS[op + ' ' + error] ?? FAULTS[error] ?? UNCERTAIN);
   const reply = shapes[op].safeParse(answer);
   if (!head.success || !reply.success) { helper.stop(); await afterItsEnd(helper, op); throw new SurfaceFault(UNCERTAIN); }

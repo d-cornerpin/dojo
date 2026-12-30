@@ -4,7 +4,7 @@ import { type Change, type Field, byWords, fill } from '../surface/fill.js';
 import { tookBack, watch } from '../surface/late.js';
 import { type Named, screenRead } from '../surface/picture.js';
 import { recordAct } from '../surface/receipt.js';
-import { type Row, Surface, SurfaceFault, label, nextRef } from '../surface/list.js';
+import { type Row, Surface, SurfaceFault, hasRun, label, nextRef } from '../surface/list.js';
 import { isPrimaryAgent } from '../../config/platform.js';
 import { getEffectiveVisionModel } from '../../services/vision-model.js';
 import { bounded } from '../browser/control.js';
@@ -285,7 +285,7 @@ async function perform(id: string, a: Work, signal: AbortSignal, moved = false):
   const ref = 'ref' in a ? a.ref : undefined, place = mac.place(ref);
   if (place && a.action !== 'click' && a.action !== 'scroll') throw new SurfaceFault('This is a place in a picture: it takes only click and scroll. Nothing was done. Click it, then use type without a ref.');
   if (a.action === 'press' || a.action === 'hover' || a.action === 'scroll' || (a.action === 'click' && (!ref || place || a.button !== 'left')) || (a.action === 'type' && !ref)) {
-    if (moved && !ref && !('app' in a && a.app)) throw new SurfaceFault('Another agent used the screen since your last step, so another window may be in front. This step was not done. Use state, then go on.');
+    if (moved && !ref && !('app' in a && a.app)) throw new SurfaceFault('Another agent used the screen since your last step, so another window may be in front. This step was not done. Use state, then go on.', false);
     return byHand(mac, a, ask);
   }
   if (a.action === 'open') {
@@ -303,18 +303,18 @@ async function perform(id: string, a: Work, signal: AbortSignal, moved = false):
   try {
     if (a.action !== 'fill') return await after(await act(id, { ...a, ref: a.ref! }, ask, done));
     const form = looking(ask, mac.tokens(a.fields.map((f) => f.ref!)));
-    const { words, failed } = await fill(a.fields, (f) => prepare(mac, { ...f, ref: f.ref! }, ask, done, form), async () => { if (signal.aborted) throw new SurfaceFault('Stopped.'); }, fail, async (set, missed) => {
+    const { words, failed, ran } = await fill(a.fields, (f) => prepare(mac, { ...f, ref: f.ref! }, ask, done, form), async () => { if (signal.aborted) throw new SurfaceFault('Stopped.'); }, fail, async (set, missed) => {
       const kept = set.filter((c) => !done.unsaved.includes(c.what));   // a text the app may not have is on record as missed
       if (!kept.length) return;
       const undo = recordAct(id, 'mac_control', 'fill', kept.map((c) => c.what), [...missed, ...done.unsaved.filter((c) => !missed.includes(c))]);
       for (const c of kept) await c.watch(c.what, () => undo(c.what));
     }, 'app');
-    if (failed) throw new SurfaceFault(words);
+    if (failed) throw new SurfaceFault(words, ran);
     return await after(words);
   } catch (e) {
     // After a stand-back nothing was done and the IDs stay good; after a Stop or the helper's end nothing more is asked.
     if (e instanceof PersonFault || signal.aborted || generation() !== life) throw e;
-    throw new SurfaceFault(await after(fail(e)));
+    throw new SurfaceFault(await after(fail(e)), hasRun(e));
   }
 }
 
@@ -343,7 +343,7 @@ function beside(id: string, acts: boolean): string {
   const open = macRequests(), main = isPrimaryAgent(id);
   const other = open.find((r) => r.agentId !== id), turn = turnContext(id);
   if (other && !main && !acts) return '';
-  if (other && !main) throw new SurfaceFault(`The owner has this Mac in hand for ${JSON.stringify(other.reason)}. This step was not done. Go on with work that needs no screen, or say in your reply that it waits for them.`);
+  if (other && !main) throw new SurfaceFault(`The owner has this Mac in hand for ${JSON.stringify(other.reason)}. This step was not done. Go on with work that needs no screen, or say in your reply that it waits for them.`, false);
   if (!open.length) return '';
   if (main && turn) turn.goesOnBesideOwner = true;
   return `The owner may be using this Mac now: the hand-over ${JSON.stringify(open.map((r) => r.reason).join('; '))} is still open. This call went on beside them. If they are done, use take_back.\n`;
@@ -352,15 +352,17 @@ function beside(id: string, acts: boolean): string {
 /** What these acts change in a window is the agent's own doing, or the owner's. */
 const presses = (a: MacAction) => a.action === 'click' || a.action === 'press' || a.action === 'hand_over' || (a.action === 'type' && !a.ref);
 
+/** The door's code for a call that never ran: the work it was for is still open. */
+const NEVER_RAN = 'INVALID_ARGS' as const;
 export async function control(id: string, args: Record<string, unknown>) {
   const call = macCall(args);
-  if (typeof call === 'string') return { isError: true, content: 'Error: ' + call };
+  if (typeof call === 'string') return { isError: true, errorCode: NEVER_RAN, content: 'Error: ' + call };
   const stop = untilUserStop(id), ac = new AbortController();
-  if (stop.already) { stop.dispose(); return { isError: true, content: 'Error: Not started: the agent was stopped.' }; }
+  if (stop.already) { stop.dispose(); return { isError: true, errorCode: NEVER_RAN, content: 'Error: Not started: the agent was stopped.' }; }
   void stop.stopped.then(() => ac.abort());
   try {
     const before = presses(call) ? await tookBack(id, true) : '';
-    const said = await take(id, call, ac).then((content) => ({ isError: false, content }), (e) => ({ isError: true, content: 'Error: ' + fail(e) }));
+    const said = await take(id, call, ac).then((content) => ({ isError: false, content }), (e) => ({ isError: true, content: 'Error: ' + fail(e), ...(!hasRun(e) && { errorCode: NEVER_RAN }) }));
     return { ...said, content: said.content + before + (ac.signal.aborted ? '' : await tookBack(id)) };
   }
   finally { stop.dispose(); }

@@ -42,7 +42,7 @@ export async function atDesk<T>(id: string, turn: TurnContext | undefined, acts:
   const call: Call = { id, turn, forPerson: worksForPerson(id), acts, stop, go: () => { } };
   if (turn && holder && holder.id !== id && rank(call) <= rank(holder) && !turn.refusedOnceSigs.has('desk')) {
     turn.refusedOnceSigs.add('desk');
-    throw new SurfaceFault('Another agent is working on this screen, and its work goes first. This step was not done yet. Do everything that needs no screen now. Your next mac_control call then waits for its place and goes on the moment the screen is free.');
+    throw new SurfaceFault('Another agent is working on this screen, and its work goes first. This step was not done yet. Do everything that needs no screen now. Your next mac_control call then waits for its place and goes on the moment the screen is free.', false);
   }
   turn?.atEnd.set('desk', () => leaveDesk(turn));
   const off = onArrivalWhileBusy(id, next);   // a person who writes now moves this call forward
@@ -51,7 +51,7 @@ export async function atDesk<T>(id: string, turn: TurnContext | undefined, acts:
       call.go = go;
       stop.signal.addEventListener('abort', () => {
         line = line.filter((c) => c !== call);
-        fail(new SurfaceFault('Stopped while another agent used the screen. This step was not done.'));
+        fail(new SurfaceFault('Stopped while another agent used the screen. This step was not done.', false));
       }, { once: true });
       line.push(call);
       next();

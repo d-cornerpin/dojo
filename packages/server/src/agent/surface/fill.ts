@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SurfaceFault } from './list.js';
+import { SurfaceFault, hasRun } from './list.js';
 import { outsideSpan } from '../../tools/external-content.js';
 
 /** A control ID however the model spelled it: 425, r425 or [r425]. */
@@ -51,12 +51,12 @@ export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change
       try {
         if (batch.findIndex((g) => g.ref === f.ref) < plan.length) throw new SurfaceFault('Use each control only once.');
         plan.push(await prepare(f));
-      } catch (e) { throw new SurfaceFault('Step ' + (plan.length + 1) + ': ' + why(e) + ' Nothing was done.'); }
+      } catch (e) { throw new SurfaceFault('Step ' + (plan.length + 1) + ': ' + why(e) + ' Nothing was done.', hasRun(e)); }
     }
     // A text the page wrote in its own form is kept; one it emptied, and any other control that differs, is not.
     const kept = (i: number, now?: true | string | null) => now === true || now === null || (!!now && batch[i].text !== undefined);
     const look = (c: Change) => c.read().catch(() => undefined);
-    let begun = 0, written = 0, stop = '';
+    let begun = 0, written = 0, stop = '', ran = true;
     try {
       for (const c of plan) {
         await calm();
@@ -68,7 +68,7 @@ export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change
         if (!kept(begun - 1, now)) throw new SurfaceFault(`The ${place} ` + (now === undefined ? 'changed.' : 'did not keep this field.'));
       }
       await calm();
-    } catch (e) { stop = ' Stopped: ' + why(e); }
+    } catch (e) { stop = ' Stopped: ' + why(e); ran = written > 0 || hasRun(e); }
     let failed = !!stop;
     const lines: string[] = [], set: Pick<Change, 'what' | 'watch'>[] = [], missed: string[] = [];
     for (const [i, c] of plan.entries()) {
@@ -81,6 +81,6 @@ export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change
     }
     const words = set.length + ' of ' + plan.length + ' fields set and read back.' + stop + (failed ? ' What was set stays set.' : missed.length ? ` Check what the ${place} changed.` : '') + '\n' + outsideSpan(lines.join('\n'));
     if (set.length) await record(set, missed);
-    return { words, failed };
+    return { words, failed, ran };
   } finally { await Promise.all(plan.map((c) => c.close().catch(() => { }))); }
 }
