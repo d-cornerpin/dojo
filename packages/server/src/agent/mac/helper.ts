@@ -16,7 +16,7 @@ const shapes = {
     app: z.string(), title: z.string(), sheet: z.string().optional(), rows: z.array(row).max(2500),
     unanswered: z.number().int(), omitted: z.number().int(), hiddenPage: z.boolean().optional(),
   }),
-  inspect: row,
+  inspect: z.object({ rows: z.array(row).min(1).max(2500) }),
   act: z.object({
     status: z.enum(['already', 'changed', 'reformatted', 'unchanged', 'gone', 'sent']),
     taken: z.boolean().optional(), value: z.string().optional(), sheet: z.string().optional(),
@@ -29,7 +29,7 @@ const shapes = {
 };
 type Op = keyof typeof shapes;
 export type Reply<T extends Op> = z.output<(typeof shapes)[T]>;
-export type Target = Reply<'inspect'>;
+export type Target = z.output<typeof row>;
 
 /** A person's hand is on the app. */
 export class PersonFault extends SurfaceFault { }
@@ -37,7 +37,7 @@ const UNCERTAIN = 'The app did not answer in time. It may have happened. Use sta
 const STOPPED = 'Stopped. The last act may have happened. Use state.';
 const person = (begun?: boolean) => 'A person is using the Mac right now, so this step ' + (begun ? 'stopped part way. Look at what is there before you repeat it.' : 'was not done.')
   + ' You can go on at once: your next calls in this turn go on beside them.';
-const FAULTS: Record<string, string> = {
+export const FAULTS: Record<string, string> = {
   no_app: 'No app is in front. Use apps, then state with app.',
   missing: 'This app is not running, or its name is different. Use apps for the names, or open.',
   'open missing': 'This Mac has no app of that name, or it did not start. Nothing was opened. Check the name.',

@@ -77,7 +77,7 @@ export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change
       if (now === true) set.push({ what, watch: c.watch }); else if (now !== null) missed.push(what);
       if (i < begun && !kept(i, now)) failed = true;
       lines.push(i + 1 + '. ' + c.what + ': ' + (i >= begun ? 'not reached' : now === true ? 'set and read back' : now === null ? 'set, its text is hidden and was not read back'
-        : now === undefined ? 'could not be read back' : (i < written ? 'changed by the ' + place : 'not set') + ', now reads ' + JSON.stringify(now)));
+        : now === undefined ? (i < written ? 'written, and ' : '') + 'could not be read back' : (i < written ? 'changed by the ' + place : 'not set') + ', now reads ' + JSON.stringify(now)));
     }
     const words = set.length + ' of ' + plan.length + ' fields set and read back.' + stop + (failed ? ' What was set stays set.' : missed.length ? ` Check what the ${place} changed.` : '') + '\n' + outsideSpan(lines.join('\n'));
     if (set.length) await record(set, missed);

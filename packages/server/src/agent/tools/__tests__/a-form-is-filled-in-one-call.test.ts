@@ -62,7 +62,7 @@ it.each([
   ['a dialog opens beside a hidden one', "d.style.display='block'", /Stopped: A dialog opened/, 'set and read back'],
   ['the site asks a question', "confirm('Sure?')", /Stopped: A dialog opened/, 'set and read back'],
   ['the page empties the field', "this.value=''", /Stopped: The page did not keep/, 'changed by the page, now reads ""'],
-  ['the page builds the field anew, empty', "this.replaceWith(Object.assign(document.createElement('input'),{ariaLabel:'City'}))", /Stopped: The page changed/, 'could not be read back'],
+  ['the page builds the field anew, empty', "this.replaceWith(Object.assign(document.createElement('input'),{ariaLabel:'City'}))", /Stopped: The page changed/, 'written, and could not be read back'],
   ['the next field becomes another one', "h.setAttribute('aria-label','Card number')", /Stopped: STALE/, 'set and read back'],
 ])('stops when %s, and says what was set and what was not reached', async (_, script, why, first) => {
   const v = await show(`<div role=dialog style="display:none">old</div><label>City <input id=a oninput="${script}"></label><input id=h aria-label=Hotel><div role=dialog id=d style="display:none">Which Rome?</div>`);

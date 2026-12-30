@@ -129,7 +129,7 @@ func type(_ el:Element,_ text:String,_ other:Element?)throws->Bool {
     return focusField(el) && left
 }
 func act(_ q:Obj)throws->Obj {
-    guard let token=q["token"] as? Int,let old=saved[token],let before=window,let kind=q["kind"] as? String else {throw Fault("stale")}
+    guard let before=window,let kind=q["kind"] as? String else {throw Fault("stale")}
     // After a toggle without an observed result, let the next check sample past the previous deadline.
     if kind=="check" {
         let delay=nextCheck-ProcessInfo.processInfo.systemUptime
@@ -138,9 +138,14 @@ func act(_ q:Obj)throws->Obj {
     let w=try target()
     guard w.el==before.el,w.pid==before.pid,w.sheet==before.sheet else {throw Fault("stale")}
     let all=scan(w)
-    guard let c=all.first(where:{$0.el==old.el}) else {throw Fault("stale")}
+    func now(_ token:Int)->Control? { saved[token].flatMap{ old in all.first{$0.el==old.el} } }
+    if kind=="inspect" {   // several controls from one walk; a control that left the window is not in the answer
+        let rows=(q["tokens"] as? [Int] ?? []).compactMap{ t in now(t)?.render(t) }
+        guard !rows.isEmpty else {throw Fault("stale")}
+        return ["rows":rows]
+    }
+    guard let token=q["token"] as? Int,let old=saved[token],let c=now(token) else {throw Fault("stale")}
     let prior=c.state
-    if kind=="inspect" {return c.render(token)}
     guard c.info.secure==old.info.secure,c.info.role==old.info.role,c.name==old.name,c.near==old.near,c.info.frame==old.info.frame else {throw Fault("changed")}
     guard c.info.enabled else {throw Fault("blocked")}
     let text=q["text"] as? String ?? ""

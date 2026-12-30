@@ -194,6 +194,21 @@ bar=dict(nodes={1:dict(role='AXMenuBar',children=[2,3]),2:dict(role='AXMenuBarIt
  4:dict(role='AXMenu',children=[6]),5:dict(role='AXMenu',children=[7]),6:item('Export'),7:item('Export')})
 r=req('read',scene=bar,menu=True)
 check('a closed menu lists its commands under its name',[(x['near'],x['name']) for x in r.get('rows',[]) if x['role']=='AXMenuItem']==[('File','Export'),('Share','Export')])
+def inspect(rows,**params):
+ return req('act',kind='inspect',tokens=[r['token'] for r in rows],**params)
+s=scene(dict(field,title='From',value=''),dict(field,title='To',value=''),dict(field,title='Day',value=''))
+r=look(s)['rows'];walks=facts()['electron']
+got=inspect(r)
+check('a whole form is looked at with one look at its window',[x['token'] for x in got['rows']]==[x['token'] for x in r] and facts()['electron']==walks+1)
+s['nodes'][1]['children']=[2,4]
+check('a control that left the window is left out of it',[x['name'] for x in inspect(r,scene=s)['rows']]==['From','Day'] and inspect(r[1:2]).get('error')=='stale')
+for label,change in [('another window in front',dict(win=9)),('a sheet over it',dict(sheet='Review')),('the window closed',dict(closed=1))]:
+ s=scene(dict(field,title='From',value=''),dict(field,title='To',value=''));r=look(s)['rows'];n=facts()['writes']
+ first=act(r[0],'type','LIS')['status']
+ got=act(r[1],'type','OPO',scene=dict(s,**change)).get('error')
+ check(label+' between two fields: the second is not written',first=='changed' and got in ('stale','no_window') and facts()['writes']==n+1 and inspect(r).get('error')==got)
+r=look(scene(dict(field,title='To',value='')))['rows'][0];n=facts()['writes']
+check('a field that moved is not written',act(r,'type','OPO',scene=scene(dict(field,title='To',value='',box=[-740,140,100,22]))).get('error')=='changed' and facts()['writes']==n)
 def rss():return int(subprocess.check_output(['ps','-o','rss=','-p',str(p.pid)]).strip())
 peaks=[]
 for i in range(1500):

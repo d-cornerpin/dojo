@@ -19,7 +19,7 @@ it('a field the app builds anew is not called set', async () => {
   const view = await mac('state');
   mode('rebuilt');
   expect(await mac('fill', { fields: ['Street', 'Region'].map((n) => ({ ref: ref(view, n), text: 'Elm' })) }))
-    .toMatch(/^Error: 0 of 2.*The app changed\.[\s\S]*Street": could not be read back[\s\S]*Region": not reached/);
+    .toMatch(/^Error: 0 of 2.*did not keep this field\.[\s\S]*Street": written, and could not be read back[\s\S]*Region": not reached/);
   expect(await mac('type', { ref: await find('Street'), text: 'Oak' })).toMatch(/^Error: Sent, but the control is no longer there/);
 });
 it('names a field that a later one changed', async () => {

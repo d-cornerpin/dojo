@@ -11,7 +11,7 @@ import { untilUserStop } from '../stop-waiters.js';
 import { type TurnContext, turnContext } from '../turn-context.js';
 import { type MacAction, macCall, macLooks } from './contract.js';
 import { atDesk, leaveDesk } from './desk.js';
-import { PersonFault, type Reply, type Target, generation, request } from './helper.js';
+import { FAULTS, PersonFault, type Reply, type Target, generation, request } from './helper.js';
 
 type Ask = <T extends 'read' | 'inspect' | 'act' | 'apps' | 'open' | 'input'>(op: T, args?: Record<string, unknown>, ms?: number) => Promise<Reply<T>>;
 type Scope = { app?: string; menu?: boolean };
@@ -37,6 +37,20 @@ function entry(target: Target): Entry {
 
 /** The fields whose text the app was not seen to take, by app and words. */
 const untaken = new Set<string>();
+
+/** The named controls as they are now, from one walk of their window, which serves until `again`. */
+function looking(ask: Ask, tokens: number[]) {
+  let seen: Promise<Reply<'inspect'>> | undefined;
+  return {
+    again: () => { seen = undefined; },
+    at: async (token: number) => {
+      const found = (await (seen ??= ask('inspect', { tokens }))).rows.find((r) => r.token === token);
+      if (!found) throw new SurfaceFault(FAULTS.stale);
+      return found;
+    },
+  };
+}
+type Look = ReturnType<typeof looking>;
 
 class Mac extends Surface<Entry> {
   private window!: Reply<'read'>;
@@ -77,10 +91,12 @@ class Mac extends Surface<Entry> {
     this.quiet = undefined;
     return view + this.notes();
   }
-  async pick(ref: string, ask: Ask) {
+  tokens(refs: string[]) { return refs.flatMap((r) => this.shown.get(r)?.target.token ?? []); }
+  async pick(ref: string, ask: Ask, look?: Look) {
     const expected = this.shown.get(ref);
     if (!expected) throw this.stale();
-    const now = entry(await ask('inspect', { token: expected.target.token }));
+    const { token } = expected.target;
+    const now = entry(await (look ?? looking(ask, [token])).at(token));
     if (now.role !== expected.role || now.name !== expected.name) throw new SurfaceFault('CHANGED. This is another control now. Choose again.');
     this.check(expected, now, await this.capture(), false);
     return { ...expected, frame: now.target.frame };
@@ -121,15 +137,17 @@ function helperFor(id: string, signal: AbortSignal): Ask {
 
 /** What a call did: the control it was about, and the fields whose text the app was not seen to take. */
 type Done = { about: string; unsaved: string[] };
-/** One control and its change. */
-async function prepare(mac: Mac, f: Partial<Field> & { ref: string }, ask: Ask, done: Done) {
-  const row = await mac.pick(f.ref, ask), t = row.target, what = row.role + ' ' + JSON.stringify(row.name);
+/** One control and its change. A form's controls are looked at together: `form` is their one look. */
+async function prepare(mac: Mac, f: Partial<Field> & { ref: string }, ask: Ask, done: Done, form?: Look) {
+  const row = await mac.pick(f.ref, ask, form), t = row.target, what = row.role + ' ' + JSON.stringify(row.name);
   const given = (['text', 'checked', 'option'] as const).find((k) => f[k] !== undefined);
   if (given ? given !== row.takes : !t.press)
     throw new SurfaceFault(row.takes ? 'This ' + row.role + ' takes ' + row.takes + '.' : t.press ? 'This control can only be clicked.' : 'This is no control.');
   const wanted = f.text ?? f.option ?? (f.checked ? '1' : '0');
   const reads = (v = '') => (row.takes === 'checked' ? (v === '1' ? 'checked' : 'not checked') : v);
   let whole = false;
+  /** In a form, what the act itself read back: it answers the read that follows the write. */
+  let told: string | undefined;
   // The helper gives the first 80 characters of a text; it compared the whole one itself when it was written.
   const holds = (v = '') => v === wanted || (whole && v.endsWith('…') && wanted.startsWith(v.slice(0, -1)));
   return {
@@ -139,6 +157,7 @@ async function prepare(mac: Mac, f: Partial<Field> & { ref: string }, ask: Ask, 
     write: async () => {
       const loose = mac.unsaved(row);
       if (given === 'text') mac.unsaved(row, false);   // until the app is seen to take it: the answer may never come
+      form?.again();
       const r = await ask('act', { kind: given ? VERBS[given] : 'click', token: t.token, text: wanted, expected: t.value });
       const unsaved = mac.unsaved(row, r.taken ?? !loose);
       if (r.status === 'unchanged') mac.quiet = row;
@@ -149,11 +168,13 @@ async function prepare(mac: Mac, f: Partial<Field> & { ref: string }, ask: Ask, 
       if (r.status === 'gone') throw new SurfaceFault('Sent, but the window changed before it could be checked.');
       if (unsaved) done.unsaved.push(what);
       whole = r.status !== 'reformatted';
+      if (form) told = r.status === 'already' ? wanted : r.value ?? '';
       return r.status !== 'already' ? '' : given === 'text' ? 'It shows this text already. Nothing was done.' : 'Already as asked. Nothing was done.';
     },
     read: async () => {
       if (t.secure) return null;
-      const { value } = await ask('inspect', { token: t.token });
+      const value = told ?? (await (form ?? looking(ask, [t.token])).at(t.token)).value;
+      told = undefined;
       return holds(value) || reads(value);
     },
     watch: async () => { },
@@ -223,7 +244,8 @@ async function perform(id: string, a: Work, signal: AbortSignal, moved = false):
   const life = generation();
   try {
     if (a.action !== 'fill') return await after(await act(id, { ...a, ref: a.ref! }, ask, done));
-    const { words, failed } = await fill(a.fields, (f) => prepare(mac, { ...f, ref: f.ref! }, ask, done), async () => { if (signal.aborted) throw new SurfaceFault('Stopped.'); }, fail, async (set, missed) => {
+    const form = looking(ask, mac.tokens(a.fields.map((f) => f.ref!)));
+    const { words, failed } = await fill(a.fields, (f) => prepare(mac, { ...f, ref: f.ref! }, ask, done, form), async () => { if (signal.aborted) throw new SurfaceFault('Stopped.'); }, fail, async (set, missed) => {
       const kept = set.map((c) => c.what).filter((c) => !done.unsaved.includes(c));   // a text the app may not have is on record as missed
       if (kept.length) recordAct(id, 'mac_control', 'fill', kept, [...missed, ...done.unsaved.filter((c) => !missed.includes(c))]);
     }, 'app');
