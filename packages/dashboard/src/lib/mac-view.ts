@@ -13,6 +13,22 @@ export function letGo(rfb: RFB): void {
   if (rfb._mouseButtonMask) rfb._handleMouseButton(rfb._mousePos.x, rfb._mousePos.y, false, rfb._mouseButtonMask);
 }
 
+/** The clicks of the Mac's wheel for one step of ours, from a mouse wheel or two fingers: one click alone moves a page very little. */
+const WHEEL_CLICKS = 30;
+
+/** Sends every step of the wheel as that many clicks, and at most ten steps in a tenth of a second. */
+export function turnWheel(rfb: RFB): void {
+  const press = rfb._handleMouseButton.bind(rfb);
+  let since = 0, steps = 0;
+  rfb._handleMouseButton = (x: number, y: number, down: boolean, button: number) => {
+    if (button < 0x8) { press(x, y, down, button); return; }   // from the fourth on, VNC's buttons are the wheel
+    if (!down) return;
+    if (Date.now() - since > 100) { since = Date.now(); steps = 0; }
+    if (++steps > 10) return;
+    for (let i = 0; i < WHEEL_CLICKS; i++) { press(x, y, true, button); press(x, y, false, button); }
+  };
+}
+
 /** Holds a key down on the Mac until it is let go here or by `letGo`. macOS takes a viewer's Alt for its Command key. */
 export function holdKey(rfb: RFB, key: 'Command' | 'Shift', down: boolean): void {
   rfb._keyboard._sendKeyEvent(getKeysym({ key: key === 'Command' ? 'Alt' : key }), key, down);
@@ -25,7 +41,7 @@ export function pressKey(rfb: RFB, key: string): void {
   rfb._keyboard._allKeysUp();
 }
 
-/** The library takes no movement of a finger for one below 50 pixels. It is told of fingers five times as far apart, so 10 are enough. */
+/** The library takes no movement of a finger for one below 50 pixels. It is told of fingers five times as far apart, so 10 are enough, for a step of the wheel too. */
 const STRETCH = 5;
 const within = (n: number, low: number, high: number) => Math.min(Math.max(n, low), high);
 
@@ -94,7 +110,6 @@ export function trackpad(rfb: RFB, arrow: HTMLElement, frame: HTMLElement, pinch
     const { x: clientX, y: clientY } = tip();
     Object.assign(g, { clientX, clientY });
     if (g.type === 'longpress') g.type = 'drag';
-    if (two) Object.assign(g, { magnitudeX: x, magnitudeY: y });
     rfb._gestureLastTapTime = null;   // else a quick second tap would land where the first one was
     rfb._handleGesture(e);
   };

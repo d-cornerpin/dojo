@@ -3,7 +3,7 @@ import RFB from '@novnc/novnc/core/rfb.js';
 import { useRightDock } from './RightDockProvider';
 import { type MacSignIn, getSavedVncPassword, saveVncPassword, forgetVncPassword } from '../lib/api';
 import { LOW, useViewport } from '../hooks/useViewport';
-import { holdKey, letGo, pressKey, showArrow, trackpad } from '../lib/mac-view';
+import { holdKey, letGo, pressKey, showArrow, trackpad, turnWheel } from '../lib/mac-view';
 import { Button, Check, Icon, Note, Loading } from './ui';
 
 // Live view of the agent's Mac screen in the right dock. Connects to the JWT-
@@ -167,6 +167,7 @@ export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'aske
         return;
       }
       showArrow(rfb);
+      turnWheel(rfb);
       pointRef.current = arrowRef.current ? trackpad(rfb, arrowRef.current, outer, pinch) : undefined;
       rfb.viewOnly = true;
       rfb.scaleViewport = true;
