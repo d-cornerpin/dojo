@@ -18,16 +18,16 @@ import { summaryWriterCandidates, eligibleSummaryWriters, ownModel, pickWriter, 
 import { ownerProgressFrame } from '../healer/owner-notices.js';
 import { supersedeUncondensedPlaceholders } from './uncondensed-head.js';
 import { createLeafSummary } from './dag.js';
-import { generateSummary } from './summarize.js';
+import { generateSummary, keptAsWritten } from './summarize.js';
 import { modelCharsPerToken } from '../services/token-density.js';
-import { KEPT_AS_WRITTEN_TOKENS, LEAF_CHUNK_TOKENS, fullSpanTargetTokens, leafKeepCap, summaryShare, summaryTargetTokens } from './summary-target.js';
+import { LEAF_CHUNK_TOKENS, fullSpanTargetTokens, leafKeepCap, summaryShare, summaryTargetTokens } from './summary-target.js';
 import { authoredInputLines, fitInputToBudget, resultForSummary, resultText } from './summary-authored-text.js';
 import { archiveMessagesBeforeCompaction, isDreamerIgnored, getArchiveHighWaterMark } from '../vault/archive.js';
 import { isSystemServiceAgent } from '../config/platform.js';
 import { chosenView } from './pm-view.js';
 import { lastCompactionDividerAt, isStopFenced } from '../agent/shared-state.js';
 import { summaryPartyTag } from './party-label.js';
-import { eventAddressee } from './row-label.js';
+import { eventAddressee, wasShownWhole } from './row-label.js';
 import { groupBySubject, conversationLabels, LabelFacts } from './summary-subject.js';
 import { replyLine } from './reply-reference.js';
 import { renderInstant } from './message-stamp.js';
@@ -521,12 +521,11 @@ export function stubOldToolResultsAtBoundary(agentId: string): number {
 /** The summarizer's one leaf input builder; `memory/summary-rebuild.ts` replays it, so a second copy would let the
  *  rebuild measure a summariser that does not exist. It filters platform noise, tags each party, and scrubs
  *  technique bodies (`scrubStubFor`); it blanks no secrets itself: whatever stores its output as a summary does.
- *  A small text is its own note (`KEPT_AS_WRITTEN_TOKENS`), so a row the view shows only as a notice is that notice in it. */
+ *  A small stored text is its own note (`keptAsWritten`), so in it a row the agent only ever saw as a notice is that notice. */
 export function buildLeafSummaryInput(messages: Message[], budgetTokens: number = getLeafChunkTokens()): string {
   const stored = leafInput(messages, budgetTokens, () => false);
-  if (!messages.some(shownOnlyAsGist)) return stored;
-  const viewed = leafInput(messages, budgetTokens, shownOnlyAsGist);
-  return Math.min(estimateTokens(viewed), estimateTokens(stored)) <= KEPT_AS_WRITTEN_TOKENS ? viewed : stored;
+  if (!messages.some(shownOnlyAsGist) || keptAsWritten(stored, messages[0].agentId) === null) return stored;
+  return leafInput(messages, budgetTokens, (m) => shownOnlyAsGist(m) && !wasShownWhole(m.id));
 }
 
 function leafInput(messages: Message[], budgetTokens: number, asNotice: (m: Message) => boolean): string {

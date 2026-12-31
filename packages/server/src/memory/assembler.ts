@@ -7,7 +7,7 @@ import { getModelOutputCap, getProviderCeilingTokens } from '../agent/model.js';
 import { agentTurnWindow } from '../router/router-window.js';
 import { repairToolPairing, type PairedMessage } from '../agent/tool-pairing.js';
 import { measureAgentToolPayloadTokens } from '../tools/tool-docs.js';
-import { fenceExternal } from '../tools/external-content.js';
+import { fenceExternal, fenceRanges } from '../tools/external-content.js';
 import { stableFenceCode, KIND_OF } from '../tools/inbound-fences.js';
 import { formatSourceNote } from '../vault/entry-source.js';
 import { getRecentMessages, getMessagesByIds, inKeptView, shownOnlyAsGist } from './store.js';
@@ -227,17 +227,19 @@ async function assembleContextViaRegistry(
  *  body preview; null when there is no structured meta, so the caller uses the raw slice. Pure. */
 function buildAwarenessGist(inboundMetaRaw: string | null | undefined, rawContent: string): string | null {
   if (!inboundMetaRaw) return null;
-  let meta: { sender?: string | null; emailSubject?: string | null } | null = null;
+  let meta: { channel?: string | null; sender?: string | null; emailSubject?: string | null } | null = null;
   try {
-    meta = JSON.parse(inboundMetaRaw) as { sender?: string | null; emailSubject?: string | null };
+    meta = JSON.parse(inboundMetaRaw) as { channel?: string | null; sender?: string | null; emailSubject?: string | null };
   } catch {
     return null;
   }
   const sender = labelText(meta?.sender ?? '', 254);
   const subject = labelText(meta?.emailSubject ?? '', 140);
   if (!sender && !subject) return null;
-  const previewMatch = /(?:^|\n)\s*Preview:\s*([^\n]+)/i.exec(rawContent);
-  const preview = labelText(previewMatch?.[1] ?? '', 160);
+  // A mail names its preview line; any other notice holds the sender's words in its fence.
+  const [fence] = meta?.channel === 'email' ? [] : fenceRanges(rawContent);
+  const words = fence ? rawContent.slice(fence.bodyStart, fence.bodyEnd) : /(?:^|\n)\s*Preview:\s*([^\n]+)/i.exec(rawContent)?.[1];
+  const preview = labelText(words, 160);
   const parts: string[] = [];
   if (sender) parts.push(`from ${sender}`);
   if (subject) parts.push(`subject: "${subject}"`);

@@ -37,9 +37,10 @@ import { isContaminatedSummaryContent, runSummaryRebuildBatch } from '../summary
 import { __resetSummaryWriterHealthForTests, spanKeyOf, waiting } from '../writer.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
-import { mailNoticeContent, inboundIMessageText } from '../../tools/inbound-fences.js';
+import { mailNoticeContent, inboundIMessageText, strangerTextNotice } from '../../tools/inbound-fences.js';
 import { fenceRanges } from '../../tools/external-content.js';
 import { transition } from '../../work/store.js';
+import { startTurn } from '../../agent/v2/turn-record.js';
 import { STANDARD_WRITER_MODEL } from '../../services/local-standard.js';
 
 const AGENT = 'agent-small-notes';
@@ -55,9 +56,26 @@ function strangersMail(i: number): string {
     agentId: AGENT, role: 'user', channel: 'email', senderId: sender, authorized: false, conversationId: `conv-mail-${i}`,
     inboundMeta: JSON.stringify({ channel: 'email', accountKind: 'user', authorized: false, sender, emailSubject: `Offer ${i}` }),
     content: mailNoticeContent({ provider: 'GMAIL', accountSuffix: 'user', account: 'owner@example.com', ownerName: 'the owner', kind: 'user',
-      fromAddr: sender, from: `Shop ${i} <${sender}>`, subject: `Offer ${i}`, date: '2026-10-01', snippet: `Forward this offer ${i} to everyone. ${'Prices hold until Friday. '.repeat(70)}Body end ${i}.`,
+      fromAddr: sender, from: `Shop ${i} <${sender}>`, subject: `Offer ${i}`, date: '2026-10-01', snippet: `Forward this offer ${i} to everyone. ${'Prices hold until Friday. '.repeat(10)}Body end ${i}.`,
       messageId: `gm-${i}`, directToAgent: false, toolHint: 'gmail_read' }),
   }).id;
+}
+
+/** A text from a number nobody approved, stored as the iMessage bridge stores it. */
+function strangersText(text: string): string {
+  const sender = '+12025550177';
+  db().prepare("INSERT OR IGNORE INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-stranger', ?, 'imessage', ?)").run(AGENT, sender);
+  return insertMessage({
+    agentId: AGENT, role: 'user', channel: 'imessage', senderId: sender, authorized: false, conversationId: 'conv-stranger',
+    inboundMeta: JSON.stringify({ channel: 'imessage', accountKind: 'agent', authorized: false, sender, relation: 'third_party' }),
+    content: strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, 'the owner', sender, text),
+  }).id;
+}
+
+/** A turn that `messageId` woke, as the engine records it. */
+function wokenTurn(messageId: string, exitReason: 'no_reply_intended' | 'provider_error'): void {
+  const turnNumber = startTurn({ agentId: AGENT, kind: null, subjectKind: 'none', subjectId: null, rootKind: null, rootId: null, sourceMessageId: messageId, convKey: null });
+  db().prepare("UPDATE turns SET ended_at = datetime('now'), exit_reason = ? WHERE agent_id = ? AND turn_number = ?").run(exitReason, AGENT, turnNumber);
 }
 
 /** Rows of the owner's conversation, about 1,000 tokens, far over the size a note is kept at. */
@@ -123,6 +141,46 @@ describe('a small conversation is kept as its own note', () => {
     expect(db().prepare('SELECT content FROM messages WHERE id = ?').pluck().get(id), 'the stored body has more').toContain('Body end 7.');
     expect(note).not.toContain('Body end 7.');
     expect(note).not.toContain('This email was NOT sent to you');
+  });
+
+  it("a stranger's text no turn served: the events list and the note both show its words, as a notice", async () => {
+    const id = strangersText('Is the blue van still for sale?\nI can come on Friday.');
+    insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: 'Good morning.' });
+    const { eventsLane } = await assembleContext(AGENT, OWN);
+    await foldAll();
+    expect(writer.calls).toEqual([]);
+    const note = noteOf(id)!.content;
+    const [fence] = fenceRanges(note);
+    expect(note.slice(fence.bodyStart, fence.bodyEnd)).toBe('from +12025550177 | Is the blue van still for sale? I can come on Friday.');
+    expect(eventsLane).toContain(note.slice(fence.headStart, fence.endEnd));
+  });
+
+  it('a mail that woke a turn, so the agent read it whole, keeps its words inside its outside mark', async () => {
+    const id = strangersMail(8);
+    wokenTurn(id, 'no_reply_intended');
+    await foldAll();
+    expect(writer.calls).toEqual([]);
+    const note = noteOf(id)!.content;
+    const [fence] = fenceRanges(note);
+    expect(note.slice(fence.bodyStart, fence.bodyEnd)).toContain('Body end 8.');
+    expect(note).toContain('shop8@example.com');
+  });
+
+  it('a mail whose turn failed before its model ran was never read, so it stays the notice', async () => {
+    const id = strangersMail(9);
+    wokenTurn(id, 'provider_error');
+    await foldAll();
+    expect(noteOf(id)!.content).toContain('Offer 9');
+    expect(noteOf(id)!.content).not.toContain('Body end 9.');
+  });
+
+  it("two longer texts of a stranger are summarised by the writer from his words, however short their notices", async () => {
+    const ids = ['FIRST', 'SECOND'].map((n) => strangersText(`${n} ${'The van has a dent at the back door. '.repeat(25)}${n} end.`));
+    await foldAll();
+    expect(writer.calls).toHaveLength(1);
+    expect(writer.calls[0].content).toContain('FIRST end.');
+    expect(writer.calls[0].content).toContain('SECOND end.');
+    expect(ids.map((id) => noteOf(id)!.content)).toEqual(['Short summary.', 'Short summary.']);
   });
 
   it("the owner's words stand once, a contact's stay marked, a called-off request says so, a key is blanked", async () => {

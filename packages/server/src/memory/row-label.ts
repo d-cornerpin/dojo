@@ -276,6 +276,16 @@ export function labelRows(agentId: string, rows: Message[]): Map<string, string>
   return out;
 }
 
+const MODEL_RAN = `(t.exit_reason IN ('answered', 'no_reply_intended') OR EXISTS (SELECT 1 FROM messages o
+  WHERE o.agent_id = t.agent_id AND o.turn_number = t.turn_number AND o.role IN ('assistant', 'tool')))`;
+
+/** Was this notice ever read whole? It was if a turn it woke ran its model (`turns.source_message_id`), or if a turn
+ *  took it as its engine event (`served_by_turn`). */
+export function wasShownWhole(messageId: string): boolean {
+  return getDb().prepare(`SELECT 1 FROM messages n WHERE n.id = ? AND (n.served_by_turn IS NOT NULL OR EXISTS (
+    SELECT 1 FROM turns t WHERE t.agent_id = n.agent_id AND t.source_message_id = n.id AND ${MODEL_RAN}))`).get(messageId) !== undefined;
+}
+
 /** EVENTS' HANDLED line: the trigger (`seq`) of the last finished turn that SHOWS EVENTS and whose model RAN on
  *  that view (it answered, declined, or wrote its own rows); a turn that died before assembly or whose calls all
  *  failed saw nothing. A notice at or before the trigger was in that view; one landing mid-turn stays NEW. */
@@ -284,8 +294,7 @@ export function lastViewedTriggerSeq(agentId: string): number | null {
     const row = getDb().prepare(
       `SELECT m.seq FROM turns t JOIN messages m ON m.id = t.source_message_id
         WHERE t.agent_id = ? AND t.ended_at IS NOT NULL AND (t.kind IS NULL OR t.kind = 'user')
-          AND (t.exit_reason IN ('answered', 'no_reply_intended') OR EXISTS (SELECT 1 FROM messages o
-                 WHERE o.agent_id = t.agent_id AND o.turn_number = t.turn_number AND o.role IN ('assistant', 'tool')))
+          AND ${MODEL_RAN}
         ORDER BY t.turn_number DESC LIMIT 1`,
     ).get(agentId) as { seq: number } | undefined;
     return row?.seq ?? null;
