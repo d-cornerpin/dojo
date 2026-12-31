@@ -103,8 +103,16 @@ describe('a receipt blanks credentials and still knows a repeat', () => {
     expect(textAgain(`The door opens with ${SECRET} until noon.`)).toBeNull();
   });
 
-  it('the same words with another credential are held once with the reason, and the identical call goes', async () => {
+  it('the same words with another credential go at once', async () => {
     await texted(WITH);
+    expect(textAgain(`The gate opens with ${OTHER_SECRET} until noon.`)).toBeNull();
+    expect(textAgain(WITH)).toContain('Turn 7 already sent this same message');
+  });
+
+  it('after a restart, when only the record is left, they are held once with the reason, and the identical call goes', async () => {
+    await texted(WITH);
+    forgetHandedCredentialValues();
+    noteHandedCredentialValues(AGENT, [SECRET, OTHER_SECRET]);
     const call = { recipient: PERSON, message: `The gate opens with ${OTHER_SECRET} until noon.` };
     const seen = new Set<string>();
     expect(sentAgain(call, 'imessage_send', seen)).toContain('its record leaves credentials out, so it may have held another one');

@@ -14,8 +14,10 @@ import { keptWords, noteReceiptForOutbound } from '../agent/v2/outbound.js';
 export const SENT_TEXT_MAX_CHARS = 500;
 
 /** The `sent_text` of a send: the start of the words its delivery row keeps, credentials blanked before the cut. */
-export const receiptWords = (agentId: string, text: string): string | null =>
-  keptWords('delivered', agentId, text)?.text.slice(0, SENT_TEXT_MAX_CHARS).trim() ?? null;
+export const receiptWords = (agentId: string, text: string, receiptId?: string): string | null =>
+  startOf(keptWords('delivered', agentId, text, receiptId)?.text ?? '') || null;
+/** The part of a send's words that its receipt holds. */
+export const startOf = (words: string): string => words.trim().slice(0, SENT_TEXT_MAX_CHARS).trim();
 
 const logger = createLogger('receipts');
 
@@ -102,7 +104,7 @@ export function writeToolReceipt(params: WriteReceiptParams): string {
     `).run(
       receiptId, agentId, tool, tier, verified ? 1 : 0, basis,
       providerId, threadId, recipient, taskId, detailJson, auditId, sim ? 1 : 0,
-      convKey, turnNumber, receiptWords(agentId, sentText ?? ''), liveCallId, root?.kind ?? null, root?.id ?? null,
+      convKey, turnNumber, receiptWords(agentId, sentText ?? '', receiptId), liveCallId, root?.kind ?? null, root?.id ?? null,
     );
     });
 

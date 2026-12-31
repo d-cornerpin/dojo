@@ -4,7 +4,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { sealSecret, openSecret } from './at-rest.js';
-import { canBeNamed } from './secret-values.js';
+import { canBeNamed, noteSavedLogin } from './secret-values.js';
 // write-doors.ts owns the refusal texts and the is-this-a-change judgement; it imports nothing from here.
 import {
   overwriteRefusal,
@@ -150,6 +150,7 @@ function writeValue(
   credentials: Record<string, unknown>,
   description: string | null | undefined,
 ): void {
+  noteSavedLogin(credentials);
   const { ciphertext, iv, authTag } = sealSecret(JSON.stringify(credentials));
   if (description === undefined) {
     getDb().prepare(
@@ -302,8 +303,8 @@ export function addCredential(
     return { ok: true, record: readRecord(existing.id) };
   }
 
-  const plaintext = JSON.stringify(credentials);
-  const { ciphertext, iv, authTag } = sealSecret(plaintext);
+  noteSavedLogin(credentials);
+  const { ciphertext, iv, authTag } = sealSecret(JSON.stringify(credentials));
   const id = uuidv4();
 
   getDb().prepare(

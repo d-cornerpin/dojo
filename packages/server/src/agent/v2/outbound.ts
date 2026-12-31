@@ -5,7 +5,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { channelOfSendTool, PLATFORM_SENDER, type WsEvent } from '@dojo/shared';
-import { redactHandedCredentials } from '../../credentials/secret-values.js';
+import { recordedWords } from '../../inspect/redact.js';
+import { noteWordsBehind } from '../../credentials/secret-values.js';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { asTurn, turnStamp, type TurnStamp } from '../turn-context.js';
@@ -183,9 +184,14 @@ function finish(scope: OutboundScope, said: { ok: boolean; final?: boolean; deta
 }
 
 /** The words a send's row keeps, whole and with credentials blanked. Only a delivered row holds them: other code reads a
- *  failed row with a payload as a queued reply that failed. */
-export const keptWords = (outcome: DeliveryOutcome, agentId: string, text = ''): { text: string } | null =>
-  (outcome === 'delivered' && text.trim() ? { text: redactHandedCredentials(agentId, text).trim() } : null);
+ *  failed row with a payload as a queued reply that failed. `rowId` is given where the row is written. */
+export function keptWords(outcome: DeliveryOutcome, agentId: string, text = '', rowId?: string): { text: string } | null {
+  const words = text.trim();
+  if (outcome !== 'delivered' || !words) return null;
+  const kept = recordedWords(agentId, words);
+  if (rowId && kept !== words) noteWordsBehind(rowId, words);
+  return { text: kept };
+}
 
 /** An ordinary send's one row: the declared identity first, what the doors saw for the rest. */
 function writeScopeRow(scope: OutboundScope, v: FoldedVerdict): void {
@@ -200,7 +206,7 @@ function writeScopeRow(scope: OutboundScope, v: FoldedVerdict): void {
     messageId: i.messageId ?? seen.messageId ?? null,
     // A mail reply names its thread and addressee only now: it is filed under theirs, which need not be the turn's.
     conversationId: seen.threadRoot ? null : i.conversationId ?? null, receiptId: v.receiptId,
-    outcome, detail: v.detail, payload: keptWords(outcome, i.agentId, i.text),
+    outcome, detail: v.detail, payload: keptWords(outcome, i.agentId, i.text, scope.deliveryId),
   })), `${i.tool}: the send's row`, { agentId: i.agentId });
 }
 

@@ -5,20 +5,14 @@
 import { getDb } from '../db/connection.js';
 import { getConfigValue, setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
-import { keyNamesCredential, redactText } from '../inspect/redact.js';
+import { redactText } from '../inspect/redact.js';
 import { openedCredentials } from '../credentials/store.js';
+import { noteSavedLogin, savedLoginSecrets } from '../credentials/secret-values.js';
 import { estimateTokens } from './budget.js';
 
 const logger = createLogger('blank-stored-summaries');
 const DONE_KEY = 'stored_summaries_blanked_at';
 const PIECE = 20;
-
-/** The secret fields of every saved login, longest first. */
-function savedLoginSecrets(): string[] {
-  return openedCredentials().flatMap(({ credentials }) => Object.entries(credentials))
-    .flatMap(([field, v]) => (typeof v === 'string' && v.length >= 6 && keyNamesCredential(field) ? [v] : []))
-    .sort((a, b) => b.length - a.length);
-}
 
 export async function blankStoredSummariesOnce(): Promise<void> {
   try {
@@ -26,6 +20,8 @@ export async function blankStoredSummariesOnce(): Promise<void> {
     const db = getDb();
     const read = db.prepare('SELECT rowid AS rid, agent_id, content FROM summaries WHERE rowid > ? ORDER BY rowid LIMIT ?');
     const write = db.prepare('UPDATE summaries SET content = ?, token_count = ? WHERE rowid = ?');
+    // Read here too: were they unknown because the read at start failed, the pass would end as done with them left in.
+    for (const { credentials } of openedCredentials()) noteSavedLogin(credentials);
     const saved = savedLoginSecrets();
     let blanked = 0;
     let after = 0;

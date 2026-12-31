@@ -12,7 +12,7 @@ import { afterCommit, withUnit } from '../../db/unit.js';
 import { isMidTry, pillLabel, writeRoutingPill, type ReplyAddress } from './channel-sender.js';
 import { stripMoodMarker, withRoutingState } from '@dojo/shared';
 import { deliveryIdOf, type LedgerOutcome } from './delivery-outcome.js';
-import { redactHandedCredentials } from '../../credentials/secret-values.js';
+import { redactHandedCredentials, wordsBehind } from '../../credentials/secret-values.js';
 import { addressesMatch } from '../../services/safe-senders.js';
 export { deliveryIdOf, recordedId, type LedgerOutcome } from './delivery-outcome.js';
 
@@ -218,13 +218,13 @@ export function queueReply(r: QueuedReply): { id: string; held: boolean } | null
 export function wordsSentTo(agentId: string, turnNumber: number, conversationId: string | null): string[] {
   if (conversationId === null) return [];
   return getDb().prepare(
-    `SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.text') END AS text
+    `SELECT id, CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.text') END AS text
        FROM deliveries
       WHERE agent_id = @agentId AND turn_number = @turnNumber AND conversation_id = @conversationId
         AND outcome IN ('pending', 'delivered') AND (@channel IS NULL OR channel = @channel)
       ORDER BY rowid`,
   ).all({ agentId, turnNumber, conversationId, channel: channelOfConversation(conversationId) })
-    .map((row) => (row as { text: unknown }).text)
+    .map((row) => wordsBehind((row as { id: string }).id) ?? (row as { text: unknown }).text)
     .filter((text): text is string => typeof text === 'string').map(stripMoodMarker);
 }
 

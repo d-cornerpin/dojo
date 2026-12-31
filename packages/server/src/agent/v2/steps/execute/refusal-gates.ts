@@ -18,8 +18,8 @@ import { replyChannelWords, userWords } from '../../turn-address.js';
 import { personShownALineThisTurn } from '../../person-shown-this-turn.js';
 import { createLogger } from '../../../../logger.js';
 import { getDb } from '../../../../db/connection.js';
-import { receiptWords } from '../../../../receipts/store.js';
-import { REDACTED_CREDENTIAL } from '../../../../credentials/secret-values.js';
+import { receiptWords, startOf } from '../../../../receipts/store.js';
+import { REDACTED_CREDENTIAL, wordsBehind } from '../../../../credentials/secret-values.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
 import { outboundChannelForTool, outboundRecipientForTool, outboundWordsForTool } from '../../outbound.js';
 import { addressesIn } from '../../send-recipient.js';
@@ -113,7 +113,7 @@ const repeatSend: SendHold = (tc, { agentId, turnCtx }) => {
   const turn = turnCtx.turnNumber;
   const args = (tc.arguments ?? {}) as Record<string, unknown>;
   const tool = tc.name.replace(/^user_/, '');
-  const text = receiptWords(agentId, sentTextOf(tool, args));
+  const text = startOf(sentTextOf(tool, args));
   const recipient = outboundRecipientForTool(tc.name, args);
   if (turn === undefined || !text || !recipient) return null;
   const served = servedBy(agentId, turn);
@@ -122,13 +122,15 @@ const repeatSend: SendHold = (tc, { agentId, turnCtx }) => {
     .get(run.id) as { channel: string; at: string } | undefined : undefined;
   const requests = takenUp(served);
   const prior = went || requests.length === 0 ? undefined : (getDb().prepare(
-    `SELECT turn_number AS n, recipient, sent_text AS words FROM tool_receipts WHERE agent_id = ? AND created_at >= datetime('now', '-1 day')
+    `SELECT id, turn_number AS n, recipient, sent_text AS words FROM tool_receipts WHERE agent_id = ? AND created_at >= datetime('now', '-1 day')
         AND tool = ? AND sent_text IS NOT NULL AND turn_number < ? ORDER BY turn_number DESC`,
-  ).all(agentId, tool, turn) as Array<{ n: number; recipient: string | null; words: string }>)
-    .find((r) => receiptWords(agentId, r.words) === text && recipientIdsMatch(recipient, r.recipient) && requestsTakenUpBy(agentId, r.n).some((a) => requests.includes(a)));
+  ).all(agentId, tool, turn) as Array<{ id: string; n: number; recipient: string | null; words: string }>)
+    .map((r) => ({ ...r, words: startOf(wordsBehind(r.id) ?? r.words) }))
+    .find((r) => (r.words === text || (r.words.includes(REDACTED_CREDENTIAL) && receiptWords(agentId, r.words) === receiptWords(agentId, text)))
+      && recipientIdsMatch(recipient, r.recipient) && requestsTakenUpBy(agentId, r.n).some((a) => requests.includes(a)));
   if (!went && !prior) return null;
   const sent = went ? `This run was already delivered on ${went.channel} at ${renderInstant(went.at) ?? went.at}`
-    : `Turn ${prior!.n} already sent this same message to ${recipient} for this request${text.includes(REDACTED_CREDENTIAL) ? ' (its record leaves credentials out, so it may have held another one)' : ''}`;
+    : `Turn ${prior!.n} already sent this same message to ${recipient} for this request${prior!.words.includes(REDACTED_CREDENTIAL) ? ' (its record leaves credentials out, so it may have held another one)' : ''}`;
   return { why: `${sent}.`, key: `repeat|${identicalCallSignature(tc.name, tc.arguments)}` };
 };
 

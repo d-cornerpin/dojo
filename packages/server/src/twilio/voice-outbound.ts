@@ -22,6 +22,7 @@ import { resolvePendingDelivery, type DoorVerdict } from '../agent/v2/deliveries
 import { outsideOutbound } from '../agent/v2/outbound.js';
 import { isFailureWokenTurn, tellAgentAndWake } from '../agent/wake-with-notice.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
+import { recordedWords } from '../inspect/redact.js';
 
 const logger = createLogger('twilio-voice-outbound');
 
@@ -114,8 +115,8 @@ export async function executeVoiceCall(input: VoiceCallInput): Promise<VoiceCall
   // the callee says hello (phone-mode rules, voice_call tool description).
   // They are said inside the call's own send, so the call's one row holds them.
   const opening = input.opening_message?.trim();
-  // The row's text is blanked now, while this tool call still holds the short values filled into it.
-  const blanked = (text: string) => (input.agentId ? redactHandedCredentials(input.agentId, text, true) : text);
+  // The text the row and the transcript keep, blanked now while this tool call still holds the short values filled into it.
+  const blanked = (text: string) => (input.agentId ? recordedWords(input.agentId, redactHandedCredentials(input.agentId, text, 'filled')) : text);
   const words = opening && blanked(opening);
   const spoken = opening ? session.queueAgentSay(opening, undefined, words).catch(() => false) : Promise.resolve(false);
   // With no opening to say, an answered call's row holds that fact instead, under its own key: never read as words sent.

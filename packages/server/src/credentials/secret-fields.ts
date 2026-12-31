@@ -15,6 +15,7 @@ import {
   credentialName,
   noteHandedCredentialValues,
   noteFilledValues,
+  noteSavedLogin,
   hasHandedCredentialValues,
   redactHandedCredentials,
 } from './secret-values.js';
@@ -255,13 +256,14 @@ export function fillCredentialNames(agentId: string, toolName: string, args: Rec
   return { args: filled.args, run: filled.run, env: filled.env, missing: null, release: noteFilledValues(agentId, filled.values) };
 }
 
-/** At start, the saved logins' values are blanked again for the agents that handled them: every field for the agent that
- *  saved the login, and one field for each agent whose stored calls name it. */
+/** At start, the saved logins' secrets are known again for the record of a send, and their values are blanked for the agents
+ *  that handled them: every field for the agent that saved the login, and one field for each agent whose stored calls name it. */
 export function recallHandedCredentials(): void {
   const agentsNaming = getDb().prepare(
     `SELECT DISTINCT m.agent_id FROM messages_fts fts CROSS JOIN messages m ON m.rowid = fts.rowid
       WHERE messages_fts MATCH ? AND m.role = 'assistant' AND instr(m.content, ?) > 0`).pluck();
   for (const { serviceName, credentials, createdByAgentId } of openedCredentials()) {
+    noteSavedLogin(credentials);
     for (const [field, value] of Object.entries(credentials)) {
       if (isPublicField(field)) continue;
       // The forms a call is filled with: the text, and the text inside an address before and in its path.

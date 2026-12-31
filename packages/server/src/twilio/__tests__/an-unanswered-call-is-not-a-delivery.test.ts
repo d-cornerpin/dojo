@@ -9,13 +9,15 @@ vi.mock('../../agent/runtime.js', async () => (await import('../../services/__te
 vi.mock('../../services/tunnel.js', () => ({ outsideBase: () => 'https://box.example.test' }));
 vi.mock('../../voice/smart-turn.js', () => ({ predictTurnComplete: async () => null, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
 vi.mock('../../voice/stt-service.js', () => ({ ensureSttReady: async () => {}, DEFAULT_STT_MODEL_KEY: 'moonshine-base' }));
-vi.mock('../tts-bridge.js', () => ({ synthesizeForTwilio: async () => ({ pcm: new Float32Array(160), sampleRate: 8000 }) }));
+const spoken = vi.hoisted((): string[] => []);
+vi.mock('../tts-bridge.js', () => ({ synthesizeForTwilio: async (text: string) => (spoken.push(text), { pcm: new Float32Array(160), sampleRate: 8000 }) }));
 
 import '../../db/migrations.js';
 import { setTwilioCredentials, updateTwilioSettings, upsertTwilioNumber } from '../auth.js';
 import { executeVoiceCall } from '../voice-outbound.js';
 import { endCallSession, getCallSession } from '../call-session.js';
 import { REDACTED_CREDENTIAL, forgetHandedCredentialValues, noteFilledValues, noteHandedCredentialValues } from '../../credentials/secret-values.js';
+import { addCredential } from '../../credentials/store.js';
 import { outboundIntentForTool, withOutboundAsync } from '../../agent/v2/outbound.js';
 
 const PERSON = '+12025550121';
@@ -29,6 +31,7 @@ const place = (opening = OPENING) => {
 
 beforeEach(async () => {
   await w.freshWorld();
+  spoken.length = 0;
   w.wake.mockResolvedValue(undefined);
   setTwilioCredentials('AC1', 'token');
   updateTwilioSettings({ enabled: true, voiceEnabled: true });
@@ -70,6 +73,14 @@ describe('a call the agent places', () => {
     getCallSession('CA-out')!.start();
     await vi.waitFor(() => expect(w.world.db!.prepare("SELECT json_extract(payload_json, '$.answered') AS answered FROM deliveries WHERE channel = 'phone' AND outcome = 'delivered'").all())
       .toEqual([{ answered: `The call was answered and held live. Purpose: give Pat the gate code ${REDACTED_CREDENTIAL}` }]));
+  });
+
+  it('says a code the owner saved, which the agent never used, and records it blanked', async () => {
+    addCredential('alarm', { pin: '4821' }, null, null);
+    await place('The panel takes 4821.');
+    getCallSession('CA-out')!.start();
+    await vi.waitFor(() => expect(rows()).toEqual([{ tool: 'voice_call', outcome: 'delivered', detail: 'call answered', words: `The panel takes ${REDACTED_CREDENTIAL}.` }]));
+    expect(spoken).toEqual(['The panel takes 4821.']);
   });
 
   it('records the opening words with every saved login blanked, a short one too', async () => {
