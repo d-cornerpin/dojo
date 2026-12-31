@@ -376,13 +376,6 @@ export type WsEvent =
   | MigrationChecksEvent
   | VoiceModelDownloadEvent
   | VoiceModelInstallErrorEvent
-  | VoiceSttPartialEvent
-  | VoiceSttFinalEvent
-  | VoiceTtsStartEvent
-  | VoiceTtsEndEvent
-  | VoiceStateEvent
-  | VoiceWakeDetectedEvent
-  | VoiceSleepDetectedEvent
   | ScreenWorkEvent
   | DockOpenEvent
   | DockCollapseEvent
@@ -537,52 +530,6 @@ export interface VoiceModelInstallErrorEvent {
     modelId: string;
     error: string;
   };
-}
-
-export interface VoiceSttPartialEvent {
-  type: 'voice:stt_partial';
-  agentId: string;
-  text: string;
-}
-
-export interface VoiceSttFinalEvent {
-  type: 'voice:stt_final';
-  agentId: string;
-  text: string;
-  durationMs: number;
-}
-
-export interface VoiceTtsStartEvent {
-  type: 'voice:tts_start';
-  agentId: string;
-  messageId: string;
-}
-
-export interface VoiceTtsEndEvent {
-  type: 'voice:tts_end';
-  agentId: string;
-  messageId: string;
-}
-
-export interface VoiceStateEvent {
-  type: 'voice:state';
-  agentId: string;
-  state: 'idle' | 'listening' | 'capturing' | 'transcribing' | 'waiting' | 'speaking' | 'error' | 'passive';
-  detail?: string;
-}
-
-export interface VoiceWakeDetectedEvent {
-  type: 'voice:wake_detected';
-  agentId: string;
-  phrase: string;
-  /** Text that came AFTER the wake phrase in the same utterance, if any. */
-  remainder: string | null;
-}
-
-export interface VoiceSleepDetectedEvent {
-  type: 'voice:sleep_detected';
-  agentId: string;
-  phrase: string;
 }
 
 // Integration events: `slot` is a plain string ('agent' | 'user' today) so new accounts keep the wire shape.

@@ -3,27 +3,16 @@
  * scheduled TTS playback. Barge-in: speech while speaking cancels the reply.
  */
 
+import type { VoiceClientFrame, VoiceServerFrame, VoiceSocketState } from '@dojo/shared';
 import type { MicVAD } from '@ricky0123/vad-web';
 import { fetchUrl } from '../api';
 
-export type VoiceState =
-  | 'idle'
-  | 'connecting'
-  | 'listening'
-  | 'capturing'
-  | 'transcribing'
-  | 'waiting'
-  | 'speaking'
-  | 'error'
-  /** Mic on, transcripts dropped until the wake phrase; the UI shows it apart from `listening`. */
-  | 'passive';
+export type VoiceState = VoiceSocketState | 'connecting';
 
 export interface VoiceClientOptions {
   agentId: string;
   /** Override for the WS endpoint; defaults to `/api/ws/voice`. */
   wsUrl?: string;
-  wakePhrase?: string;
-  sleepPhrase?: string;
   /** Detected speech while the agent speaks interrupts it. Off by
    *  default: phone speakers echo TTS into the mic. */
   bargeInEnabled?: boolean;
@@ -84,10 +73,10 @@ function micStream(vad: MicVAD): MediaStream | null | undefined {
   return (vad as unknown as { _stream?: MediaStream | null })._stream;
 }
 
+const frame = (sent: VoiceClientFrame): string => JSON.stringify(sent);
+
 export class VoiceClient {
   readonly agentId: string;
-  wakePhrase: string;
-  sleepPhrase: string;
   bargeInEnabled: boolean;
   soundEffectsEnabled: boolean;
   /** The message the spoken words answer, asked as they end. */
@@ -130,8 +119,6 @@ export class VoiceClient {
 
   constructor(opts: VoiceClientOptions) {
     this.agentId = opts.agentId;
-    this.wakePhrase = opts.wakePhrase ?? 'hey agent';
-    this.sleepPhrase = opts.sleepPhrase ?? 'stop listening';
     this.bargeInEnabled = opts.bargeInEnabled ?? false;
     this.soundEffectsEnabled = opts.soundEffectsEnabled ?? true;
     this.wsUrl = opts.wsUrl ?? '/api/ws/voice';
@@ -355,7 +342,7 @@ export class VoiceClient {
     this.presses = Promise.resolve();
     this.cancelPlayback();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      try { this.ws.send(JSON.stringify({ type: 'close' })); } catch { /* ignore */ }
+      try { this.ws.send(frame({ type: 'close' })); } catch { /* ignore */ }
     }
     try { this.ws?.close(); } catch { /* ignore */ }
     this.ws = null;
@@ -391,7 +378,7 @@ export class VoiceClient {
         clearTimeout(timer);
         // The server reads voice, speed, engines and wake words from the saved settings; it needs only the sample rate.
         try {
-          ws.send(JSON.stringify({ type: 'config', pcmSampleRate: 16_000 }));
+          ws.send(frame({ type: 'config', pcmSampleRate: 16_000 }));
         } catch { /* ignore */ }
         resolve(ws);
       };
@@ -412,42 +399,33 @@ export class VoiceClient {
       void this.enqueuePlayback(ev.data);
       return;
     }
-    let msg: { type?: string; [k: string]: unknown };
+    let msg: VoiceServerFrame;
     try { msg = JSON.parse(ev.data as string); } catch { return; }
     switch (msg.type) {
       case 'voice:opened':
       case 'voice:config_ack':
         break;
       case 'voice:state':
-        if (typeof msg.state === 'string' && this.state !== 'capturing') {
+        if (this.state !== 'capturing') {
           // A server "listening" hint must not end "speaking" before
           // playback drains; tts_end owns that transition.
           if (msg.state === 'listening' && this.state === 'speaking' && this.scheduledSources.length > 0) break;
-          this.setState(msg.state as VoiceState);
+          this.setState(msg.state);
         }
         break;
       case 'voice:stt_partial':
-        if (typeof msg.text === 'string') this.emit('partial-transcript', msg.text);
+        this.emit('partial-transcript', msg.text);
         break;
       case 'voice:notice':
-        if (typeof msg.message === 'string' && msg.message.length > 0) {
-          this.emit('notice', msg.message);
-        }
+        this.emit('notice', msg.message);
         break;
-      case 'voice:wake_detected': {
-        const remainder = typeof msg.remainder === 'string' ? msg.remainder : null;
-        this.emit('wake', {
-          phrase: typeof msg.phrase === 'string' ? msg.phrase : this.wakePhrase,
-          remainder,
-        });
+      case 'voice:wake_detected':
+        this.emit('wake', { phrase: msg.phrase, remainder: msg.remainder });
         // Chime on a bare wake only; with a remainder the agent answers, so a chime is noise.
-        if (!remainder) this.playChime('/wake-chime.wav');
+        if (!msg.remainder) this.playChime('/wake-chime.wav');
         break;
-      }
       case 'voice:sleep_detected':
-        this.emit('sleep', {
-          phrase: typeof msg.phrase === 'string' ? msg.phrase : this.sleepPhrase,
-        });
+        this.emit('sleep', { phrase: msg.phrase });
         // Server cancelled TTS; drop in-flight chunks too (same gate as barge-in).
         this.discardIncomingAudio = true;
         this.cancelPlayback();
@@ -456,10 +434,10 @@ export class VoiceClient {
       case 'voice:prompt_submitted':
         // The chime marks a real submission, not a silently dropped backchannel.
         this.playChime('/prompt-sent.wav');
-        if (typeof msg.replyTo === 'string') this.emit('replied', msg.replyTo);
+        if (msg.replyTo !== undefined) this.emit('replied', msg.replyTo);
         break;
       case 'voice:stt_final':
-        if (typeof msg.text === 'string') this.emit('final-transcript', msg.text);
+        this.emit('final-transcript', msg.text);
         this.setState('waiting');
         break;
       case 'voice:tts_start':
@@ -500,18 +478,18 @@ export class VoiceClient {
       }
       this.discardIncomingAudio = true;
       this.cancelPlayback();
-      try { this.ws?.send(JSON.stringify({ type: 'barge_in' })); } catch { /* ignore */ }
+      try { this.ws?.send(frame({ type: 'barge_in' })); } catch { /* ignore */ }
     }
     this.suppressedCurrentUtterance = false;
     this.setState('capturing');
-    try { this.ws?.send(JSON.stringify({ type: 'utterance_start' })); } catch { /* ignore */ }
+    try { this.ws?.send(frame({ type: 'utterance_start' })); } catch { /* ignore */ }
   }
 
   // What was being heard will not end as an utterance: the server is told, so it stops waiting for it.
   private cancelUtterance(): void {
     if (!this.isCapturing) return;
     this.isCapturing = false;
-    try { this.ws?.send(JSON.stringify({ type: 'utterance_cancel' })); } catch { /* ignore */ }
+    try { this.ws?.send(frame({ type: 'utterance_cancel' })); } catch { /* ignore */ }
     if (this.state === 'capturing') this.setState('listening');
   }
 
@@ -524,12 +502,12 @@ export class VoiceClient {
     // Includes the pre-speech pad, so it keeps the first words the live
     // frames (which start at onSpeechStart) miss: this is the final transcript.
     try {
-      this.ws.send(JSON.stringify({ type: 'utterance_canonical' }));
+      this.ws.send(frame({ type: 'utterance_canonical' }));
       // Copy: vad-web reuses the underlying memory between callbacks.
       const copy = new Float32Array(audio.length);
       copy.set(audio);
       this.ws.send(copy.buffer);
-      this.ws.send(JSON.stringify({ type: 'utterance_end', replyTo: this.replyTo() }));
+      this.ws.send(frame({ type: 'utterance_end', replyTo: this.replyTo() }));
     } catch (err) {
       this.fail('send_utterance_failed', err);
       return;

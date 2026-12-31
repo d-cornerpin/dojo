@@ -103,11 +103,14 @@ function mapRun(r: OccurrenceRunRow): OccurrenceRun {
   };
 }
 
-/** The run history for one schedule, newest run first. */
-export function listOccurrenceRuns(workId: string): OccurrenceRun[] {
+/** The runs a page of the history holds. */
+export const RUN_PAGE = 50;
+
+/** One schedule's runs, newest first: at most `limit`, those before run number `before` when it is given. */
+export function listOccurrenceRuns(workId: string, before = Number.MAX_SAFE_INTEGER, limit = RUN_PAGE): OccurrenceRun[] {
   const rows = getDb().prepare(
-    `${runSelect()} AND w.parent_id = ? ORDER BY w.sequence DESC`,
-  ).all(workId) as OccurrenceRunRow[];
+    `${runSelect()} AND w.parent_id = ? AND w.sequence < ? ORDER BY w.sequence DESC LIMIT ?`,
+  ).all(workId, before, limit) as OccurrenceRunRow[];
   return rows.map(mapRun);
 }
 

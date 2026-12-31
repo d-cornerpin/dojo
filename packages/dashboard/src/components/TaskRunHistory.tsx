@@ -3,7 +3,7 @@ import type { WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { parseUtc } from '../lib/dates';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { Icon, LoadFailed, Loading, When } from './ui';
+import { Button, Icon, LoadFailed, Loading, When } from './ui';
 
 interface TaskRunHistoryProps {
   taskId: string;
@@ -35,17 +35,36 @@ export const formatDuration = (start: string | null, end: string | null): string
 
 export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
   const { subscribe } = useWebSocket();
-  const [runs, setRuns] = useState<api.TaskRun[]>([]);
+  const [{ runs, hasOlder }, setPages] = useState<{ runs: api.TaskRun[]; hasOlder: boolean }>({ runs: [], hasOlder: false });
   const [loading, setLoading] = useState(true);
   const [expandedRun, setExpandedRun] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // The newest page, again on every run: the runs already shown stay below it, unless it no longer
+  // reaches them (many runs while the page slept): then the runs between would be missing.
   const load = useCallback(async () => {
     const result = await api.getTaskRuns(taskId);
-    if (result.ok) setRuns(result.data);
+    if (result.ok) {
+      setPages((held) => {
+        const last = result.data.at(-1)?.runNumber ?? 0;
+        const meets = held.runs.some((r) => r.taskId === taskId && r.runNumber >= last);
+        const older = meets ? held.runs.filter((r) => r.runNumber < last) : [];
+        return { runs: [...result.data, ...older], hasOlder: older.length > 0 ? held.hasOlder : result.hasOlder === true };
+      });
+    }
     setError(result.ok ? null : result.error);
     setLoading(false);
   }, [taskId]);
+
+  // A failed older page says nothing: the button stays to retry.
+  const showOlder = async () => {
+    const result = await api.getTaskRuns(taskId, runs.at(-1)?.runNumber);
+    if (!result.ok) return;
+    setPages((held) => {
+      const last = held.runs.at(-1)?.runNumber ?? 0;
+      return { runs: [...held.runs, ...result.data.filter((r) => r.runNumber < last)], hasOlder: result.hasOlder === true };
+    });
+  };
 
   useEffect(() => { void load(); }, [load]);
 
@@ -90,6 +109,7 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
           )}
         </div>
       ))}
+      {hasOlder && <Button small className="mt-1.5" onClick={() => void showOlder()}>Show older</Button>}
     </div>
   );
 };

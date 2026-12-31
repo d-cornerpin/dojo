@@ -28,7 +28,7 @@ import { markSpokenAloud } from '../memory/message-store.js';
 import { markBeforeHim } from '../services/activity.js';
 import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from './smart-turn.js';
 import { isBackchannel, isPhantom, asksQuestion } from './backchannel.js';
-import type { WsEvent } from '@dojo/shared';
+import type { VoiceClientFrame, VoiceServerFrame, WsEvent } from '@dojo/shared';
 import { stripNoReplySentinel } from '@dojo/shared';
 
 const logger = createLogger('voice-ws');
@@ -237,7 +237,7 @@ function onSpokenEvent(session: VoiceSession, handler: (event: WsEvent) => void)
 // What the client is told the session does when nothing is being heard or said.
 const restState = (session: VoiceSession): 'passive' | 'listening' => (session.passive ? 'passive' : 'listening');
 
-function sendJson(ws: WSContext, payload: object): void {
+function sendJson(ws: WSContext, payload: VoiceServerFrame): void {
   try { ws.send(JSON.stringify(payload)); } catch { /* ignore */ }
 }
 
@@ -444,7 +444,7 @@ export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuff
     return;
   }
 
-  let msg: { type?: string; [k: string]: unknown };
+  let msg: VoiceClientFrame;
   try {
     msg = JSON.parse(data as string);
   } catch {
@@ -519,7 +519,7 @@ export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuff
     }
 
     default:
-      logger.debug('Voice WS unknown control message', { type: msg.type });
+      logger.debug('Voice WS unknown control message', { type: (msg as { type?: string }).type });
   }
 }
 

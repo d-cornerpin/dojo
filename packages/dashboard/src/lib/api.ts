@@ -1738,8 +1738,9 @@ export interface TaskRun {
   unpriced: boolean;
 }
 
-export const getTaskRuns = async (taskId: string): Promise<ApiResponse<TaskRun[]>> => {
-  return request<TaskRun[]>(`/tasks/${taskId}/runs`);
+/** Newest first, a page at a time: `before` (the oldest run number held) asks for the page before. */
+export const getTaskRuns = async (taskId: string, before?: number): Promise<ApiResponse<TaskRun[]> & { hasOlder?: boolean }> => {
+  return request<TaskRun[]>(`/tasks/${taskId}/runs${before ? `?before=${before}` : ''}`);
 };
 
 // ── Ollama Lock Status (per-provider) ──
