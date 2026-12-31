@@ -64,14 +64,31 @@ function besideWords(tc: ToolCall, refusedOnceSigs: TurnContext['refusedOnceSigs
     content: `${NOTHING_RAN} This call was written inside an answer, so it may be an example. If you meant it, make the call alone, with no other words.` };
 }
 
-/** Loop protection, never a block: a scheduled run's call that opens another repeating schedule is refused once; the repeat goes. */
+/** The runs behind this one, counted up to 4: its job was opened by a run, whose job was opened by a run. */
+const runsBehind = (runId: string): number => (getDb().prepare(
+  `WITH RECURSIVE back(run, n) AS (SELECT ?, 0 UNION ALL SELECT t.root_id, n + 1 FROM back
+     JOIN work r ON r.id = back.run JOIN work j ON j.id = r.parent_id
+     JOIN turns t ON t.agent_id = j.requester_id AND t.turn_number = j.origin_turn AND t.root_kind = 'occurrence' WHERE n < 4)
+   SELECT MAX(n) AS n FROM back`,
+).get(runId) as { n: number }).n;
+
+/** Loop protection, never a block: a scheduled run's call that opens another repeating schedule, or one more timed job
+ *  from the run with exactly three behind it, is refused once; the repeat goes, and the later runs of that chain pass. */
 function routineMakesRoutine(tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: TurnContext['refusedOnceSigs']): PendingToolResult | null {
   const a = (tc.arguments ?? {}) as Record<string, unknown>;
   const sig = `routine|${identicalCallSignature(tc.name, tc.arguments)}`;
-  if (tc.name !== 'work_open' || turnCtx.root?.kind !== 'occurrence' || refusedOnceSigs.has(sig) || !(a.repeat_unit || a.repeat_interval || a.watch)) return null;
+  if (tc.name !== 'work_open' || turnCtx.root?.kind !== 'occurrence' || refusedOnceSigs.has(sig)) return null;
+  const op = toolOpKey(tc.name, tc.arguments);
+  const timed = (op === 'work_open:reminder' && a.when) || (op === 'work_open:task' && a.scheduled_start);
+  const why = a.repeat_unit || a.repeat_interval || a.watch
+    ? "and this call makes another repeating schedule; routines that make routines can multiply."
+    : timed && runsBehind(turnCtx.root.id) === 3
+      ? 'the latest of a chain in which each run set up the next, and this call sets up one more; such a chain can go on without end.'
+      : null;
+  if (why === null) return null;
   refusedOnceSigs.add(sig);
   return { toolCallId: tc.id, name: tc.name, isError: true,
-    content: `${NOTHING_RAN} This turn is a scheduled run, and this call makes another repeating schedule; routines that make routines can multiply. If this run's instructions call for it, repeat the exact same call in this same turn and it will be made.` };
+    content: `${NOTHING_RAN} This turn is a scheduled run, ${why} If this run's instructions call for it, repeat the exact same call in this same turn and it will be made.` };
 }
 
 /** The words each send door gives its receipt, from the call's arguments; '' for a door that stores none. */

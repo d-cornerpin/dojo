@@ -103,7 +103,9 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   // ── Check deps (no auto-install) ──
 
   const checkDeps = useCallback(async () => {
-    setDeps(d => ({ ...d, node: 'checking', brew: 'checking', ollama: 'checking', playwright: 'checking', nomic: 'checking' }));
+    // What is already installed stays shown while it is checked again, so the cards it opens stay put.
+    const again = (s: DepStatus): DepStatus => (s === 'installed' ? s : 'checking');
+    setDeps(d => ({ ...d, node: again(d.node), brew: again(d.brew), ollama: again(d.ollama), playwright: again(d.playwright), nomic: again(d.nomic) }));
     setDepErrors({});
     setCheckError(null);
 

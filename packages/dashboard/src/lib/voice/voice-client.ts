@@ -114,6 +114,7 @@ export class VoiceClient {
   // The server fires tts_end once all chunks are sent, but playback runs
   // seconds longer; flipping then opens the mic to echo, so wait for onended.
   private ttsEndPendingPlayback = false;
+  private endedReply = '';
   // Fallback timer leaving 'speaking' when the last chunk should be done; rearmed by late chunks.
   private ttsEndTimeout: number | null = null;
 
@@ -469,6 +470,11 @@ export class VoiceClient {
         this.emit('tts-start');
         break;
       case 'voice:tts_end':
+        // The server repeats a reply's end signal; a late copy must not end the reply that follows it.
+        if (typeof msg.messageId === 'string') {
+          if (msg.messageId === this.endedReply) break;
+          this.endedReply = msg.messageId;
+        }
         this.emit('tts-end', { interrupted: msg.interrupted === true });
         // Cut off (Stop, a newer prompt, a line held back): the sound already here is not played out.
         if (msg.interrupted === true) this.cancelPlayback();

@@ -15,7 +15,8 @@ export function geminiRoot(baseUrl: string | null): string {
   return (baseUrl ?? '').trim().replace(/\/+$/, '').replace(/\/v1(beta)?$/, '') || GOOGLE_API_ROOT;
 }
 
-const keyHeader = (key: string): Record<string, string> => ({ 'x-goog-api-key': key });
+/** A call that carries the key follows no redirect: fetch would take the header along to whatever host it names. */
+const withKey = (key: string, headers: Record<string, string> = {}) => ({ redirect: 'error' as const, headers: { ...headers, 'x-goog-api-key': key } });
 
 /** The one reader of a Google error answer, in plain words, with the key taken out. */
 export async function googleProblem(res: Response, key: string): Promise<string> {
@@ -35,7 +36,7 @@ export async function googleProblem(res: Response, key: string): Promise<string>
 
 // The model list, a free call: it checks a key and browses the catalog.
 const googleModels = (baseUrl: string | null, key: string, pageSize: number) =>
-  fetch(`${geminiRoot(baseUrl)}/v1beta/models?pageSize=${pageSize}`, { headers: keyHeader(key), signal: AbortSignal.timeout(15_000) });
+  fetch(`${geminiRoot(baseUrl)}/v1beta/models?pageSize=${pageSize}`, { ...withKey(key), signal: AbortSignal.timeout(15_000) });
 
 /** Null when Google accepts the key; else what it said. */
 export async function checkGoogleKey(baseUrl: string | null, key: string): Promise<string | null> {
@@ -133,8 +134,8 @@ async function uploadToGoogle(file: InputFile, c: ShapeCall): Promise<string> {
   const refused = async (res: Response) => new Error(await googleProblem(res, c.key));
   const start = await fetch(`${root}/upload/v1beta/files`, {
     method: 'POST', signal: c.signal, body: JSON.stringify({ file: { display_name: name } }),
-    headers: { ...keyHeader(c.key), 'Content-Type': 'application/json', 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(file.sizeBytes), 'X-Goog-Upload-Header-Content-Type': file.mimeType },
+    ...withKey(c.key, { 'Content-Type': 'application/json', 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(file.sizeBytes), 'X-Goog-Upload-Header-Content-Type': file.mimeType }),
   });
   const uploadAt = start.headers.get('x-goog-upload-url');
   if (!start.ok || !uploadAt) throw await refused(start);
@@ -144,7 +145,7 @@ async function uploadToGoogle(file: InputFile, c: ShapeCall): Promise<string> {
   let { file: at } = await sent.json() as { file: GoogleFile };
   while (at.state === 'PROCESSING') {
     await wait(2000, undefined, { signal: c.signal });
-    const res = await fetch(`${root}/v1beta/${at.name}`, { headers: keyHeader(c.key), signal: c.signal });
+    const res = await fetch(`${root}/v1beta/${at.name}`, { ...withKey(c.key), signal: c.signal });
     if (!res.ok) throw await refused(res);
     at = await res.json() as GoogleFile;
   }
@@ -179,7 +180,7 @@ function readGeminiAnswer(a: GeminiAnswer): ShapeAnswer {
 /** One picture call on Google's own API, single turn. */
 export async function dialGemini(c: ShapeCall): Promise<ShapeAnswer | ShapeFailure> {
   const res = await fetch(`${geminiRoot(c.baseUrl)}/v1beta/models/${c.apiModelId}:generateContent`, {
-    method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', ...keyHeader(c.key) },
+    method: 'POST', signal: c.signal, ...withKey(c.key, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(geminiBody(c, await inputParts(c))),
   });
   if (!res.ok) return { failure: await googleProblem(res, c.key) };
