@@ -147,12 +147,14 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   dockRef.current = dock;
   const collapsedRef = useRef<DockSpec | null>(null);
   collapsedRef.current = collapsed;
+  const touched = useRef(0);   // how often a canvas was opened, folded or brought back here
 
   const open = useCallback((spec: DockSpec) => {
     const before = dockRef.current;   // read here: the updater may run after the ref has moved on
     setHeld(null);
     if (spec.kind === 'screen') { setScreen(spec); if (!isCollapsibleDock(before)) setDock(null); return; }
     setScreen(null);
+    if (isCollapsibleDock(spec)) touched.current++;
     // A dock that is no canvas (the Technique Mat) only stands before the canvas, which stays to come back to.
     if(before?.kind==='browser' && isCollapsibleDock(spec)){setCollapsed(spec);return;}
     setCollapsed((kept) => isCollapsibleDock(spec) ? null : isCollapsibleDock(before) ? before : kept);
@@ -166,6 +168,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     if (runRef.current) dismiss([...dismissedRef.current, runRef.current].slice(-20));
     if (runRef.current || screenRef.current) { setScreen(null); setHeld(null); return; }
     if (isCollapsibleDock(cur)) {
+      touched.current++;
       setCollapsed(cur);
       const forAgent = agentIdRef.current;
       void setCanvasStatus(forAgent, 'collapsed').then((res) => {
@@ -183,6 +186,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   const reopen = useCallback(() => {
     const c = collapsedRef.current;
     if (c) {
+      touched.current++;
       setDock(c);
       setCollapsed(null);
       const forAgent = agentIdRef.current;
@@ -210,14 +214,20 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   // failed read says nothing about the agent being viewed and what is on screen belongs to the agent
   // before it: clear it, toast, open nothing. A reconnect asks again, for what changed while the page slept;
   // when that read fails, what is on screen is this agent's own and stays.
+  const readOnce = useRef(false);
   const loadRef = useRef<(agentId: string, isCancelled: () => boolean) => void>(() => {});
   loadRef.current = (agentId, isCancelled) => {
+    // What is opened while this read is out stays, and so does what is folded or brought back of this agent's own.
+    // Until the agent is known its reads count as one.
+    const before = readOnce.current ? touched.current : 0;
+    const own = knownFor?.read && knownFor.agentId === agentId;
+    const touchedSince = () => touched.current !== before && (own || isCollapsibleDock(dockRef.current));
     const failed = () => {
       if (isCancelled()) return;
       if (knownFor?.read && knownFor.agentId === agentId) return;
       setKnownFor({ agentId, read: false });   // no canvas comes now; the next connection asks again
       setCollapsed(null);
-      if (dockRef.current && !isCollapsibleDock(dockRef.current)) return;
+      if (touchedSince() || (dockRef.current && !isCollapsibleDock(dockRef.current))) return;
       setDock(null);
       toastErrorRef.current?.("Could not load this agent's canvas.");
     };
@@ -226,6 +236,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
         if (isCancelled()) return;
         if (!res.ok) { failed(); return; }
         setKnownFor({ agentId, read: true });
+        if (touchedSince()) return;
         const data = res.data;
         const spec = data && persistedToDockSpec(data.state);
         // A dock that is no canvas stays; this agent's canvas then stands behind it, folded.
@@ -255,6 +266,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const known = activeAgent.agentKnown && knownFor?.agentId === activeAgent.agentId;
+  readOnce.current ||= known;
   const value = useMemo<RightDockApi>(
     () => ({ dock: shownDock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight,
       watchMac: available && !following ? watchMac : undefined }),

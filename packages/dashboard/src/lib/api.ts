@@ -1445,7 +1445,6 @@ export interface ScreenShareStatus {
   enabled: boolean;
   managedByDojo: boolean;
   running: boolean;
-  macSignIn: MacSignIn;
   restartStrands: boolean | null;
 }
 
@@ -1479,6 +1478,9 @@ export const saveVncPassword = (password: string) =>
 
 export const forgetVncPassword = () =>
   request<{ saved: boolean }>('/screen-share/vnc-password', { method: 'DELETE' });
+
+export const getMacAccount = () =>
+  request<{ enabled: boolean; macSignIn: MacSignIn }>('/screen-share/mac-account');
 
 export const saveMacAccount = (username: string, password: string) =>
   request<{ macSignIn: MacSignIn }>('/screen-share/mac-account', { method: 'POST', body: JSON.stringify({ username, password }) });

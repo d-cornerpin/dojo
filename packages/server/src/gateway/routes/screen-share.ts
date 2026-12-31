@@ -11,6 +11,7 @@ import {
   clearSavedVncPassword,
   setMacAccount,
   macSignIn,
+  isScreenShareEnabled,
 } from '../../screen-share/manager.js';
 
 const logger = createLogger('screen-share-routes');
@@ -61,6 +62,11 @@ screenShareRouter.post('/vnc-password', async (c) => {
 screenShareRouter.delete('/vnc-password', (c) => {
   clearSavedVncPassword();
   return c.json({ ok: true, data: { saved: false } });
+});
+
+// GET /mac-account (what the card in Settings, Security says; asks the Mac nothing)
+screenShareRouter.get('/mac-account', (c) => {
+  return c.json({ ok: true, data: { enabled: isScreenShareEnabled(), macSignIn: macSignIn() } });
 });
 
 // POST /mac-account (kept sealed for the bridge; no route gives it back)

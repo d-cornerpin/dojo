@@ -7,7 +7,7 @@ let currentAgent = 'a-1';
 let reconnectCount = 0;
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: () => ({ reconnectCount }) }));
 vi.mock('../components/ActiveAgentProvider', () => ({
-  useActiveAgent: () => ({ agentId: currentAgent }),
+  useActiveAgent: () => ({ agentId: currentAgent, agentKnown: true }),
 }));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('../hooks/useToast', () => ({ useToast: () => ({ error: toastError }) }));

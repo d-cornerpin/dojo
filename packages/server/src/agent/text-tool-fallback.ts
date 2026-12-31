@@ -4,6 +4,7 @@
 // `<tool_call>` tag) is the answer, and stays in the reply untouched.
 import type { ToolCall } from '@dojo/shared';
 import { createLogger } from '../logger.js';
+import { singleToolName } from '../tools/aliases.js';
 import type { ToolDefinition } from './tools/types.js';
 
 const logger = createLogger('text-tool-fallback');
@@ -21,7 +22,7 @@ export const BESIDE_WORDS_ID = 'text_tool_beside_';
 
 /** The one rule for both text-call paths: a call is taken only when its name was offered on this call. */
 export function isOfferedTool(offered: ReadonlySet<string>, name: string): boolean {
-  if (offered.has(name)) return true;
+  if (offered.has(singleToolName(name))) return true;
   logger.debug('Text tool call skipped: not a tool this call offered', { tool: name });
   return false;
 }
@@ -37,7 +38,7 @@ export function toolCallArguments(parsed: unknown, raw: string): Record<string, 
 const TAG_CALL = new RegExp([
   /<tool_call>\s*<(?:name>|function=)[\s\S]*?<\/tool_call>/,
   /<invoke name="[^"]*">\s*(?:<parameter [\s\S]*?)?<\/invoke>/,
-  /<\|tool_call>call:\w+\([^)]*\)<(?:tool_call\||\|tool_call)>/,
+  /<\|tool_call>call:[\w.]+\([^)]*\)<(?:tool_call\||\|tool_call)>/,
   /<function_call\s+name="[^"]+"\s+arguments='[^']*'\s*\/>/,
 ].map(r => r.source).join('|'), 'g');
 const QUOTED = /^[ \t]*```[\s\S]*?^[ \t]*```|`[^`\n]*`/gm;
@@ -134,7 +135,7 @@ function readTagCalls(text: string, offered: ReadonlySet<string>, idPrefix: stri
   }
   // <|tool_call>call:tool_name(key="value", ...)<tool_call|>  (Qwen/DeepSeek-derived)
   if (toolCalls.length === 0) {
-    for (const [, name, rawArgs] of text.matchAll(/<\|tool_call>call:(\w+)\(([^)]*)\)<(?:tool_call\||\|tool_call)>/g)) {
+    for (const [, name, rawArgs] of text.matchAll(/<\|tool_call>call:([\w.]+)\(([^)]*)\)<(?:tool_call\||\|tool_call)>/g)) {
       const args: Record<string, unknown> = {};
       for (const pair of rawArgs.matchAll(/(\w+)="([^"]*)"/g)) args[pair[1]] = pair[2];
       for (const pair of rawArgs.matchAll(/(\w+)=([^,)"]+)/g)) {
@@ -209,7 +210,7 @@ export function extractTextToolCalls(
     cleanText = cleanText.replace(new RegExp(FENCED.source, 'g'), (block, body: string) => {
       try {
         const obj = JSON.parse(body);
-        return obj && typeof obj.name === 'string' && offered.has(obj.name) ? '' : block;
+        return obj && typeof obj.name === 'string' && offered.has(singleToolName(obj.name)) ? '' : block;
       } catch { return block; }
     });
   }

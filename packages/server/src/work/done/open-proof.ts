@@ -3,6 +3,7 @@
 // its recorded text; every other kind is the record the hand-in door resolved. Each open that shows its item appends
 // `proof_opened`, which `decide` reads: an approval needs every item opened by its decider.
 import { getDb } from '../../db/connection.js';
+import { fenceEnd, fenceRanges } from '../../tools/external-content.js';
 import { SENT_TEXT_MAX_CHARS } from '../../receipts/store.js';
 import { appendWorkEvent } from '../store.js';
 import { fileFacts, EXCERPT_BYTES } from './file-facts.js';
@@ -31,7 +32,10 @@ function contentOf(worker: string, item: ResolvedItem): OpenResult {
     ).get(item.ref) as { text: string | null; fromReceipt: number } | undefined;
     const text = d?.text ?? '(no recorded text)';
     if (d?.text && d.fromReceipt) return { ok: true, text: `${text}\n\n[Engine note: the record keeps at most the first ${SENT_TEXT_MAX_CHARS} characters of this message; the message itself may go on.]` };
-    return { ok: true, text: startOf(text.slice(0, EXCERPT_BYTES), text.length, 'characters') };
+    // Another's words the cut left open are closed, so the engine's note never reads as part of them.
+    const open = fenceRanges(text).find((f) => f.headStart < EXCERPT_BYTES && f.endEnd > EXCERPT_BYTES);
+    const end = open ? `\n${fenceEnd(open.kind, open.code)}` : '';
+    return { ok: true, text: startOf(text.slice(0, EXCERPT_BYTES) + end, text.length, 'characters') };
   }
   return { ok: true, text: JSON.stringify(item.facts, null, 2) };
 }

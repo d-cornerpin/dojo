@@ -6,14 +6,17 @@ import { FakeRfb } from './helpers/fake-rfb';
 vi.mock('@novnc/novnc/core/rfb.js', async () => ({ default: (await import('./helpers/fake-rfb')).FakeRfb }));
 vi.mock('../components/RightDockProvider', () => ({ useRightDock: () => ({ close: vi.fn() }) }));
 vi.mock('../hooks/useAuth', () => ({ useAuth: () => ({ logout: vi.fn() }) }));
-vi.mock('../lib/api', () => ({ getActivity: async () => ({ ok: true, data: { items: [] } }), getDataExits: async () => ({ ok: true, data: [] }), listCredentials: async () => ({ ok: true, data: { count: 0, credentials: [] } }), getScreenShareStatus: vi.fn(), saveMacAccount: vi.fn(), removeMacAccount: vi.fn(), getSavedVncPassword: vi.fn() }));
+vi.mock('../lib/api', () => ({ getActivity: async () => ({ ok: true, data: { items: [] } }), getDataExits: async () => ({ ok: true, data: [] }), listCredentials: async () => ({ ok: true, data: { count: 0, credentials: [] } }), getScreenShareStatus: vi.fn(), getMacAccount: vi.fn(), saveMacAccount: vi.fn(), removeMacAccount: vi.fn(), getSavedVncPassword: vi.fn() }));
 
 import * as api from '../lib/api';
 import { ScreenShareSettings } from '../components/ScreenSharePanel';
 import { SecurityTab } from '../components/settings/SecurityTab';
 import { ScreenShareViewer } from '../components/ScreenShareViewer';
 
-const status = (macSignIn: api.MacSignIn) => vi.mocked(api.getScreenShareStatus).mockResolvedValue({ ok: true, data: { enabled: true, managedByDojo: true, running: true, restartStrands: null, macSignIn } });
+const status = (macSignIn: api.MacSignIn) => {
+  vi.mocked(api.getMacAccount).mockResolvedValue({ ok: true, data: { enabled: true, macSignIn } });
+  vi.mocked(api.getScreenShareStatus).mockResolvedValue({ ok: true, data: { enabled: true, managedByDojo: true, running: true, restartStrands: null } });
+};
 const fields = () => [screen.getByLabelText('Mac user name'), screen.getByLabelText('Mac password')] as HTMLInputElement[];
 beforeEach(() => { vi.clearAllMocks(); FakeRfb.reset(); });
 
@@ -29,6 +32,7 @@ it('saves the sign-in, empties the fields and says so; Remove forgets it', async
   fireEvent.click(screen.getByText('Save'));
   await screen.findByText('Saved');
   expect(api.saveMacAccount).toHaveBeenCalledWith('casey-example', 'Right-Horse-7');
+  expect(api.getScreenShareStatus).not.toHaveBeenCalled();   // the card never runs the whole screen-sharing check
   expect(fields().map(f => f.value)).toEqual(['', '']);
 
   vi.mocked(api.removeMacAccount).mockResolvedValue({ ok: true, data: { macSignIn: 'none' } });
@@ -53,7 +57,7 @@ it.each([[false, 1], [true, 0]])('before he types it warns only on a page that i
 });
 
 it('can be removed while screen sharing is off', async () => {
-  vi.mocked(api.getScreenShareStatus).mockResolvedValue({ ok: true, data: { enabled: false, managedByDojo: false, running: false, restartStrands: null, macSignIn: 'saved' } });
+  vi.mocked(api.getMacAccount).mockResolvedValue({ ok: true, data: { enabled: false, macSignIn: 'saved' } });
   render(<SecurityTab />);
   expect(await screen.findByText('Remove')).toBeTruthy();
   expect(screen.getByText(/Not used now: Screen Sharing is off/)).toBeTruthy();

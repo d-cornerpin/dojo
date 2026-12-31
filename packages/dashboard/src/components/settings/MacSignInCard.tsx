@@ -9,7 +9,7 @@ import { Button, Field, LoadFailed, Note, Row } from '../ui';
 const SIGN_IN = { none: ['', 'Not saved'], saved: ['badge--good', 'Saved'], refused: ['badge--error', 'Refused by the Mac'] };
 
 export const MacSignInCard = () => {
-  const screen = useGuardedLoad('screen-share', () => api.getScreenShareStatus());
+  const screen = useGuardedLoad('mac-account', () => api.getMacAccount());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signIn = screen.data?.macSignIn;

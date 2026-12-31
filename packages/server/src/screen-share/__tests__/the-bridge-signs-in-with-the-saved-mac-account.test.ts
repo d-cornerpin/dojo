@@ -111,7 +111,7 @@ it('shows the desktop with nothing typed, for each view, and the account stands 
   }
   expect(accounts).toEqual([`${USER}/${PASSWORD}`, `${USER}/${PASSWORD}`]);
 
-  for (const route of ['/status', '/vnc-password']) answers.push(await (await screenShareRouter.request(route)).text());
+  for (const route of ['/mac-account', '/vnc-password']) answers.push(await (await screenShareRouter.request(route)).text());
   expect(answers[2]).toContain('"macSignIn":"saved"');
   const rows = mockDb.current!.prepare("SELECT value FROM config WHERE key = 'screen_share_mac_password'").all() as { value: string }[];
   expect(rows[0].value).toMatch(/^dojo\.v1\./);

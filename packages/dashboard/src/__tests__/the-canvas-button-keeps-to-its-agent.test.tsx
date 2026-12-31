@@ -4,7 +4,7 @@ import { render, act, waitFor } from '@testing-library/react';
 
 let currentAgent = 'a-1';
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: () => ({ reconnectCount: 0 }) }));
-vi.mock('../components/ActiveAgentProvider', () => ({ useActiveAgent: () => ({ agentId: currentAgent }) }));
+vi.mock('../components/ActiveAgentProvider', () => ({ useActiveAgent: () => ({ agentId: currentAgent, agentKnown: true }) }));
 vi.mock('../lib/api', () => ({ getActivity: async () => ({ ok: true, data: { items: [] } }), getCanvas: vi.fn(), setCanvasStatus: vi.fn() }));
 
 import * as api from '../lib/api';

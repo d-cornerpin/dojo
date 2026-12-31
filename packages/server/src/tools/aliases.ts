@@ -93,8 +93,12 @@ export interface ResolvedAlias {
   tombstone?: string;
 }
 
+/** A name a small model wrote twice over (`exec.exec`) is the one name. */
+export const singleToolName = (name: string): string => name.replace(/^(\w+)\.\1$/, '$1');
+
 /** Resolve a possibly-aliased name: a rename applies its arg transform and note, a tombstone sets `tombstone`. */
-export function resolveToolAlias(name: string, args: Record<string, unknown>): ResolvedAlias {
+export function resolveToolAlias(written: string, args: Record<string, unknown>): ResolvedAlias {
+  const name = singleToolName(written);
   const entry = Object.hasOwn(TOOL_ALIASES, name) ? TOOL_ALIASES[name] : undefined;
   if (!entry) return { name, args };
   if (isTombstone(entry)) {

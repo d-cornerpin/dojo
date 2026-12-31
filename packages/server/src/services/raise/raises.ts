@@ -144,11 +144,18 @@ async function earlierTell(agentId: string, topic: string, refs: string[], vecto
 
 /** The agent's words for the owner become his dashboard row, its ledger row, and then the live card, in that order:
  *  the card runs the dashboard seam, which writes a delivery of its own, and closes the request of the person this
- *  turn answers unless a `dashboard` row already names this post. */
+ *  turn answers unless a `dashboard` row already names this post. The same words in one turn are one post. */
 export function postOnDashboard(agentId: string, words: string, needsReply = false): string {
   return withUnit(() => {
+    const turnNumber = turnContext(agentId)?.turnNumber ?? null;
+    const posted = getDb().prepare('SELECT id FROM messages WHERE agent_id = ? AND turn_number = ? AND origin_intent = ? AND content = ?')
+      .get(agentId, turnNumber, RAISE_TO_OWNER_INTENT, words) as { id: string } | undefined;
+    if (posted) {
+      if (needsReply) linkOwnerQuestion(agentId, words, posted.id);
+      return posted.id;
+    }
     const conversationId = conversationFor({ agentId, tool: 'raise', channel: 'dashboard', outcome: 'delivered' });
-    const id = insertMessage({ agentId, role: 'assistant', content: words, conversationId, turnNumber: turnContext(agentId)?.turnNumber ?? null, originIntent: RAISE_TO_OWNER_INTENT }).id;
+    const id = insertMessage({ agentId, role: 'assistant', content: words, conversationId, turnNumber, originIntent: RAISE_TO_OWNER_INTENT }).id;
     const receipt = recordDelivery({ agentId, tool: 'raise', channel: 'dashboard', outcome: 'delivered', messageId: id, conversationId });
     if (receipt.kind !== 'applied') throw new Error('Could not record the dashboard post.');
     if (needsReply) linkOwnerQuestion(agentId, words, id);

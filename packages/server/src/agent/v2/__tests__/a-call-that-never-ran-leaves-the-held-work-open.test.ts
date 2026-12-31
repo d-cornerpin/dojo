@@ -25,7 +25,7 @@ import { call, deliverAll, FIRST, openDesk, ownerSays, requestState, results, tu
 
 const LINE = 'On it, checking the mails now.', ANSWER = 'It is m027.txt.';
 const look = () => call('file_list', { path: '/tmp/mails' }), read = () => call('file_read', { path: '/tmp/mails/m027.txt' }), write = () => call('file_write', { path: '/tmp/out.txt', content: 'm027.txt' });
-const noSuchTool = () => call('exec.exec', { argv: ['ls', '/tmp/mails'] });
+const noSuchTool = () => call('exec_all', { argv: ['ls', '/tmp/mails'] });
 const slow = (step: ReturnType<typeof call>) => ({ ...step, during: () => vi.setSystemTime(Date.now() + 40_000) });
 const said = () => db().prepare("SELECT content FROM messages WHERE role = 'assistant' AND content NOT LIKE '[{%' ORDER BY seq").pluck().all();
 const asks = () => db().prepare("SELECT COUNT(*) FROM messages WHERE role = 'system' AND content LIKE '%has from you since%'").pluck().get();
