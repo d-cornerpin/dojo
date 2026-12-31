@@ -1,5 +1,5 @@
 // A send an earlier version began and never finished is a pending row with nothing to send. The boot sweep
-// closes it as failed once it is past the boot window, a placed call at any age; a queued reply and a fresh send are left alone.
+// closes it as failed at any age; a queued reply is left alone.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
@@ -38,10 +38,10 @@ describe('the boot sweep and unfinished sends', () => {
     expect(stateOf('queued').outcome).toBe('pending');
   });
 
-  it('leaves a row written inside the boot window pending', () => {
+  it('closes one written just before the Dojo stopped', () => {
     row('fresh', '-5 minutes', null);
     sweepBootStaleness();
-    expect(stateOf('fresh').outcome).toBe('pending');
+    expect(stateOf('fresh').outcome).toBe('failed');
   });
 
   it('closes a call that was still ringing when the Dojo stopped, however fresh', () => {

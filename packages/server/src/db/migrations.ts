@@ -136,6 +136,15 @@ export function runMigrations(): void {
     VALUES ('auto', '__system__', 'Auto (Smart Router)', 'auto', '[]', 200000, 64000, 0, 0, 1, datetime('now'), datetime('now'));
   `);
 
+  // Planner statistics for every table, sampled at most 400 rows per index so it stays quick on any history.
+  // Written after the chain, so the copy taken before it is the data as it was.
+  try {
+    db.pragma('analysis_limit = 400');
+    db.pragma('optimize = 0x10002');
+  } catch (err) {
+    logger.warn('Planner statistics could not be refreshed at start', { error: err instanceof Error ? err.message : String(err) });
+  }
+
   logger.info('Database migrations completed');
 }
 

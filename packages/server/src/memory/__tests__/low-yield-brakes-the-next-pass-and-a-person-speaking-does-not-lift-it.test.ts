@@ -41,4 +41,12 @@ describe('low yield brakes the next pass, and a person speaking does not lift it
     clearOn({ kind: 'person-spoke', agentId: AGENT });
     expect(compactionIsBraked(AGENT, false), 'a person speaking does not lift it').toBe(true);
   });
+
+  it('judges by the room freed, not by how many summaries were written', async () => {
+    // A few hundred tokens of room: each summary covers only a row or two.
+    const pass = await checkAndCompact(AGENT, OWN, await windowWithBudget(300), { force: true });
+    expect(pass.leafCreated, 'many tiny summaries').toBeGreaterThan(1);
+    expect(pass.tokensReclaimed).toBeLessThan(2_000);
+    expect(compactionIsBraked(AGENT, false), 'the routine pass backs off').toBe(true);
+  });
 });

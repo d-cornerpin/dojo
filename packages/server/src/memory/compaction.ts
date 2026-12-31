@@ -343,7 +343,7 @@ async function runCheckAndCompact(
     const result = { leafCreated, tokensReclaimed: Math.max(tokensReclaimed, 0) };
 
     const waiting = spanWaitsForAWriter(agentId);   // with no writer able to run, the pass is a wait, never a brake
-    const lowYield = result.tokensReclaimed < 2000 && result.leafCreated <= 1;
+    const lowYield = result.tokensReclaimed < 2000;
     if (!isStopFenced(agentId)) notePassOutcome(agentId, Boolean(force), result, {
       budgetTokens: budget, compactableRows: guardUncompactedCount, modelId,
       summaryTokens: after.summaryRawTokens, admittedSummaryTokens: after.summaryTokens, assembledTokens: tokensAfter, tokensBefore, waiting, lowYield,

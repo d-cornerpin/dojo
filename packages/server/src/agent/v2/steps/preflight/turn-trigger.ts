@@ -101,11 +101,11 @@ export function runTurnTrigger(
   const triggerRow = waitingConvs[0]?.oldest;
   const lastUserMessageContent = triggerRow?.content ?? null;
   const lastUserMessageId: string | null = triggerRow?.id != null ? String(triggerRow.id) : null;
-  if (!job) turnCtx.root = lastUserMessageId ? { kind: 'ask', id: lastUserMessageId, sourceMessageId: lastUserMessageId, conversationId: (triggerRow as unknown as { conversation_id?: string | null })?.conversation_id ?? null } : null;
+  // Set before the claim: a preflight that throws hands back the request named here.
+  if (!job) turnCtx.root = lastUserMessageId ? { kind: 'ask', id: lastUserMessageId, sourceMessageId: lastUserMessageId, conversationId: chosenConversationId } : null;
   // Claim the ask at pickup (`open` to `claimed`, a CAS) so it reads served however the turn ends: the
   // clock must never re-run a message whose turn did real work. A newer message has its own work item.
   const triggerWorkId: string | null = waitingConvs[0]?.workId ?? null;
-  const triggerConversationId: string | null = waitingConvs[0]?.oldest?.conversation_id ?? null;
   if (chosenConvKey && triggerRow) {
     let claimed = true;
     if (triggerWorkId) {
@@ -122,6 +122,7 @@ export function runTurnTrigger(
       if (identity) {
         try {
           chosenConversationId = resolveOrCreateConversation(agentId, identity);
+          if (turnCtx.root) turnCtx.root.conversationId = chosenConversationId;
           logger.info('v2: trigger row carried no conversation_id; resolved at pickup', {
             agentId, rowid: triggerRow.rowid, convKey: chosenConvKey, conversationId: chosenConversationId,
           }, agentId);
@@ -150,7 +151,7 @@ export function runTurnTrigger(
     turnStartedAt, db, agent, configuredModelId, isAutoRouted, contextModelId, contextWindow,
     waitingConvs, openHumanWorkAtTurnStart, item, jobRow, isHumanContinuation,
     chosenConvKey, chosenConversationId, triggerRow, lastUserMessageContent,
-    lastUserMessageId, triggerWorkId, triggerConversationId,
+    lastUserMessageId, triggerWorkId, triggerConversationId: triggerRow ? chosenConversationId : null,
   });
 }
 

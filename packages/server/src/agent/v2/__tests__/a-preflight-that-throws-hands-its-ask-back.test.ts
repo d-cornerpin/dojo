@@ -48,6 +48,14 @@ describe('a preflight that throws hands its ask back', () => {
     expect(row.due!).toBeLessThanOrEqual(Date.now());
   });
 
+  it('also when the pickup itself throws', async () => {
+    testDb().exec(`CREATE TRIGGER claim_breaks BEFORE UPDATE OF state ON work WHEN NEW.state = 'claimed'
+      BEGIN SELECT RAISE(ABORT, 'the claim could not be written'); END`);
+    await expect(runV2Turn(AGENT)).rejects.toThrow('the claim could not be written');
+    expect(askRow().state).toBe('open');
+    expect(crashCount()).toBe(1);
+  });
+
   it('a hand-back that fails itself still lets the preflight\'s own error through', async () => {
     backFails.on = true;
     await expect(runV2Turn(AGENT)).rejects.toThrow('the inbound read failed');

@@ -200,7 +200,8 @@ async function pollForNewMessages(): Promise<void> {
   }
 
   // The watched account is the agent's first Microsoft account, the one the checks above read.
-  const accountId = getPrimaryMicrosoftAccount('agent')?.id;
+  const account = getPrimaryMicrosoftAccount('agent');
+  const accountId = account?.id;
   if (!accountId) {
     recordPollSkip('Microsoft not connected. Sign in again in Settings → Channels (the Microsoft cards).');
     return;
@@ -319,6 +320,7 @@ async function pollForNewMessages(): Promise<void> {
           chatId: chat.id,
           chatType: (isDm ? 'dm' : 'group') as 'dm' | 'group',
           recipientAddress: senderEmail ?? undefined,
+          teamsAccount: account.email ?? undefined,   // the reply leaves from the account the message came to
         };
         // Channel, sender and the group/DM auth verdict are stamped in the write from this watcher's own meta,
         // never re-derived; `insertInboundMessageIfAbsent` keeps the external_message_id de-duplication.

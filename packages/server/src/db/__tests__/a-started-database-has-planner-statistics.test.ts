@@ -1,4 +1,4 @@
-// The one place that opens the database must leave SQLite with planner statistics,
+// A started database (opened, then migrated) holds planner statistics,
 // so a query on a long history does not have to guess row counts cold.
 //
 // The seed builds dojo.db by hand under the scratch HOME before the module imports,
@@ -32,6 +32,7 @@ beforeAll(async () => {
   db = connection.getDb();
   // Proof the redirect took: the module opened its database under the scratch HOME.
   expect(connection.getDbPath()).toBe(path.join(scratchHome, '.dojo', 'data', 'dojo.db'));
+  (await import('../migrations.js')).runMigrations();
 });
 
 afterAll(() => {
@@ -40,8 +41,8 @@ afterAll(() => {
   fs.rmSync(scratchHome, { recursive: true, force: true });
 });
 
-describe('an opened database has planner statistics', () => {
-  it('the statistics table exists after open', () => {
+describe('a started database has planner statistics', () => {
+  it('the statistics table exists after start', () => {
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'sqlite_stat1'").get()).toEqual({ name: 'sqlite_stat1' });
   });
 
