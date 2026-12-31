@@ -24,6 +24,7 @@ import { guessMimeType } from '../../../services/email-attachments.js';
 import { auditLog, filesNotCarried, linkReach, permissionDeniedMessage, registerLinkForPerson, withoutLocalLinks } from '../util.js';
 import { appendTeamsSafeSender, appendMailSafeSender } from '../../../services/channel-safe-senders.js';
 import { createPublicShare } from '../../../services/public-share.js';
+import { checkPermission } from '../../permissions.js';
 import { executeSmsSend } from '../../../twilio/sms-outbound.js';
 import { followUpload } from '../../v2/channel-sender.js';
 import { listGoogleAccounts } from '../../../google/accounts.js';
@@ -610,7 +611,9 @@ export const commsHandlers: ToolHandlerMap = {
     try {
       // Publish the guard-approved absPath (the guard expanded `~`; createPublicShare
       // only accepts absolutes), never the raw source_path.
-      const result = createPublicShare({ sourcePath: publishGuard.absPath, entryFilename });
+      // A page or a folder carries only the files its publisher may open (the main agent may open them all).
+      const mayOpen = (assetPath: string): boolean => checkPermission(agentId, { type: 'file_read', path: assetPath }).allowed;
+      const result = createPublicShare({ sourcePath: publishGuard.absPath, entryFilename, mayOpen });
       auditLog(agentId, 'share_publicly', publishGuard.absPath, 'success', `Slug ${result.slug}, base ${result.baseSource}`);
       queueLinkArtifact(agentId, publishGuard.absPath, { url: result.url });
       const tunnelLine = linkReach(result.url);
@@ -635,6 +638,10 @@ export const commsHandlers: ToolHandlerMap = {
             }
           }
         }
+      }
+      if (result.leftOut.length > 0) {
+        const more = result.leftOut.length > 5 ? `\n  - …and ${result.leftOut.length - 5} more` : '';
+        assetLine = `\n\nLeft out, you may not open them:\n  - ${result.leftOut.slice(0, 5).join('\n  - ')}${more}`;
       }
       content = `Public URL: ${result.url}\n\n${tunnelLine}${assetLine}`;
     } catch (err) {
