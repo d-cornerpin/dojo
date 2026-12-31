@@ -7,9 +7,13 @@ vi.mock('../../model.js', async (orig) => (await import('./helpers/scripted-turn
 vi.mock('../../runtime.js', async () => (await import('./helpers/scripted-turn.js')).runtimeMock());
 vi.mock('../../../services/imessage-run.js', async (orig) => ({ ...(await orig<object>()), getImsgPath: () => '/x/imsg', runMessagesProgram: async () => '' }));
 vi.mock('../../../memory/compaction.js', async (orig) => ({ ...(await orig<object>()), checkAndCompact: async () => ({ leafCreated: 0, tokensReclaimed: 0 }) }));
-/** What arrives while the engine judges the turn's words, before its first model call. */
-const whileJudging = vi.hoisted(() => ({ now: null as null | (() => void) }));
-vi.mock('../classifiers/inbound-routing.js', async (orig) => ({ ...(await orig<object>()), inboundIsWork: async () => { const arrive = whileJudging.now; whileJudging.now = null; arrive?.(); return false; } }));
+/** What arrives while the engine makes the turn ready, before the agent begins to read. */
+const whileGettingReady = vi.hoisted(() => ({ now: null as null | (() => void) }));
+vi.mock('../classifiers/inbound-routing.js', async (orig) => ({ ...(await orig<object>()), inboundIsWork: async () => false }));
+vi.mock('../steps/pre-call-gates/context-gates.js', async (orig) => {
+  const real = await orig<typeof import('../steps/pre-call-gates/context-gates.js')>();
+  return { ...real, runContextGates: async (...a: Parameters<typeof real.runContextGates>) => { const arrive = whileGettingReady.now; whileGettingReady.now = null; arrive?.(); return real.runContextGates(...a); } };
+});
 vi.mock('../../../memory/embeddings.js', async () => (await import('./helpers/scripted-turn.js')).embeddingsMock());
 vi.mock('../../../router/selector.js', () => ({ selectModel: () => null, logRouterDecision: () => {}, getSystemModel: () => null }));
 vi.mock('../../../logger.js', async () => (await import('./helpers/scripted-turn.js')).loggerMock());
@@ -208,7 +212,7 @@ describe('a held request', () => {
     write('And who has the key?', 'voice');
     model.script.push(...Array<Script[number]>(4).fill(SILENCE));
     while (stateOf('ladder') !== 'blocked') await runV2Turn(AGENT);
-    whileJudging.now = () => write('Hello?', 'voice');
+    whileGettingReady.now = () => write('Hello?', 'voice');
     model.script.push({ content: 'The neighbour has it, and hello.' });
     await runV2Turn(AGENT);
     expect([stateOf('the key'), stateOf('Hello?'), lifted()]).toEqual(['done', 'done', 1]);

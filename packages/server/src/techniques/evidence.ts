@@ -8,6 +8,7 @@ import { vectorSearchMany } from '../memory/vector-search.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
 import { toMs } from '../inspect/scope.js';
 import { COVERED_SIMILARITY, coveredJobs } from './distillation.js';
+import { isUseSql } from './versioning.js';
 import { draftDifference, listTechniques, type TechniqueMetadata } from './store.js';
 
 const WINDOW_DAYS = 90;
@@ -26,7 +27,7 @@ function taskRecords(since: number): Map<string, TaskRecord> {
       JOIN work_events e ON e.work_id = w.id AND e.kind = 'claim_turn' AND e.created_at >= @since
       JOIN technique_usage u ON u.turn_number = json_extract(e.payload, '$.turn_number')
         AND u.agent_id = COALESCE(json_extract(e.payload, '$.agent_id'), w.assignee_agent, w.agent_id)
-     WHERE u.technique_id IN (SELECT id FROM techniques) AND u.used_at >= datetime(@since / 1000, 'unixepoch')
+     WHERE ${isUseSql('u')} AND u.used_at >= datetime(@since / 1000, 'unixepoch')
      GROUP BY u.technique_id, w.id`,
   ).all({ since }) as Array<{ id: string; task: string; state: string; use: string }>;
   // A follow-up from the owner is not by itself a sign that the task went badly.

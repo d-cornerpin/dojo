@@ -38,9 +38,9 @@ export async function applescriptRun(
 
     return result.trim() ? outsideSpan(result.trim()) : '(AppleScript completed with no output)';
   } catch (err: unknown) {
-    // The runner's message carries both the reason and what the script wrote to stderr.
+    // The runner's message is its own reason line, then what the script wrote to stderr: that part is outside text.
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('AppleScript failed', { error: msg.slice(0, 500) }, agentId);
-    return `AppleScript error: ${msg.slice(0, 1000)}`;
+    return `AppleScript error: ${msg.slice(0, 1000).replace(/\n([\s\S]+)/, (_, said: string) => `\n${outsideSpan(said)}`)}`;
   }
 }

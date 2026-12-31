@@ -524,9 +524,9 @@ export function recordTechniqueUse(techniqueIds: readonly string[], agentId: str
       for (const id of techniqueIds) {
         const result = db.prepare("INSERT OR IGNORE INTO technique_usage (id, technique_id, agent_id, agent_name, turn_number, used_at) VALUES (?, ?, ?, ?, ?, datetime('now'))").run(uuidv4(), id, agentId, agentName, turnNumber);
         if (result.changes === 1) {
-          // A use is not a change: updated_at stays untouched.
-          db.prepare("UPDATE techniques SET usage_count = usage_count + 1, last_used_at = datetime('now') WHERE id = ?").run(id);
-          counted.push(id);
+          // A use is not a change: updated_at stays untouched. Before it is published, a read only checks it.
+          const used = db.prepare("UPDATE techniques SET usage_count = usage_count + 1, last_used_at = datetime('now') WHERE id = ? AND state = 'published'").run(id);
+          if (used.changes === 1) counted.push(id);
         }
       }
     });

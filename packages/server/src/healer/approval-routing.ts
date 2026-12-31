@@ -17,6 +17,7 @@ import { getPrimaryAgentId } from '../config/platform.js';
 import { refersToDojoDatabase } from '../agent/brokers/dojo-redirect.js';
 import { resolveProcessCwd } from '../agent/tools/process-run.js';
 import { tellOwnerHealerAsks } from './owner-notices.js';
+import { injuredSql } from '../agent/error-loop-state.js';
 
 const logger = createLogger('healer-approval-routing');
 
@@ -53,12 +54,12 @@ const stringLeaves = (v: unknown): string[] =>
   typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(stringLeaves)
     : v !== null && typeof v === 'object' ? Object.values(v).flatMap(stringLeaves) : [];
 
-/** A held call is critical when it touches the Dojo's data or names an agent in error or paused. */
+/** A held call is critical when it touches the Dojo's data or names an injured agent. */
 export function heldActionSeverity(argsJson: string | null | undefined): EngineSeverity {
   let leaves: string[] = [];
   try { leaves = stringLeaves(JSON.parse(argsJson ?? '{}')); } catch { /* an unreadable call names nothing */ }
   if (leaves.some(refersToDojoDatabase)) return 'critical';
-  const broken = getDb().prepare("SELECT id, name FROM agents WHERE status IN ('error', 'paused')").all() as Array<{ id: string; name: string }>;
+  const broken = getDb().prepare(`SELECT id, name FROM agents a WHERE ${injuredSql('a')}`).all() as Array<{ id: string; name: string }>;
   const named = (word: string): RegExp => new RegExp(`(^|[^\\w])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w])`, 'i');
   return broken.some((a) => leaves.some((s) => named(a.id).test(s) || named(a.name).test(s))) ? 'critical' : 'warning';
 }

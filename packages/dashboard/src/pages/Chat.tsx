@@ -1479,7 +1479,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         )}
         {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble step={nowDoing} />}
         {!loading && welcome.items.length > 0 && <Welcome items={welcome.items} yours={yours} />}
-        {!loading && isPrimary && !techSession.active && <BrowserRequest agentId={AGENT_ID}/>}
+        {!loading && !techSession.active && <BrowserRequest agentId={AGENT_ID}/>}
         {report}
         </div>
       </div>

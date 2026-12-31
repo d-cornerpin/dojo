@@ -95,9 +95,9 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   let state = stateIn;
 
   // Intent companion: a quick conversational ask must not spin up a tracked task that then churns.
-  // A live call waits for no small local model (the embedder law): on a call turn the word list
-  // answers this one pre-model line at once, and the judgment's verdict is recorded unawaited below.
-  const callTurn = onCall(agentId);
+  // A spoken turn, on a call or in voice mode, waits for no small local model (the embedder law): the word
+  // list answers this one pre-model line until the judgment's verdict, recorded unawaited below, has landed.
+  const spokenTurn = onCall(agentId) || latestUserSource === 'voice';
   // Before the first model call, what the person adds meanwhile joins the turn and is judged with the rest.
   const pickedUpAt = turnCtx.pickupSeq ?? 0;
   let askRows: AskRow[], personSaid: string, conversationalTurn: boolean;
@@ -105,7 +105,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
     askRows = lastUserMessageContent === null ? [] : servedAskRows(agentId, lastUserMessageContent);
     personSaid = askRows.map(personWords).join('\n');
     conversationalTurn = counterparty.kind === 'user'
-      && (callTurn ? !wordListSaysWork(personSaid)
+      && (spokenTurn ? !(turnCtx.inboundClassifiedAsWork ?? wordListSaysWork(personSaid))
         : await inboundIsWork(turnCtx, agentId, personSaid) === false);
   } while (state.loopCount === 1 && askRows.length > 0 && (takeUpArrivals(agentId, turnCtx, pickedUpAt)
     || servedAskRows(agentId, lastUserMessageContent!).map(personWords).join('\n') !== personSaid));
@@ -173,7 +173,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   });
 
   const verdict = recordWorkVerdict({ agentId, loopCount: state.loopCount, turnCtx, lastUserMessageContent, personSaid });
-  if (!callTurn) await verdict;   // on a call the verdict is asked once and lands whenever it lands; it reads at turn end
+  if (!spokenTurn) await verdict;   // on a spoken turn the verdict is asked once and lands whenever it lands; it reads at turn end
 
   await injectAttachments({ agentId, turnNumber, messages, roomTokens: ctx.allocation?.budgetTokens });
 

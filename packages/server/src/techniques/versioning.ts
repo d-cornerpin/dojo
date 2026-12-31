@@ -152,6 +152,9 @@ export function listDiskVersions(techniqueDir: string): Array<{
   return entries;
 }
 
+/** A read made before the technique was published only checked it: it is on record, but it is no use. */
+export const isUseSql = (u: string): string => `${u}.used_at >= (SELECT datetime(t.published_at) FROM techniques t WHERE t.id = ${u}.technique_id)`;
+
 export function getUsage(techniqueId: string): Array<{
   id: string;
   agentId: string;
@@ -160,7 +163,7 @@ export function getUsage(techniqueId: string): Array<{
 }> {
   const db = getDb();
   const rows = db.prepare(`
-    SELECT * FROM technique_usage WHERE technique_id = ? ORDER BY used_at DESC LIMIT 100
+    SELECT * FROM technique_usage u WHERE technique_id = ? AND ${isUseSql('u')} ORDER BY used_at DESC LIMIT 100
   `).all(techniqueId) as Array<Record<string, unknown>>;
 
   return rows.map(row => ({

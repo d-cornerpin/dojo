@@ -79,6 +79,8 @@ it('leaves out one that mostly works, one with little to go on, and what the own
   for (let i = 0; i < 4; i++) used('pinned', 'failed');
   technique('off', { enabled: 0, publishedDaysAgo: 300 });
   technique('draft', { state: 'draft', publishedDaysAgo: 300 });
+  technique('badAsADraft', { usedDaysAgo: 0 });
+  for (let i = 0; i < 4; i++) used('badAsADraft', 'failed', 3);   // before it was published, a day ago
   expect(await attention()).toEqual({});
 });
 

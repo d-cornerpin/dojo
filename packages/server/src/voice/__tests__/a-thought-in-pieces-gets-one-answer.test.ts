@@ -11,7 +11,8 @@ let n = 0;
 let PIECES: string[] = [];   // new words for every test, so an earlier one's never count
 const heard: string[] = [];
 const judgedWords: string[] = [];
-let whileJudging: (() => Promise<void>) | null = null;
+let whileJudging: (() => Promise<void>) | null = null;   // a typed turn waits for this judgment, a spoken one does not
+let whileGettingReady: (() => Promise<void>) | null = null;   // before the agent begins to read, whatever the door
 let whileAnswering: (() => Promise<void>) | null = null;
 let isWork = (_words: string): boolean => false;
 const calls: string[] = [];
@@ -47,6 +48,14 @@ vi.mock('../../agent/decide.js', async (orig) => ({
     return Object.fromEntries(Object.keys(questions).map((k) => [k, { type: 'noul', noul: yes(k) ? 1 : 0 }]));
   },
 }));
+vi.mock('../../agent/v2/steps/pre-call-gates/context-gates.js', async (orig) => {
+  const real = await orig<typeof import('../../agent/v2/steps/pre-call-gates/context-gates.js')>();
+  return { ...real, runContextGates: async (...a: Parameters<typeof real.runContextGates>) => {
+    const arrive = whileGettingReady; whileGettingReady = null;
+    await arrive?.();
+    return real.runContextGates(...a);
+  } };
+});
 vi.mock('../../agent/model.js', async (orig) => ({
   ...(await orig<object>()),
   callModel: async (p: { purpose?: string; messages: unknown[]; onChunk?: (c: string) => void }) => {
@@ -119,7 +128,7 @@ afterAll(() => { closeVoiceSession(ws as never); box.closeBox(); });
 beforeEach(() => {
   n += 1; PIECES = [`I want to repaint shed ${n}.`, `the green one, ${n}.`, `and then fence ${n}.`];
   calls.length = 0; judgedWords.length = 0;
-  whileJudging = whileAnswering = null; isWork = () => false; messagesWorks = true;
+  whileJudging = whileGettingReady = whileAnswering = null; isWork = () => false; messagesWorks = true;
   from = { seq: Number(all('SELECT COALESCE(MAX(seq), 0) FROM messages')[0]), turn: Number(all('SELECT COALESCE(MAX(turn_number), 0) FROM turns')[0]) };
 });
 
@@ -134,7 +143,7 @@ const settled = async (states: string[]): Promise<void> => { await vi.waitFor(()
 
 describe('a spoken thought with two pauses', () => {
   const goesOnAfter = async (): Promise<void> => {
-    whileJudging = async () => { await speak(PIECES[1]); whileJudging = () => speak(PIECES[2]); };
+    whileGettingReady = async () => { await speak(PIECES[1]); await speak(PIECES[2]); };
     await speak(PIECES[0]);
   };
   const goesOnBefore = async (): Promise<void> => {
@@ -172,7 +181,7 @@ describe('a spoken thought with two pauses', () => {
   });
 
   it('is three messages when something was typed between', async () => {
-    whileJudging = async () => { await type(PIECES[1]); await speak(PIECES[2]); };
+    whileGettingReady = async () => { await type(PIECES[1]); await speak(PIECES[2]); };
     await speak(PIECES[0]);
     await quiet();
     expect(await shown()).toEqual(PIECES);
@@ -180,7 +189,7 @@ describe('a spoken thought with two pauses', () => {
   });
 
   it('is two messages when a Stop came between', async () => {
-    whileJudging = async () => { stopByOwner(box.MAIN); await speak(PIECES[1]); };
+    whileGettingReady = async () => { stopByOwner(box.MAIN); await speak(PIECES[1]); };
     await speak(PIECES[0]);
     await quiet();
     expect(await shown()).toEqual([PIECES[0], PIECES[1]]);
@@ -226,7 +235,7 @@ describe.each([['spoken', speak], ['typed', type]] as const)('a %s piece', (_doo
 
 describe.each([['typed', type, speak], ['spoken', speak, type]] as const)('a %s message', (_door, say, sayOtherwise) => {
   it('and a late one by the other door are answered once each, by their own turns', async () => {
-    whileJudging = () => sayOtherwise(PIECES[1]);
+    whileGettingReady = () => sayOtherwise(PIECES[1]);
     await say(PIECES[0]);
     await quiet();
     expect(turns()).toEqual([PIECES[0], PIECES[1]]);
