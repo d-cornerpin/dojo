@@ -60,7 +60,7 @@ export function watchedForMail(
   return v.enabled && v.watchEmail && v.services[service] !== false;
 }
 
-/** Is this account (Teams: the agent's own) watched as its switches stand now? */
+/** Is this account (Teams: one of the agent's own) watched as its switches stand now? */
 export function subjectStands(name: Name, account: string): boolean {
   const db = getDb();
   if (name !== 'teams') {
@@ -73,8 +73,9 @@ export function subjectStands(name: Name, account: string): boolean {
     try { services = JSON.parse(row.enabled_services ?? '{}') as Partial<Record<string, boolean>>; } catch { /* defaults */ }
     return watchedForMail({ enabled: !!row.enabled, watchEmail: !!row.watch_email, services }, name === 'gmail' ? 'gmail' : 'outlook');
   }
-  const ms = db.prepare("SELECT enabled, enabled_services FROM microsoft_accounts WHERE kind = 'agent' ORDER BY position LIMIT 1")
-    .get() as { enabled: number; enabled_services: string | null } | undefined;
+  // Teams' `teams` is the agent's first account; any other is named by its id.
+  const ms = db.prepare("SELECT enabled, enabled_services FROM microsoft_accounts WHERE kind = 'agent' AND ? IN ('teams', id) ORDER BY position LIMIT 1")
+    .get(account) as { enabled: number; enabled_services: string | null } | undefined;
   if (!ms || !ms.enabled) return false;
   try { return (JSON.parse(ms.enabled_services ?? '{}') as { teams?: boolean }).teams !== false; } catch { return true; }
 }

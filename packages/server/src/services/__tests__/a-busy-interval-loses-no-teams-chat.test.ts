@@ -2,16 +2,15 @@
 // and one of those that could not be read is read at a later look.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as w from './mail-world.js';
+import { agentOnTeams } from './teams-world.js';
 vi.mock('../../db/connection.js', async () => (await import('./mail-world.js')).dbModule());
 vi.mock('../../gateway/ws.js', async () => (await import('./mail-world.js')).wsModule());
 vi.mock('../../agent/runtime.js', async () => (await import('./mail-world.js')).runtimeModule());
 vi.mock('../../microsoft/client.js', async () => (await import('./mail-world.js')).graphClientModule());
-vi.mock('../../microsoft/accounts.js', async (orig) => ({ ...(await orig<typeof import('../../microsoft/accounts.js')>()), getPrimaryMicrosoftAccount: () => ({ id: 'acct-1' }) }));
-vi.mock('../../microsoft/auth.js', async (orig) => ({ ...(await orig<typeof import('../../microsoft/auth.js')>()), isMicrosoftEnabled: () => true, isMicrosoftConnected: () => true, getEnabledMsServices: () => ({ teams: true }) }));
 import '../../db/migrations.js';
 import { startTeamsWatcher, stopTeamsWatcher } from '../teams-watcher.js';
 
-beforeEach(async () => { await w.freshWorld(); vi.useFakeTimers(); });
+beforeEach(async () => { await w.freshWorld(); await agentOnTeams(); vi.useFakeTimers(); });
 afterEach(() => { stopTeamsWatcher(); vi.useRealTimers(); });
 
 /** 51 chats with one new message each; `refused` answers whether this read of a chat fails. */

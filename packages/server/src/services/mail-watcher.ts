@@ -166,21 +166,21 @@ export class MailWatcher<Ref extends { id: string }> {
     };
   }
 
-  private recordSuccess(accountId: string, s: AccountWatchState): void {
+  private recordSuccess({ id: accountId, email: accountEmail }: MailAccountView, s: AccountWatchState): void {
     Object.assign(s, { lastPollAt: new Date().toISOString(), lastPollOk: true, lastPollError: null, consecutiveFailures: 0, firstFailureAt: null });
     if (s.alreadyAlerted || watcherFailingOnRecord(this.p.name, accountId)) {
       this.logger.info('Mail watcher recovered, sending the recovery alert', { accountId });
-      s.alreadyAlerted = maybeAlertOnRecovery({ name: this.p.name, accountId, alreadyAlerted: s.alreadyAlerted, totalNotificationsSinceFailure: s.notificationsSinceFailureAlert });
+      s.alreadyAlerted = maybeAlertOnRecovery({ name: this.p.name, accountId, accountEmail, alreadyAlerted: s.alreadyAlerted, totalNotificationsSinceFailure: s.notificationsSinceFailureAlert });
       s.notificationsSinceFailureAlert = 0;
     }
   }
 
-  private recordFailure(accountId: string, s: AccountWatchState, rawMsg: string): void {
+  private recordFailure({ id: accountId, email: accountEmail }: MailAccountView, s: AccountWatchState, rawMsg: string): void {
     const msg = normalizeError(rawMsg);
     const nowIso = new Date().toISOString();
     Object.assign(s, { lastPollAt: nowIso, lastPollOk: false, lastPollError: msg, consecutiveFailures: s.consecutiveFailures + 1 });
     if (!s.firstFailureAt) s.firstFailureAt = nowIso;
-    s.alreadyAlerted = maybeAlertOnFailure({ name: this.p.name, accountId, consecutiveFailures: s.consecutiveFailures, firstFailureAt: s.firstFailureAt, alreadyAlerted: s.alreadyAlerted });
+    s.alreadyAlerted = maybeAlertOnFailure({ name: this.p.name, accountId, accountEmail, consecutiveFailures: s.consecutiveFailures, firstFailureAt: s.firstFailureAt, alreadyAlerted: s.alreadyAlerted });
   }
 
   // Why an account is not polled, recorded as a non-error skip so the status can say why nothing happens.
@@ -225,13 +225,13 @@ export class MailWatcher<Ref extends { id: string }> {
     const listed = await this.listSince(view, new Date(Date.parse(startIso) - LOOKBACK_MARGIN_MS), handled, Infinity);
     if (!listed.ok) {
       this.logger.warn('Mail watcher: baseline not set', { accountId: view.id, error: listed.error });
-      this.recordFailure(view.id, s, listed.error);
+      this.recordFailure(view, s, listed.error);
       return;
     }
     for (const ref of listed.refs) handled.add(ref.id);
     persistNotifiedIds(nKey, handled, listed.listed);
     this.saveLastCheckedAt(view.id, startIso);
-    this.recordSuccess(view.id, s);
+    this.recordSuccess(view, s);
     this.logger.info('Mail watcher: baseline set', { accountId: view.id });
   }
 
@@ -254,7 +254,7 @@ export class MailWatcher<Ref extends { id: string }> {
       const listed = await this.listSince(view, new Date(Math.max(0, new Date(s.lastCheckedAt).getTime() - LOOKBACK_MARGIN_MS)), handled);
       if (!listed.ok) {
         this.logger.warn('Mail poll failed', { accountId, error: listed.error });
-        this.recordFailure(accountId, s, listed.error);
+        this.recordFailure(view, s, listed.error);
         return;
       }
       resume = beforeTitles(getPrimaryAgentId());
@@ -274,12 +274,12 @@ export class MailWatcher<Ref extends { id: string }> {
       const current = new Date(s.lastCheckedAt).getTime();
       if (stoppedAt === null && !listed.more) this.saveLastCheckedAt(accountId, pollStartIso);
       else if (lastAt !== null && lastAt > current) this.saveLastCheckedAt(accountId, new Date(lastAt).toISOString());
-      if (stoppedAt === null) this.recordSuccess(accountId, s);
-      else this.recordFailure(accountId, s, `could not read mail ${stoppedAt}`);
+      if (stoppedAt === null) this.recordSuccess(view, s);
+      else this.recordFailure(view, s, `could not read mail ${stoppedAt}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.error('Mail poll threw', { accountId, error: msg });
-      this.recordFailure(accountId, s, msg);
+      this.recordFailure(view, s, msg);
     } finally { resume?.(); }
   }
 

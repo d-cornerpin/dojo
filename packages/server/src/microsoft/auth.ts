@@ -211,6 +211,7 @@ export interface MicrosoftAccountView {
   watchEmail: boolean;
   sendEmail: boolean;
   lastVerified: string | null;
+  graphUserId: string | null;
 }
 
 export function listMicrosoftAccountViews(): MicrosoftAccountView[] {
@@ -226,6 +227,7 @@ export function listMicrosoftAccountViews(): MicrosoftAccountView[] {
     watchEmail: a.watchEmail,
     sendEmail: a.sendEmail,
     lastVerified: a.lastVerifiedAt,
+    graphUserId: a.graphUserId,
   }));
 }
 

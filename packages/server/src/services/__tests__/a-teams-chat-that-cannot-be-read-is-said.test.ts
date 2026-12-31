@@ -1,16 +1,14 @@
 // A poll in which no chat could be read is a failed poll; a sender whose address cannot be looked up waits for the next one.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as w from './mail-world.js';
-import { chat, serveTeams } from './teams-world.js';
+import { chat, serveTeams, agentOnTeams } from './teams-world.js';
 vi.mock('../../db/connection.js', async () => (await import('./mail-world.js')).dbModule());
 vi.mock('../../gateway/ws.js', async () => (await import('./mail-world.js')).wsModule());
 vi.mock('../../agent/runtime.js', async () => (await import('./mail-world.js')).runtimeModule());
 vi.mock('../../microsoft/client.js', async () => (await import('./mail-world.js')).graphClientModule());
-vi.mock('../../microsoft/accounts.js', async (orig) => ({ ...(await orig<typeof import('../../microsoft/accounts.js')>()), getPrimaryMicrosoftAccount: () => ({ id: 'acct-1' }) }));
-vi.mock('../../microsoft/auth.js', async (orig) => ({ ...(await orig<typeof import('../../microsoft/auth.js')>()), isMicrosoftEnabled: () => true, isMicrosoftConnected: () => true, getEnabledMsServices: () => ({ teams: true }) }));
 import '../../db/migrations.js';
 import { startTeamsWatcher, stopTeamsWatcher, getTeamsWatcherStatus } from '../teams-watcher.js';
-beforeEach(async () => { await w.freshWorld(); serveTeams(); vi.useFakeTimers(); });
+beforeEach(async () => { await w.freshWorld(); serveTeams(); await agentOnTeams(); vi.useFakeTimers(); });
 afterEach(() => { stopTeamsWatcher(); vi.useRealTimers(); });
 const storedIds = () => (w.world.db!.prepare("SELECT external_message_id AS id FROM messages WHERE channel = 'teams' ORDER BY seq").all() as Array<{ id: string }>).map((r) => r.id);
 /** `n` messages from `email`, one second apart, all newer than a watcher started now. */

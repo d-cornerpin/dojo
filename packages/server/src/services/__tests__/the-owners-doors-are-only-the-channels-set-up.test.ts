@@ -190,6 +190,12 @@ describe("the owner's doors", () => {
     expect(doors.find((d) => d.door === 'teams')?.how).toBe('teams_send_message to chat chat-1');
   });
 
+  it("the Teams door names the agent's account that the owner's chat is with", () => {
+    teamsBox(true); switchOn();
+    insertMessage({ agentId: 'primary', role: 'user', content: 'hi again', channel: 'teams', senderId: 'owner@example.com', inboundMeta: JSON.stringify({ channel: 'teams', sender: 'owner@example.com', chatId: 'chat-2', chatType: 'dm', relation: 'owner', teamsAccount: 'second@example.com' }) });
+    expect(ownerDoors().find((d) => d.door === 'teams')?.how).toBe('teams_send_message to chat chat-2, account second@example.com');
+  });
+
   it('an agent mailbox that may not send opens no mail door', () => {
     ownerOnIMessage(); phoneServiceOn(); mailBox(false); teamsBox(true); switchOn();
     expect(ownerDoors().map((d) => d.door)).not.toContain('email');
