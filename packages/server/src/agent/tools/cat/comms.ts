@@ -36,6 +36,7 @@ import { getSmsReachability } from '../../../services/capability-registry.js';
 import { checkRaise } from '../../../services/raise/raises.js';
 import { queuePendingAttachments, queueLinkArtifact, type PendingAttachment } from '../../pending-attachments.js';
 import { subjectStands } from '../../../services/watcher-owner-cards.js';
+import { savedForm } from '../../../services/saved-number.js';
 import { syncSafeSenderToContacts } from '../../../contacts/from-safe-senders.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { homeDir } from '../../../home.js';
@@ -220,7 +221,7 @@ export const commsHandlers: ToolHandlerMap = {
       isError = true;
       return { content, isError };
     }
-    const address = addressArg.trim();
+    const address = savedForm(addressArg);
     if (!address) {
       content = 'Error: address is empty.';
       isError = true;
@@ -270,8 +271,7 @@ export const commsHandlers: ToolHandlerMap = {
           auditLog(agentId, 'add_safe_sender', `imessage:${address}`, 'denied', `no owner set; quote: "${auditQuote}"`);
           return { content, isError };
         }
-        const target = address.toLowerCase();
-        if (existing.some(s => s.address.toLowerCase() === target)) {
+        if (findSafeSenderByAddress(existing, address)) {
           content = `${name} (${address}) is already on the iMessage safe-sender list. No change.`;
           isError = false;
           auditLog(agentId, 'add_safe_sender', `imessage:${address}`, 'success', `already on list; quote: "${auditQuote}"`);

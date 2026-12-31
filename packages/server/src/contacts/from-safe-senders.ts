@@ -1,6 +1,8 @@
 // Mirrors safe-sender allowlist entries into the contacts store so the name resolves later.
-// Additive and one-way (removing a sender never deletes the contact), idempotent, best-effort.
+// Additive and one-way (removing a sender never deletes the contact), idempotent, best-effort. Only a newly approved
+// sender gets a new contact, so a contact the owner deleted stays deleted.
 
+import { addressesMatch, findByAddress } from '@dojo/shared';
 import type { SafeSender } from '../services/imessage-bridge.js';
 import { findMatchingContact, createContact, updateContact, type ContactInput } from './store.js';
 import { createLogger } from '../logger.js';
@@ -36,7 +38,7 @@ export function configKeyToChannel(key: string): SafeSenderChannel | null {
 type SyncOutcome = 'created' | 'updated' | 'noop';
 
 // Mirror one safe sender, matching by address only (never by name alone).
-function syncOne(channel: SafeSenderChannel, sender: SafeSender, agentId: string | null): SyncOutcome {
+function syncOne(channel: SafeSenderChannel, sender: SafeSender, agentId: string | null, approvedBefore: readonly SafeSender[] = []): SyncOutcome {
   const address = sender.address?.trim();
   if (!address) return 'noop';
   const field = FIELD_BY_CHANNEL[channel];
@@ -49,7 +51,7 @@ function syncOne(channel: SafeSenderChannel, sender: SafeSender, agentId: string
   );
   if (match) {
     const patch: ContactInput = {};
-    if (!match[field].some((a) => a.toLowerCase() === address.toLowerCase())) {
+    if (!match[field].some((a) => addressesMatch(a, address))) {
       patch[field] = [address];
     }
 // A safe-sender-derived contact tracks the current label; a hand-curated one keeps its name and gets
@@ -68,6 +70,7 @@ function syncOne(channel: SafeSenderChannel, sender: SafeSender, agentId: string
     return 'updated';
   }
 
+  if (findByAddress(approvedBefore, address)) return 'noop';
 // New contact; the address stands in as display name when the sender has none.
   const createPatch: ContactInput = { displayName: name || address, tags: ['safe-sender'] };
   createPatch[field] = [address];
@@ -77,18 +80,19 @@ function syncOne(channel: SafeSenderChannel, sender: SafeSender, agentId: string
 
 /**
  * Mirror a whole list (the dashboard replaces it each save); a failing entry is logged, never thrown.
- * agentId is null for a user save.
+ * agentId is null for a user save; `approvedBefore` is the list as it was.
  */
 export function syncSafeSendersToContacts(
   channel: SafeSenderChannel,
   senders: readonly SafeSender[],
   agentId: string | null,
+  approvedBefore: readonly SafeSender[] = [],
 ): { created: number; updated: number } {
   let created = 0;
   let updated = 0;
   for (const sender of senders) {
     try {
-      const outcome = syncOne(channel, sender, agentId);
+      const outcome = syncOne(channel, sender, agentId, approvedBefore);
       if (outcome === 'created') created++;
       else if (outcome === 'updated') updated++;
     } catch (err) {

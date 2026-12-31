@@ -283,6 +283,18 @@ async function main(): Promise<void> {
   // 3a-c. One time: an upgraded box keeps its owner (services/owner-star-upgrade.ts).
   await (await import('./services/owner-star-upgrade.js')).starTheOwnersAtBoot();
 
+  // Phone numbers saved before in the one saved form, and doubled contacts joined. After the migrations (and their
+  // backup) and the owner's star, before any channel reads its list.
+  try {
+    (await import('./services/saved-number.js')).rewriteSavedLists();
+    const joined = (await import('./contacts/join-doubled.js')).joinDoubledContacts();
+    if (joined) logger.info('Doubled contacts joined', { joined });
+  } catch (err) {
+    logger.warn('Saved phone numbers could not be brought to one form', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   try {
     await (await import('./agent/main-model-floor.js')).moveAgentsOffSmallModels();   // an agent on a too-small model is moved, the owner told once
   } catch (err) {
@@ -589,21 +601,6 @@ async function main(): Promise<void> {
         });
       }
     })();
-  }
-
-  // 4j-bis. Mirror the safe-sender lists (all channels) into the contacts store so every trusted sender
-  // resolves by name. Idempotent, additive and fast, so inline (see backfillSafeSenderContacts for the
-  // dropped-flag tradeoff).
-  try {
-    const { backfillSafeSenderContacts } = await import('./services/channel-safe-senders.js');
-    const r = backfillSafeSenderContacts();
-    if (r.created || r.updated) {
-      logger.info('Safe-sender contacts reconcile complete', { created: r.created, updated: r.updated });
-    }
-  } catch (err) {
-    logger.warn('Safe-sender contacts reconcile failed', {
-      error: err instanceof Error ? err.message : String(err),
-    });
   }
 
   // 4m-0. Close media job rows nobody owns: failed with a reason, never deleted (services/job-orphans.ts).

@@ -1,19 +1,8 @@
 // Canonical recipient identity: resolve through the stores first (contacts, then iMessage
 // safe-sender records) and compare by resolved ID, so one person in three formats agrees.
 // An uncertain compare returns false: a possible duplicate reply, never a silent drop.
-import { normRecipientId } from '@dojo/shared';
+import { addressForm, addressesMatch, findByAddress } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
-
-function digitTail(s: string): string | null {
-  if (s.includes('@')) return null;
-  const d = s.replace(/\D/g, '');
-  return d.length >= 10 ? d.slice(-10) : null;
-}
-
-function phoneLikeEqual(a: string, b: string): boolean {
-  const da = digitTail(a), db = digitTail(b);
-  return da !== null && db !== null && da === db;
-}
 
 interface ContactIdentityRow {
   id: string;
@@ -37,38 +26,26 @@ function parseArray(raw: string): string[] {
 // knows it. Contacts win so both channels of one person converge on one id. A name two
 // contacts answer to is no identity: which one is meant cannot be told, so it is not guessed.
 export function resolveCanonicalRecipientId(raw: unknown): string | null {
-  const norm = normRecipientId(raw);
+  const norm = addressForm(raw);
   if (!norm) return null;
   try {
     const db = getDb();
     const contacts = db.prepare(
       'SELECT id, display_name, preferred_name, emails, phones, imessage_handles FROM contacts',
     ).all() as ContactIdentityRow[];
-    const named: string[] = [];
-    for (const c of contacts) {
-      const addresses = [...parseArray(c.emails), ...parseArray(c.phones), ...parseArray(c.imessage_handles)];
-      for (const a of addresses) {
-        const an = normRecipientId(a);
-        if (an === norm || phoneLikeEqual(an, norm)) return `contact:${c.id}`;
-      }
-      if (c.display_name.trim().toLowerCase() === norm || c.preferred_name?.trim().toLowerCase() === norm) {
-        named.push(`contact:${c.id}`);
-      }
-    }
+    const holder = findByAddress(contacts.flatMap((c) => [...parseArray(c.emails), ...parseArray(c.phones), ...parseArray(c.imessage_handles)]
+      .map((address) => ({ address, id: c.id }))), norm);
+    if (holder) return `contact:${holder.id}`;
+    const named = contacts.filter((c) => c.display_name.trim().toLowerCase() === norm || c.preferred_name?.trim().toLowerCase() === norm);
     if (named.length > 1) return null;
-    if (named.length === 1) return named[0];
+    if (named.length === 1) return `contact:${named[0].id}`;
     const rawSenders = (db.prepare("SELECT value FROM config WHERE key = 'imessage_approved_senders'")
       .get() as { value: string } | undefined)?.value ?? null;
-    if (rawSenders) {
-      const senders = JSON.parse(rawSenders) as Array<{ address?: string; name?: string }>;
-      if (Array.isArray(senders)) {
-        for (const s of senders) {
-          const an = normRecipientId(s.address);
-          if (!an) continue;
-          if (an === norm || phoneLikeEqual(an, norm)) return `im:${an}`;
-          if (s.name && s.name.trim().toLowerCase() === norm) return `im:${an}`;
-        }
-      }
+    const senders: unknown = rawSenders ? JSON.parse(rawSenders) : null;
+    if (Array.isArray(senders)) {
+      const known = senders.filter((s): s is { address: string; name?: string } => typeof s?.address === 'string' && s.address.trim() !== '');
+      const sender = findByAddress(known, norm) ?? known.find((s) => s.name?.trim().toLowerCase() === norm);
+      if (sender) return `im:${addressForm(sender.address)}`;
     }
   } catch {
     // Store failures must not throw in the executor path: degrade to a null identity and
@@ -77,15 +54,11 @@ export function resolveCanonicalRecipientId(raw: unknown): string | null {
   return null;
 }
 
-// Same target? Canonical store identity first, exact normalized string second, digit-tail
-// phone tolerance only when neither side resolves. Uncertain compares return false.
+// Same target? The addresses themselves are the same, or the stores know both as one person.
 export function recipientIdsMatch(a: unknown, b: unknown): boolean {
-  const na = normRecipientId(a), nb = normRecipientId(b);
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  const ca = resolveCanonicalRecipientId(na), cb = resolveCanonicalRecipientId(nb);
-  if (ca !== null && cb !== null) return ca === cb;
-  if (ca === null && cb === null) return phoneLikeEqual(na, nb);
-  // One side store-known, the other not: different identities; phone-tail tolerance stays.
-  return phoneLikeEqual(na, nb);
+  const [x, y] = [addressForm(a), addressForm(b)];
+  if (!x || !y) return false;
+  if (addressesMatch(x, y)) return true;
+  const known = resolveCanonicalRecipientId(x);
+  return known !== null && known === resolveCanonicalRecipientId(y);
 }

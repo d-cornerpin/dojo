@@ -1,6 +1,4 @@
-// P5c: canonical recipient identity (rekey of the D16 last-10-digits fuzz).
-// Identity comes from the contacts / safe-sender stores; the digit-tail
-// heuristic survives only as the both-unknown fallback.
+// Identity comes from the contacts and the approved iMessage list; the address itself is compared when neither knows it.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -44,8 +42,8 @@ describe('resolveCanonicalRecipientId', () => {
   });
 
   it('resolves a safe sender by address or name', () => {
-    expect(resolveCanonicalRecipientId('+1 202 555 0113')).toBe('im:12025550113');
-    expect(resolveCanonicalRecipientId('Sky')).toBe('im:12025550113');
+    expect(resolveCanonicalRecipientId('+1 202 555 0113')).toBe('im:+12025550113');
+    expect(resolveCanonicalRecipientId('Sky')).toBe('im:+12025550113');
   });
 
   it('returns null for an unknown recipient', () => {

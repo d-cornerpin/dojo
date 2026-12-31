@@ -5,9 +5,11 @@
 // contacts directories and from iMessage safe-senders.
 // ════════════════════════════════════════
 
+import { addressForm, addressesMatch, findByAddress } from '@dojo/shared';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
+import { savedForm } from '../services/saved-number.js';
 
 const logger = createLogger('contacts');
 
@@ -73,20 +75,14 @@ function rowToRecord(row: ContactRow): ContactRecord {
   };
 }
 
-/** Normalize an address-like string for cross-record matching. */
-function normalizeAddress(s: string): string {
-  return s.trim().toLowerCase();
-}
-
-function uniqStrings(arr: readonly string[]): string[] {
-  const seen = new Set<string>();
+function uniqStrings(arr: readonly string[], same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()): string[] {
   const out: string[] = [];
-  for (const s of arr) {
-    const k = normalizeAddress(s);
-    if (k && !seen.has(k)) { seen.add(k); out.push(s.trim()); }
-  }
+  for (const s of arr.map((x) => x.trim())) if (s && !out.some((o) => same(o, s))) out.push(s);
   return out;
 }
+
+/** The addresses of a card in the saved form, each once. */
+export const uniqAddresses = (arr: readonly string[]): string[] => uniqStrings(arr.map(savedForm), addressesMatch);
 
 // ── Reads ──
 
@@ -108,6 +104,11 @@ export function getContactByIdOrPrefix(idOrPrefix: string): ContactRecord | null
   return rows.length === 1 ? rowToRecord(rows[0]) : null;
 }
 
+/** Every contact, the oldest first. */
+export function allContacts(): ContactRecord[] {
+  return (getDb().prepare('SELECT * FROM contacts ORDER BY created_at, rowid').all() as ContactRow[]).map(rowToRecord);
+}
+
 export function listContacts(opts: { limit?: number; offset?: number; sortBy?: 'name' | 'company' | 'updated'; sortDir?: 'asc' | 'desc' } = {}): ContactRecord[] {
   const limit = Math.max(1, Math.min(500, opts.limit ?? 200));
   const offset = Math.max(0, opts.offset ?? 0);
@@ -123,26 +124,25 @@ export function listContacts(opts: { limit?: number; offset?: number; sortBy?: '
   return rows.map(rowToRecord);
 }
 
+/** Which contacts a search finds: the words in any field, and a phone number however it was typed. */
+const FOUND = `${['display_name', 'preferred_name', 'company', 'role', 'emails', 'phones', 'imessage_handles', 'tags', 'notes']
+  .map((column) => `${column} LIKE @words ESCAPE '\\'`).join(' OR ')} OR phones LIKE @digits ESCAPE '\\' OR imessage_handles LIKE @digits ESCAPE '\\'`;
+function foundBy(q: string): { words: string; digits: string } {
+  const like = (s: string): string => `%${s.replace(/[\\%_]/g, ch => '\\' + ch)}%`;
+  return { words: like(q), digits: like(addressForm(q).replace(/^[+0](?=\d)/, '')) };
+}
+
 export function searchContacts(query: string, limit = 50, offset = 0): ContactRecord[] {
   const q = query.trim();
   if (!q) return listContacts({ limit, offset });
-  const like = `%${q.replace(/[\\%_]/g, ch => '\\' + ch)}%`;
   const safeLimit = Math.max(1, Math.min(500, limit));
   const safeOffset = Math.max(0, offset);
   const rows = getDb().prepare(`
     SELECT * FROM contacts
-    WHERE display_name LIKE ? ESCAPE '\\'
-       OR preferred_name LIKE ? ESCAPE '\\'
-       OR company LIKE ? ESCAPE '\\'
-       OR role LIKE ? ESCAPE '\\'
-       OR emails LIKE ? ESCAPE '\\'
-       OR phones LIKE ? ESCAPE '\\'
-       OR imessage_handles LIKE ? ESCAPE '\\'
-       OR tags LIKE ? ESCAPE '\\'
-       OR notes LIKE ? ESCAPE '\\'
+    WHERE ${FOUND}
     ORDER BY display_name COLLATE NOCASE ASC
-    LIMIT ? OFFSET ?
-  `).all(like, like, like, like, like, like, like, like, like, safeLimit, safeOffset) as ContactRow[];
+    LIMIT @limit OFFSET @offset
+  `).all({ ...foundBy(q), limit: safeLimit, offset: safeOffset }) as ContactRow[];
   return rows.map(rowToRecord);
 }
 
@@ -153,19 +153,7 @@ export function countContacts(query?: string): number {
     const row = getDb().prepare('SELECT COUNT(*) as c FROM contacts').get() as { c: number };
     return row.c;
   }
-  const like = `%${q.replace(/[\\%_]/g, ch => '\\' + ch)}%`;
-  const row = getDb().prepare(`
-    SELECT COUNT(*) as c FROM contacts
-    WHERE display_name LIKE ? ESCAPE '\\'
-       OR preferred_name LIKE ? ESCAPE '\\'
-       OR company LIKE ? ESCAPE '\\'
-       OR role LIKE ? ESCAPE '\\'
-       OR emails LIKE ? ESCAPE '\\'
-       OR phones LIKE ? ESCAPE '\\'
-       OR imessage_handles LIKE ? ESCAPE '\\'
-       OR tags LIKE ? ESCAPE '\\'
-       OR notes LIKE ? ESCAPE '\\'
-  `).get(like, like, like, like, like, like, like, like, like) as { c: number };
+  const row = getDb().prepare(`SELECT COUNT(*) as c FROM contacts WHERE ${FOUND}`).get(foundBy(q)) as { c: number };
   return row.c;
 }
 
@@ -207,27 +195,14 @@ export function findMatchingContact(input: {
   displayName?: string;
 }, opts: { allowNameMatch?: boolean } = {}): ContactRecord | null {
   const db = getDb();
-  const tryAddrMatch = (column: 'emails' | 'phones' | 'imessage_handles', values: readonly string[] | undefined): ContactRecord | null => {
-    if (!values || values.length === 0) return null;
-    for (const v of values) {
-      const norm = normalizeAddress(v);
-      if (!norm) continue;
-      const rows = db
-        .prepare(`SELECT * FROM contacts WHERE LOWER(${column}) LIKE ?`)
-        .all(`%${norm}%`) as ContactRow[];
-      for (const row of rows) {
-        const list = parseStringArray(row[column] as string).map(normalizeAddress);
-        if (list.includes(norm)) return rowToRecord(row);
-      }
+  const cards = allContacts();
+  for (const field of ['emails', 'phones', 'imessageHandles'] as const) {
+    const onFile = cards.flatMap((card) => card[field].map((address) => ({ address, card })));
+    for (const v of input[field] ?? []) {
+      const found = findByAddress(onFile, v);
+      if (found) return found.card;
     }
-    return null;
-  };
-  const byEmail = tryAddrMatch('emails', input.emails);
-  if (byEmail) return byEmail;
-  const byPhone = tryAddrMatch('phones', input.phones);
-  if (byPhone) return byPhone;
-  const byIm = tryAddrMatch('imessage_handles', input.imessageHandles);
-  if (byIm) return byIm;
+  }
   if (input.displayName && opts.allowNameMatch !== false) {
     const row = db
       .prepare('SELECT * FROM contacts WHERE LOWER(display_name) = LOWER(?) LIMIT 1')
@@ -270,9 +245,9 @@ export function createContact(input: ContactInput, agentId: string | null): Cont
     id,
     displayName,
     input.preferredName ?? null,
-    JSON.stringify(uniqStrings(input.emails ?? [])),
-    JSON.stringify(uniqStrings(input.phones ?? [])),
-    JSON.stringify(uniqStrings(input.imessageHandles ?? [])),
+    JSON.stringify(uniqAddresses(input.emails ?? [])),
+    JSON.stringify(uniqAddresses(input.phones ?? [])),
+    JSON.stringify(uniqAddresses(input.imessageHandles ?? [])),
     input.company ?? null,
     input.role ?? null,
     input.notes ?? null,
@@ -304,18 +279,18 @@ export function updateContact(
 
   if (patch.emails !== undefined) {
     merged.emails = mode === 'append'
-      ? uniqStrings([...existing.emails, ...patch.emails])
-      : uniqStrings(patch.emails);
+      ? uniqAddresses([...existing.emails, ...patch.emails])
+      : uniqAddresses(patch.emails);
   }
   if (patch.phones !== undefined) {
     merged.phones = mode === 'append'
-      ? uniqStrings([...existing.phones, ...patch.phones])
-      : uniqStrings(patch.phones);
+      ? uniqAddresses([...existing.phones, ...patch.phones])
+      : uniqAddresses(patch.phones);
   }
   if (patch.imessageHandles !== undefined) {
     merged.imessageHandles = mode === 'append'
-      ? uniqStrings([...existing.imessageHandles, ...patch.imessageHandles])
-      : uniqStrings(patch.imessageHandles);
+      ? uniqAddresses([...existing.imessageHandles, ...patch.imessageHandles])
+      : uniqAddresses(patch.imessageHandles);
   }
   if (patch.tags !== undefined) {
     merged.tags = mode === 'append'

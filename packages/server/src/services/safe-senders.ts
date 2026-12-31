@@ -3,7 +3,7 @@
 // recipient comparison lets a reader the bridge's graph would cycle with share it. "Which address do I send
 // to?" (`ownerIMessageRecord`) is the starred record, else the legacy key. "Is this address the owner?"
 // (`isOwnerIMessageRecipient`) is EVERY flagged record, and the legacy key only when no records are saved.
-import { addressesMatch } from '@dojo/shared';
+import { addressesMatch, endsWithSaved, findByAddress } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { recipientIdsMatch } from '../agent/recipient-identity.js';
@@ -161,11 +161,10 @@ export function readLegacyDefaultSender(): string | null {
   }
 }
 
+/** The record of a sender, the owner's first. He is also known by the ending of his number, so he is never shut out. */
 export function findSafeSenderByAddress(records: readonly SafeSender[], query: string): SafeSender | null {
-  for (const r of records) {
-    if (addressesMatch(r.address, query)) return r;
-  }
-  return null;
+  const his = records.find((r) => r.is_primary && (addressesMatch(r.address, query) || endsWithSaved(query, r.address, 7)));
+  return his ?? findByAddress(records, query);
 }
 
 function storedSafeSenders(): SafeSender[] {
@@ -223,6 +222,7 @@ export function isOwnerIMessageRecipient(recipient: string | null | undefined): 
   try {
     return ownerIMessageRecords().some((owner) => recipient === owner.address
       || recipientIdsMatch(recipient, owner.address)
+      || endsWithSaved(recipient, owner.address, 10)
       || recipientIdsMatch(recipient, owner.name));
   } catch {
     return false;

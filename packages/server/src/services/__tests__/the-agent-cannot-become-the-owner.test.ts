@@ -24,7 +24,7 @@ vi.mock('../../logger.js', () => {
 });
 vi.mock('../imessage-bridge.js', async () => {
   const real = await vi.importActual<typeof import('../safe-senders.js')>('../safe-senders.js');
-  return { parseSafeSenders: real.parseSafeSenders, reloadApprovedSenders: () => {} };
+  return { parseSafeSenders: real.parseSafeSenders, findSafeSenderByAddress: real.findSafeSenderByAddress, reloadApprovedSenders: () => {} };
 });
 vi.mock('../../work/row-authority.js', () => ({ ownerAskedInThisTurn: () => ({ ok: true }) }));
 

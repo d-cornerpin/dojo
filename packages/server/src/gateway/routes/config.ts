@@ -22,7 +22,8 @@ import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-
 import { whereDataLeaves } from '../../services/capability-registry.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
 import { getConfigValue, setConfigValue } from '../../config/config-value.js';
-import { parseSafeSenders } from '../../services/safe-senders.js';
+import { parseSafeSenders, type SafeSender } from '../../services/safe-senders.js';
+import { savedList } from '../../services/saved-number.js';
 import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
 import { broadcast } from '../ws.js';
 
@@ -144,6 +145,7 @@ configRouter.put('/settings/:key', async (c) => {
   // must name the exact value it was built on (`base`: the stored string, or null when nothing was
   // saved). If the stored value has moved since (another tab, the agent adding a sender) or the
   // client never read it (a failed load looks blank), the save is refused and nothing is written.
+  let approvedBefore: SafeSender[] = [];
   if ((await import('../../contacts/from-safe-senders.js')).configKeyToChannel(key)) {
     const stored = (db.prepare('SELECT value FROM config WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null;
     if (!('base' in body) || (body.base !== null && typeof body.base !== 'string')) {
@@ -161,6 +163,8 @@ configRouter.put('/settings/:key', async (c) => {
     if (owners(body.value) !== owners(stored) && body.ownerChange !== true) {
       return c.json({ ok: false, error: 'This change would add, move or remove the owner entry. Change the owner on purpose (star the entry, or confirm removing it) and save again.' }, 409);
     }
+    approvedBefore = parseSafeSenders(stored);
+    body.value = savedList(body.value);
   }
 
   // The 64K main-model floor for a service agent's MAIN model, and the memory fit for every local-model
@@ -208,7 +212,7 @@ configRouter.put('/settings/:key', async (c) => {
     const { configKeyToChannel, syncSafeSendersToContacts } = await import('../../contacts/from-safe-senders.js');
     const channel = configKeyToChannel(key);
     if (channel) {
-      syncSafeSendersToContacts(channel, parseSafeSenders(body.value), null);
+      syncSafeSendersToContacts(channel, parseSafeSenders(body.value), null, approvedBefore);
     }
   } catch (err) {
     logger.warn('Failed to mirror safe senders to contacts', {

@@ -8,7 +8,7 @@ vi.mock('../lib/api', async () => {
   return {
     ...actual,
     getSetting: vi.fn(async () => ({ ok: true, data: { value: null } })),
-    setSetting: vi.fn(async () => ({ ok: true, data: {} })),
+    setSetting: vi.fn(async (key: string, value: string) => ({ ok: true, data: { key, value } })),
     request: vi.fn(async (path: string) => (String(path).includes('/system/imessage/welcome') ? welcome.result : { ok: true, data: {} })),
   };
 });

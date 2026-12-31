@@ -1,10 +1,11 @@
 // What the main agent knows about the owner right now and how it can reach him: every door is read from stored
 // facts (config and the database), never from the network; the one calendar read happens in the background and is stored.
+import { isPhoneNumber } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { getChannelCapabilities } from './capability-registry.js';
 import { getPresence } from './presence.js';
 import { addressesMatch, ownerIMessageRecord, ownerIMessageRecords } from './safe-senders.js';
-import { normalisePhone, resolveRecipient } from '../twilio/approved-number.js';
+import { resolveRecipient } from '../twilio/approved-number.js';
 import { getTeamsSafeSenders, getTwilioVoiceSafeCallers, getTwilioSmsSafeSenders, turnSharing } from './channel-safe-senders.js';
 import { ownerMailboxes } from './owner-mailboxes.js';
 import { isOwnerOn } from './owner-on.js';
@@ -48,7 +49,7 @@ type LedgerRow = UnpromptedSend & Parameters<typeof ownerWords>[0] & {
 
 /** His number: the first iMessage address that is a phone, else the starred caller of the voice list. */
 function ownerNumber(): string | null {
-  const phone = ownerIMessageRecords().find((r) => normalisePhone(r.address) !== null);
+  const phone = ownerIMessageRecords().find((r) => isPhoneNumber(r.address));
   const caller = getTwilioVoiceSafeCallers().find((s) => s.is_primary);
   return phone?.address ?? caller?.address ?? null;
 }
