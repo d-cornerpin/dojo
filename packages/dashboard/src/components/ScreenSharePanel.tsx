@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
-import { Dots, LoadFailed, Loading, Note, Switch } from './ui';
+import { Button, Dots, LoadFailed, Loading, Note, Switch } from './ui';
 
 // Settings > Integrations > Screen Sharing. Off by default. Turning it on keeps an existing macOS Screen
 // Sharing setup, or sets one up with an admin prompt on the Mac. The Mac's sign-in is kept in the Security tab.
@@ -20,6 +20,12 @@ export const ScreenShareSettings = () => {
   };
 
   useEffect(() => { void refresh(); }, []);
+
+  const onForgetPassword = async () => {
+    setError(null);
+    const res = await api.forgetVncPassword();
+    if (res.ok) await refresh(); else setError(res.error);
+  };
 
   const onEnable = async () => {
     setBusy(true); setError(null);
@@ -69,6 +75,13 @@ export const ScreenShareSettings = () => {
           <span className={`dot ${status?.running ? '' : 'dot--off'}`} aria-hidden="true" />
           <span className="t-body">{status?.running ? 'Running' : 'Not running'}</span>
           <span className="t-desc ml-auto">{status?.managedByDojo ? 'Set up by the Dojo' : 'Was already on'}</span>
+        </div>
+      )}
+
+      {status?.vncPasswordKept && (
+        <div className="flex items-center gap-2">
+          <span className="t-desc">The Dojo keeps the screen-sharing password entered in the live view.</span>
+          <Button kind="word" small className="ml-auto" onClick={() => void onForgetPassword()}>Remove</Button>
         </div>
       )}
 

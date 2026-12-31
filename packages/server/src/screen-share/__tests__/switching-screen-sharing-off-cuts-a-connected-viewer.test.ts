@@ -11,7 +11,7 @@ vi.mock('node:net', () => ({ default: {
 } }));
 vi.mock('node:child_process', () => ({ execFile: (...args: unknown[]) => (args.at(-1) as (e: Error) => void)(new Error('not in a test')) }));
 vi.mock('jsonwebtoken', () => ({ default: { verify: () => ({ userId: 'admin' }) } }));
-vi.mock('../../db/connection.js', () => ({ getDb: () => ({ prepare: () => ({ get: () => ({ value: '0' }) }) }) }));
+vi.mock('../../db/connection.js', () => ({ getDb: () => ({ prepare: () => ({ get: () => ({ value: '0' }), all: () => [] }) }) }));
 const enabled = { value: true };
 vi.mock('../../config/config-value.js', () => ({ getConfigValue: () => null, setConfigValue: vi.fn() }));
 vi.mock('../manager.js', async (orig) => ({

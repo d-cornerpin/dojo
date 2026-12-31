@@ -1445,6 +1445,7 @@ export interface ScreenShareStatus {
   enabled: boolean;
   managedByDojo: boolean;
   running: boolean;
+  vncPasswordKept: boolean;
   restartStrands: boolean | null;
 }
 

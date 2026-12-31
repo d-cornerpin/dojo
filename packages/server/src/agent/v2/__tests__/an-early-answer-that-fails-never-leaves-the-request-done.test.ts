@@ -1,4 +1,4 @@
-// A turn's final words repeat its start line and its early answer whole. The start line is not the answer then: when the
+// A turn's final words repeat its start line, its early answer or both. The start line is not the answer then: when the
 // early answer fails for good, the request is not done.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -24,7 +24,7 @@ const sent = (text: string, kind: 'start-line' | 'reply'): string => queueReply(
 })!.id;
 
 describe('an early answer that fails for good', () => {
-  it.each([['both', 'Looking now. It is on Friday.'], ['the early answer alone', 'It is on Friday.']])('leaves the request not done when the reply repeats %s', async (_name, reply) => {
+  it.each([['both', 'Looking now. It is on Friday.'], ['the early answer alone', 'It is on Friday.'], ['the start line alone', 'Looking now.']])('leaves the request not done when the reply repeats %s', async (_name, reply) => {
     const ask = claimedAsk('msg-1', CONV, 1);
     turnRow(1);
     resolvePendingDelivery(sent('Looking now.', 'start-line'), { outcome: 'delivered' });

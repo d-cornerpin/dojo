@@ -236,9 +236,12 @@ export function toolSentTo(agentId: string, turnNumber: number, conversationId: 
 }
 
 /** The start line becomes the answer when the model's whole `reply` is those same words: its row is written as an
- *  answering one, so the request it carried closes instead of being served again, and a promise it kept closes too. */
+ *  answering one, so the request it carried closes instead of being served again, and a promise it kept closes too. A turn
+ *  that queued an answer of its own, sent or failed, leaves the start line what it was. */
 export function promoteStartLineToAnswer(agentId: string, turnNumber: number, conversationId: string | null, reply: string): void {
   if (conversationId === null) return;
+  if (getDb().prepare(`SELECT 1 FROM deliveries WHERE agent_id = ? AND turn_number = ? AND conversation_id = ? AND tool = 'auto-route'`)
+    .get(agentId, turnNumber, conversationId) !== undefined) return;
   const rows = getDb().prepare(
     `SELECT id, json_extract(payload_json, '$.text') AS text FROM deliveries
       WHERE agent_id = ? AND turn_number = ? AND conversation_id = ? AND tool = 'engine-ack' AND outcome IN ('pending', 'delivered') AND json_valid(payload_json)`,

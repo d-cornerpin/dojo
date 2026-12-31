@@ -16,6 +16,7 @@ import {
   updateCredential,
   getCredentialByService,
   deleteCredentialByService,
+  listCredentials,
 } from '../credentials/store.js';
 
 const logger = createLogger('screen-share');
@@ -31,6 +32,7 @@ export interface ScreenShareStatus {
   enabled: boolean;          // the dojo feature flag
   managedByDojo: boolean;    // did WE enable Screen Sharing
   running: boolean;          // is Screen Sharing actually listening now
+  vncPasswordKept: boolean;  // a screen-sharing password is saved
   restartStrands: boolean | null; // would a restart stop at the login window (null: cannot be told)
 }
 
@@ -105,6 +107,7 @@ export async function getStatus(): Promise<ScreenShareStatus> {
     enabled: getFlag('screen_share_enabled'),
     managedByDojo: getFlag('screen_share_managed_by_dojo'),
     running: await isScreenSharingRunning(),
+    vncPasswordKept: listCredentials().some((c) => c.serviceName === VNC_CRED_SERVICE),
     restartStrands: await restartWouldStrand(),
   };
 }
