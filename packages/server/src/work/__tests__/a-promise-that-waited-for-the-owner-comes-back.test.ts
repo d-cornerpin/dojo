@@ -29,6 +29,7 @@ import { nextOwed } from '../../agent/v2/owed.js';
 import { abortInFlight, stopFencedRuns } from '../../agent/shared-state.js';
 import { renderDojoRules } from '../../prompt/assembler.js';
 import { doneByOwner } from '../owner-task.js';
+import { forgetHandedCredentialValues, noteHandedCredentialValues } from '../../credentials/secret-values.js';
 import { installJudgment } from '../../agent/decision-hooks.js';
 import { assign, callOff } from '../call-off.js';
 import { assign, call, count, deliverAll, FIRST, openDesk, ownerSays, raise, SECOND, turn, WAITING, writes, yours } from './helpers/contact-desk.js';
@@ -58,6 +59,20 @@ it('an answer the agent did not pass on wakes it too', async () => {
   await ownerSays('The green one.');
   await turn({ content: 'Thanks.' });
   expect(told()).toEqual([expect.stringMatching(/answered what you asked.*Your promise is still open/)]);
+});
+
+it('the wake shows what he answered, so it need not be looked up or asked again', async () => {
+  await ownerSays('The green one.');
+  await turn({ content: 'Thanks.' });
+  expect(told()).toEqual([expect.stringContaining(`answered what you asked: "Which shed is theirs?" (the owner's answer: "The green one.")`)]);
+});
+
+it('a long answer is cut in the wake and the cut shows; a login the agent handled is blanked', async () => {
+  noteHandedCredentialValues(AGENT, ['shed-code-4711']);
+  await ownerSays(`The green one, code shed-code-4711. ${'x'.repeat(5000)}`);
+  await turn({ content: 'Thanks.' });
+  forgetHandedCredentialValues();
+  expect(told()).toEqual([expect.stringMatching(/The green one, code <redacted-credential>\. x+…"\)\. Your promise is still open/)]);
 });
 
 it('the wake asks for the outcome that concerns the person, and says his answer is not permission to pass on the rest', async () => {
@@ -178,7 +193,7 @@ it('a promise made before the contact wrote once more wakes it once, also when h
   await promisedThenAsked();
   await repliesTo('Which gate?', 'The left one.');
   await turn({ content: 'Thanks.' });
-  expect(told()).toEqual([expect.stringMatching(/answered what you asked: "Which gate\?".*Tell them about the gate/)]);
+  expect(told()).toEqual([expect.stringMatching(/answered what you asked: "Which gate\?".*The left one\..*Tell them about the gate/)]);
   await turn({ content: '[no-reply]' });   // the look whether the owner should know of the contact's message is older
   await turn({ content: 'Not yet.' });
   expect([told().length, nextOwed(AGENT)]).toEqual([1, []]);

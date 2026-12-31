@@ -139,7 +139,7 @@ healerRouter.post('/report/send', async (c) => {
 });
 
 // The owner's yes runs the held call itself, once: no re-wake, so a restart or a busy Healer brings no second card.
-// A failed run never reads as done: the card says failed and the Healer is woken to act on it or tell the owner.
+// A failed run never reads as done: the card says failed and the Healer is woken to act on it or tell the main agent.
 async function runApprovedCall(id: string, agentId: string, signature: string, argsJson: string): Promise<void> {
   let summary: string;
   let failed = true;
@@ -155,7 +155,7 @@ async function runApprovedCall(id: string, agentId: string, signature: string, a
   const { deliverA2ANotice } = await import('../../agent/a2a-notice.js');
   await deliverA2ANotice({
     intent: failed ? 'QUESTION' : 'FYI', threadId: `approved-${id}`, requiresResponse: failed, toAgent: agentId, fromAgent: 'system',
-    payload: `The owner approved your held change [ID: ${id.slice(0, 8)}] and the Dojo ran it${failed ? '; it failed, so act on it or tell the owner' : ''}. Result: ${summary}`,
+    payload: `The owner approved your held change [ID: ${id.slice(0, 8)}] and the Dojo ran it${failed ? '; it failed, so act on it or tell the main agent' : ''}. Result: ${summary}`,
   }, 'Approved-change notice to the Healer', { proposalId: id });
 }
 

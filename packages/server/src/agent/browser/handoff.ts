@@ -50,10 +50,14 @@ export function handMacOver(agentId: string, reason: string): void {
   changed();
 }
 const MAC_ENDED = { returned: 'The owner gave the Mac back.', taken: 'The main agent ended your hand-over of the Mac.', over: 'Your hand-over of the Mac is over.' };
+/** One he handed back is his to have ended, so Activity says Done; any other end is the engine's, for its agent. */
+function endHandOver(id: string, agentId: string, how: string | undefined, reason: string): void {
+  endOwnerTask(id, how === 'returned' ? 'owner' : 'agent', how === 'returned' ? OWNER_ID : agentId, reason);
+}
 /** Ends the request. With `how`, its agent is called to go on. */
 export function endMacRequest(r: MacRequest, how?: keyof typeof MAC_ENDED): void {
   withUnit(() => {
-    endOwnerTask(r.id, how === 'returned' ? 'owner' : 'agent', how === 'returned' ? OWNER_ID : r.agentId, 'the Mac request ended');
+    endHandOver(r.id, r.agentId, how, 'the Mac request ended');
     if (how) insertEngineEventIfAbsent({
       id: `browser-return:${r.id}`, agentId: r.agentId, originIntent: 'browser_return',
       work: { taskId: r.taskId, runId: r.rootKind === 'occurrence' ? r.rootId : null, rootKind: r.rootKind, rootId: r.rootId },
@@ -96,7 +100,7 @@ export function endRequest(agentId: string, how?: keyof typeof ENDED): boolean {
   if (!r) return false;
   withUnit(() => {
     getDb().prepare('DELETE FROM config WHERE key = ?').run(requestKey(agentId));
-    endOwnerTask(r.id, 'agent', agentId, 'the browser request ended');
+    endHandOver(r.id, agentId, how, 'the browser request ended');
     if (how) insertEngineEventIfAbsent({
       id: `browser-return:${r.id}`, agentId, originIntent: 'browser_return', work: r.work,
       content: `[SOURCE: AGENT NOTICE from Dojo browser] ${ENDED[how]} You had asked for: ${outsideSpan(r.reason)} (${outsideSpan(r.site)}).`

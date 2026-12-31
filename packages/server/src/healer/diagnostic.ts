@@ -250,7 +250,7 @@ function getBulletproofToolHealth(): DiagnosticItem[] {
 //   count or lastDreamAt, stays quiet on a fresh box, trips on a box that never dreamed, and catches a
 //   poison archive that a recent successful cycle keeps skipping.
 // The Healer cannot start the Dreamer (dreamer_run_now is primary-only, agent/tools/gates.ts), so the
-// warning steers it to notify the owner and ask the main agent; it must NOT propose swapping the model.
+// warning steers it to tell the main agent and ask it for the run; it must NOT propose swapping the model.
 function getDreamHealth(): DiagnosticItem[] {
   const db = getDb();
   const items: DiagnosticItem[] = [];
@@ -290,7 +290,7 @@ function getDreamHealth(): DiagnosticItem[] {
         `(${backlog} conversation${backlog === 1 ? '' : 's'} waiting, the oldest ${ageStr} old). ` +
         `Recent conversations are still remembered short-term but are NOT yet saved to long-term memory, ` +
         `so everything can look normal while long-term memory quietly stops growing. ` +
-        `Let the owner know in plain language that the nightly memory save-up has stalled and recent ` +
+        `Tell the main agent in plain language that the nightly memory save-up has stalled and recent ` +
         `conversations aren't in long-term memory yet. You can't start the Dreamer yourself ` +
         `(dreamer_run_now is the main agent's tool), so ask the main agent to run it, or leave it for ` +
         `tonight's scheduled cycle. Do NOT change the Dreamer's model, the fix is getting the existing ` +
@@ -307,8 +307,8 @@ function getDreamHealth(): DiagnosticItem[] {
       title: `${backlog} conversations are stuck waiting to be saved to memory`,
       detail:
         `Unfiled conversation archives have piled up to ${backlog}, which means the Dreamer isn't ` +
-        `keeping up and long-term memory is falling behind. Let the owner know in plain language, and ` +
-        `ask the main agent to run dreamer_run_now to clear the backlog (you don't have that tool ` +
+        `keeping up and long-term memory is falling behind. Tell the main agent in plain language, and ` +
+        `ask it to run dreamer_run_now to clear the backlog (you don't have that tool ` +
         `yourself). Do NOT change the Dreamer's model, the goal is to get the existing cycle running again.`,
     });
   } else if (backlog >= DREAM_BACKLOG_INFO_THRESHOLD) {
@@ -332,7 +332,7 @@ function getDreamHealth(): DiagnosticItem[] {
         `The nightly memory processor (the Dreamer) tried to file ${poison.count} conversation${poison.count === 1 ? '' : 's'} ` +
         `several times and gave up, so ${poison.count === 1 ? 'it was' : 'they were'} set aside instead of retrying forever ` +
         `(${poison.count === 1 ? 'it no longer counts' : 'they no longer count'} as backlog). This usually means a conversation ` +
-        `is malformed or too large for the current memory model to digest. Let the owner know in plain language that a few ` +
+        `is malformed or too large for the current memory model to digest. Tell the main agent in plain language that a few ` +
         `conversations could not be saved to long-term memory and were parked. ` +
         `${poison.latestReason ? `Most recent reason: ${poison.latestReason} ` : ''}` +
         `Do NOT change the Dreamer's model on your own; flag it for the main agent to look at.`,
@@ -444,7 +444,7 @@ function getUpdateCheckHealthItems(): DiagnosticItem[] {
         `${health.lastError ? ` (last error: ${health.lastError.slice(0, 160)})` : ''}. ` +
         `That usually means GitHub is unreachable from this box, the internet is down, or a rate limit is in effect. ` +
         `Nothing is wrong with the running Dojo and NO update will be installed automatically, but while this ` +
-        `keeps failing, the box can't see new versions, including fixes. Let the owner know in plain language that ` +
+        `keeps failing, the box can't see new versions, including fixes. Tell the main agent in plain language that ` +
         `automatic update checks are failing and it may be worth checking the box's internet connection. Do NOT try ` +
         `to force an update; the fix is getting the check to reach GitHub again.`,
     });
@@ -478,7 +478,7 @@ function getUpdateRollbackItems(): DiagnosticItem[] {
           `A recent Dojo update did not boot correctly, and the system could not undo it automatically (the watchdog ` +
           `told the owner why). The box may keep restarting or stay on a version that will not run. ` +
           `This needs a person: open the Dojo dashboard and restore a previous version from the update screen, or ` +
-          `get help. Let the owner know in plain language that a Dojo update failed and the box needs manual ` +
+          `get help. Tell the main agent in plain language that a Dojo update failed and the box needs manual ` +
           `attention. Do NOT try to force another update.`,
       });
     } else if (marker.phase === 'interrupted') {
@@ -502,7 +502,7 @@ function getUpdateRollbackItems(): DiagnosticItem[] {
         detail:
           `A recent Dojo update did not start up correctly, so the system automatically put the previous version` +
           `${toVer} back, and the box is running normally on it. No data was lost. The newer version still has a ` +
-          `problem on this box, so let the owner know in plain language that an update was rolled back and it may be ` +
+          `problem on this box, so tell the main agent in plain language that an update was rolled back and it may be ` +
           `worth waiting for the next version before updating again. Do NOT re-apply the same update.`,
       });
     }

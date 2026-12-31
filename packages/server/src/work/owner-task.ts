@@ -248,6 +248,12 @@ function promisesWaitingOn(asked: OwnerTask[], since: number | null): Array<{ id
 const followedUp = (agentId: string, read: number | null, turn: number): boolean => getDb().prepare(`UPDATE work SET origin_turn = ?
   WHERE agent_id = ? AND origin_turn = ? AND root_kind = '${OWNER_TASK}' AND state = 'open' AND parent_id IS NULL`).run(turn, agentId, read).changes > 0;
 
+/** A question as the wake names it, with what he said to it when he answered by a message; a cut answer says so. */
+function withAnswer(q: OwnerTask): string {
+  const said = redactHandedCredentials(q.agentId, answerTo(q)?.words ?? '');
+  return said ? `"${q.question}" (the owner's answer: "${said.length > MOST_CHARS ? `${said.slice(0, MOST_CHARS)}…` : said}")` : `"${q.question}"`;
+}
+
 /** Ends these questions and, in the same unit, writes the agent's wake for what waited on them: a task it can go on with,
  *  or each promise it still owes, unless it asked on: then the last question's end brings it. */
 async function endAndGoOn(find: () => OwnerTask[], by: 'agent' | 'owner', reason: string, how: string): Promise<boolean> {
@@ -259,7 +265,7 @@ async function endAndGoOn(find: () => OwnerTask[], by: 'agent' | 'owner', reason
       if (taskId && ownerHoldStands(taskId, false)) continue;
       const these = asked.filter((q) => q.taskId === taskId), toAgentId = these[0].agentId;
       const wake = (id: string, next: string, request?: string | null): void => void redriveWithoutReply({ toAgentId, fromAgentId: null, taskId: id, request,
-        content: `[Engine hint: the owner ${how} ${these.map((q) => `"${q.question}"`).join(' and ')}. ${next} If you still lack the answer, ask for it unless you just did; never guess it. [${id}]]` });
+        content: `[Engine hint: the owner ${how} ${these.map(withAnswer).join(' and ')}. ${next} If you still lack the answer, ask for it unless you just did; never guess it. [${id}]]` });
       if (taskId) wake(taskId, 'Go on with the task.');
       const owed = taskId ? [] : promisesWaitingOn(these, read), later = owed.length > 0 && followedUp(toAgentId, read, owed[0].turn);
       for (const p of owed) if (p.due && !(later && p.turn === owed[0].turn)) wake(p.id, `Your promise is still open: "${p.words}". If you have not kept it yet, keep it now and give the person the outcome that concerns them, in your own words. The owner's answer to you is not by itself permission to pass on anything else the owner said. If you are unsure what the owner meant for that person, ask the owner first. Once the promise is kept, close it with work_close_request(action="commitment").`, p.request);

@@ -123,7 +123,6 @@ export const HEALER_AGENT_ALWAYS_LOADED = [
   'list_agents',
   'send_to_agent',
   'reset_session',
-  'imessage_send',
   'exec',
   'file_read',
   'file_list',
