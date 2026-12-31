@@ -570,7 +570,7 @@ const tableOfHandlers: ToolHandlerMap = {
     // A promise is kept by DELIVERING it: the delivery is resolved from this turn's own
     // receipts, not the model's, so no argument can make an undelivered promise look kept.
     const crTurn = turnContext(agentId)?.turnNumber ?? null;
-    const crDelivery = terminalDeliveryForTurn(agentId, crTurn, crRow.conversationId);
+    const crDelivery = terminalDeliveryForTurn(agentId, crTurn, crRow.conversationId, true);
     const rr = resolveCommitment(crRow.id, {
       agentId, resultDeliveryId: crDelivery, note: crNote,
     });

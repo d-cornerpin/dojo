@@ -115,6 +115,9 @@ export function renderTailRestatement(addr: TurnAddress | null | undefined): str
   return `[Reply goes to ${addr.name} by ${deliveryLabel(addr.deliveryChannel)}.]`;
 }
 
+/** The turn answers a person who is not the owner. What the agent shows is for the owner, so it does not go with that reply. */
+export const answersAContact = (who: { relation: Relation }): boolean => who.relation === 'known_contact' || who.relation === 'third_party';
+
 /** Plain words for "who is this turn talking to", for engine texts and tool results. */
 export function describeAddressee(addr: TurnAddress | null | undefined): string {
   if (!addr) return 'the person this turn is talking to';

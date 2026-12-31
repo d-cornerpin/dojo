@@ -115,7 +115,7 @@ export function runCloseoutFloors(
     (wholeRepeat || sendReachedPerson
       // What was delivered is no answer when the promise floor found in it only a promise to start.
       || (persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS && !steerFired(state.steerQueue, 'promise-floor', 'start')
-        && turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)))
+        && turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null, true)))
   ) {
     // A hold returns before the persist step: carry the held words as the turn's iMessage text, so the end router still promotes and settles them; a start line the agent was asked about settles nothing by being repeated.
     const heldState = wholeRepeat && !turnCtx.startLineWasAnswer ? advance(state, { lastAssistantTextForIM: persistedContent }) : state;

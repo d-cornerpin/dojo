@@ -8,7 +8,7 @@ import { redactHandedCredentials } from '../../../../credentials/secret-fields.j
 import { withRoutingState } from '@dojo/shared';
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
 import { outboundRoot, describeOutboundRoot } from '../../outbound-root.js';
-import { isTextChannel, resolveDeliveryChannel } from '../../turn-address.js';
+import { answersAContact, isTextChannel, resolveDeliveryChannel } from '../../turn-address.js';
 import { steerFired } from '../../steer-queue.js';
 import { withOutboundAsync, recordHeld, recordedId } from '../../outbound.js';
 import { queueReply, wordsSentTo, wordsNotYetSent, promoteStartLineToAnswer } from '../../deliveries.js';
@@ -31,8 +31,8 @@ export async function routeTerminalReply(
 ): Promise<AgentTurnState> {
   const { agentId, turnNumber, turnCtx, counterparty, chosenConvKey, settledContextWakeTurn, isEngineTurn } = ctx;
 
-  // Chips (a canvas document, the live screen) stay on the dashboard; real files ride the reply.
-  const files = turnCtx.replyFiles.filter((f) => !f.openInCanvas && !f.screenShare).map((f) => f.path);
+  // Chips (a canvas document, the live screen) stay on the dashboard; real files ride a reply to the owner.
+  const files = answersAContact(counterparty) ? [] : turnCtx.replyFiles.filter((f) => !f.openInCanvas && !f.screenShare).map((f) => f.path);
   // Route the reply back to the inbound channel, else the dashboard.
   if (isPrimaryAgent(agentId) && (state.lastAssistantTextForIM || files.length > 0)) {
     try {

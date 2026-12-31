@@ -1,4 +1,4 @@
-// A file the agent shows a person who texted rides the reply's own row: the words go first, then the file, through
+// A file the agent shows the owner, who texted, rides the reply's own row: the words go first, then the file, through
 // the one sender, and the row is delivered once both went.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';

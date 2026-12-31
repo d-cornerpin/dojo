@@ -9,6 +9,7 @@ import type { ChannelKind, ToolResult } from '@dojo/shared';
 import { outboundChannelForTool, outboundRecipientForTool } from './outbound.js';
 import { describeAddressee, deliveryLabel, currentAddress, type TurnAddress } from './turn-address.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
+import { recipientIdsMatch } from '../recipient-identity.js';
 import { addressesMatch } from '../../services/safe-senders.js';
 import { isOwnerOn } from '../../services/owner-on.js';
 import { getSafeSenders } from '../../services/imessage-bridge.js';
@@ -159,13 +160,16 @@ export function recipientNoteFor(
   const raw = outboundRecipientForTool(toolName, args);
   if (!raw) return '';
   const addr = currentAddress(agentId);
-  let shown = raw;
-  try { shown = resolveRecipientDisplay(channel as ChannelKind, raw); } catch { /* the raw handle is the honest fallback */ }
+  let shown = raw, theirs = false;   // `theirs`: another address of the same saved contact
+  try {
+    shown = resolveRecipientDisplay(channel as ChannelKind, raw);
+    theirs = !!addr?.senderId && recipientIdsMatch(addr.senderId, raw);
+  } catch { /* the raw handle is the honest fallback */ }
   const who = shown === raw ? raw : `${shown} (${raw})`;
   const sent = channel === 'phone' ? `Call placed to ${who}.` : `Sent to ${who} by ${deliveryLabel(channel as never)}.`;
   // Routed channels only: a turn whose reply stays in the dashboard needs no contrast.
   if (!addr || !addr.routed) return ` ${sent}`;
-  if (sameAsAddressee(addr, channel, raw)) return ` ${sent} This is the person this turn is talking to.`;
+  if (sameAsAddressee(addr, channel, raw) || theirs) return ` ${sent} This is the person this turn is talking to.`;
   return ` ${sent} This is not the person this turn is talking to (${addr.name}); your written reply still goes to ${addr.name}.`;
 }
 

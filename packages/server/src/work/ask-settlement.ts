@@ -1,6 +1,6 @@
 // Settlement authority for owner asks: ONE function (`settleAsk`) decides whether an ask is settled. An ask
-// closes only against a DELIVERED delivery in its own conversation that the ask entered the model's context
-// before, and only if the row has no unresolved delegation. With no qualifying delivery it goes `open`,
+// closes only against a DELIVERED delivery in its own conversation, or to another address of its contact, that
+// the ask entered the model's context before, and only if the row has no unresolved delegation. With no qualifying delivery it goes `open`,
 // never left `claimed`. Ambiguous evidence errs toward serving the ask again, never toward silence. A turn
 // that ran a non-idempotent tool and delivered nothing still hands its ask back (`handBackAsk`), so the
 // re-serve may repeat that call (the reason names the turn).
@@ -26,6 +26,8 @@ import { broadcast } from '../gateway/ws.js';
 import { announceAgentLiveWork, serveLater } from '../agent/v2/serve-later.js';
 import { recordFloorGhost } from '../agent/v2/floor-ghost.js';
 import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
+import { recipientIdsMatch } from '../agent/recipient-identity.js';
+import { isOwnerOn } from '../services/owner-on.js';
 import {
   abandonedBySql, appendWorkEvent, jobOfPieceSql, askIdForMessage, claimAsk, claimingTurnOf, failJoinClosed, firstServedAt, isTerminal, joinState,
   resolveCommitment, SETTLED_BY_SILENCE, stampClaimingTurn, transition,
@@ -149,8 +151,22 @@ function readAsk(workId: string): AskRow | undefined {
   ).get(workId) as AskRow | undefined;
 }
 
-/** The evidence: a delivered send in the ask's own conversation, on the adjudicated turn, written after the
- *  ask was in that turn's view. */
+/** What turn `turn` delivered to any address of the contact who wrote in `conversationId`, as a JSON list of delivery ids: an
+ *  answer there is an answer, and each stays filed where it was sent. A Teams send names a chat, so its person is that chat's.
+ *  Empty for the owner, whose own rule stands. */
+export function sentToSameContact(agentId: string, turn: number, conversationId: string): string {
+  const asker = getDb().prepare('SELECT channel, counterparty_id AS id FROM conversations WHERE id = ?').get(conversationId) as { channel: string; id: string | null } | undefined;
+  if (!asker?.id || asker.id === 'owner' || isOwnerOn(asker.channel, asker.id)) return '[]';
+  const sent = getDb().prepare(
+    `SELECT d.id, d.recipient_id AS recipient, c.counterparty_id AS person FROM deliveries d
+       LEFT JOIN conversations c ON c.id = d.conversation_id AND c.channel = 'teams' AND d.channel = 'teams'
+      WHERE d.agent_id = ? AND d.turn_number = ? AND d.outcome = 'delivered' AND d.channel <> 'a2a'`,
+  ).all(agentId, turn) as Array<{ id: string; recipient: string | null; person: string | null }>;
+  return JSON.stringify(sent.filter((d) => [d.recipient, d.person].some((to) => to !== null && recipientIdsMatch(asker.id, to))).map((d) => d.id));
+}
+
+/** The evidence: a delivered send in the ask's own conversation, or to another address of its contact, on the
+ *  adjudicated turn, written after the ask was in that turn's view. */
 function qualifyingDelivery(
   ask: AskRow, turnNumber: number | null,
 ): { id: string; tool: string } | null {
@@ -158,16 +174,16 @@ function qualifyingDelivery(
   const excluded = [...NON_ANSWERING_DELIVERY_TOOLS];
   return (getDb().prepare(
     `SELECT d.id AS id, d.tool AS tool FROM deliveries d
-      WHERE d.agent_id = ? AND d.turn_number = ? AND d.conversation_id = ?
+      WHERE d.agent_id = ? AND d.turn_number = ?
+        AND ((d.conversation_id = ? AND ${CHANNEL_MATCHES}) OR d.id IN (SELECT value FROM json_each(?)))
         AND d.outcome = 'delivered'
         AND d.tool NOT IN (${excluded.map(() => '?').join(', ')})
         AND ${NOT_A_TOOL_CHIP}
         AND ${NOT_A_SUPERSEDED_BUBBLE}
         AND ${NOT_A_START_ACK}
         AND ${IN_VIEW_BEFORE_THIS_DELIVERY}
-        AND ${CHANNEL_MATCHES}
       ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded, ask.root_id, ask.id) as
+  ).get(ask.agent_id, turnNumber, ask.conversation_id, sentToSameContact(ask.agent_id, turnNumber, ask.conversation_id), ...excluded, ask.root_id, ask.id) as
     { id: string; tool: string } | undefined) ?? null;
 }
 

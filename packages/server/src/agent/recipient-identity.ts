@@ -23,8 +23,8 @@ function parseArray(raw: string): string[] {
 }
 
 // Resolve a recipient string to a stable canonical identity, or null when no store
-// knows it. Contacts win so both channels of one person converge on one id. A name two
-// contacts answer to is no identity: which one is meant cannot be told, so it is not guessed.
+// knows it. Contacts win so both channels of one person converge on one id. A name two contacts
+// answer to, or an address on two contacts' cards, is no identity: which one is meant is not guessed.
 export function resolveCanonicalRecipientId(raw: unknown): string | null {
   const norm = addressForm(raw);
   if (!norm) return null;
@@ -33,9 +33,10 @@ export function resolveCanonicalRecipientId(raw: unknown): string | null {
     const contacts = db.prepare(
       'SELECT id, display_name, preferred_name, emails, phones, imessage_handles FROM contacts',
     ).all() as ContactIdentityRow[];
-    const holder = findByAddress(contacts.flatMap((c) => [...parseArray(c.emails), ...parseArray(c.phones), ...parseArray(c.imessage_handles)]
-      .map((address) => ({ address, id: c.id }))), norm);
-    if (holder) return `contact:${holder.id}`;
+    const held = contacts.flatMap((c) => [...parseArray(c.emails), ...parseArray(c.phones), ...parseArray(c.imessage_handles)]
+      .map((address) => ({ address, id: c.id })));
+    const holder = findByAddress(held, norm);
+    if (holder) return held.some((h) => h.id !== holder.id && addressesMatch(h.address, holder.address)) ? null : `contact:${holder.id}`;
     const named = contacts.filter((c) => c.display_name.trim().toLowerCase() === norm || c.preferred_name?.trim().toLowerCase() === norm);
     if (named.length > 1) return null;
     if (named.length === 1) return `contact:${named[0].id}`;
