@@ -616,35 +616,6 @@ async function main(): Promise<void> {
     });
   }
 
-  // 4k. Refresh model pricing in the background from providers whose API exposes it (mainly OpenRouter);
-  // prices the API omits keep their stored values.
-  {
-    void (async () => {
-      try {
-        const { syncAllProviderPricing } = await import('./services/pricing-sync.js');
-        await syncAllProviderPricing();
-      } catch (err) {
-        logger.warn('Pricing sync failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    })();
-  }
-
-  // 4l. Refresh Anthropic/OpenAI/DeepSeek pricing from the LiteLLM price index; status persists in config.
-  {
-    void (async () => {
-      try {
-        const { syncLitellmPricing } = await import('./services/litellm-pricing-sync.js');
-        await syncLitellmPricing();
-      } catch (err) {
-        logger.warn('LiteLLM pricing sync failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    })();
-  }
-
   // 4m-0. Close media job rows nobody owns: failed with a reason, never deleted (services/job-orphans.ts).
   // BEFORE the video resume below: only here can no row belong to a process in THIS one. The notice rides
   // along because a closed row cannot announce itself.
@@ -689,12 +660,6 @@ async function main(): Promise<void> {
   // The server is listening: for a self-update boot, arm the ~90s timer that flips the marker to healthy.
   scheduleUpdateHealthConfirm();
 
-  const { removeAbandonedPartFiles } = await import('./gateway/routes/upload.js');
-  const { pruneKeptVersions } = await import('./agent/effects/kept-versions.js');
-  setInterval(() => { removeAbandonedPartFiles(); pruneKeptVersions(); }, 24 * 60 * 60 * 1000);
-  const { runDailyDatabaseUpkeep } = await import('./db/daily-upkeep.js');
-  setInterval(() => { void runDailyDatabaseUpkeep(); }, 24 * 60 * 60 * 1000);
-
   // Warm the reader pool now so no user's first search pays the spawn; best-effort, since a box without
   // worker threads runs searches on the serving thread.
   void warmReaderPool();
@@ -702,9 +667,7 @@ async function main(): Promise<void> {
   // FTS health check: never boot-blocking, because scheduleFtsHealthCheck returns immediately and touches
   // no database; the repair runs on its own thread and search uses the bounded fallback until it finishes.
   scheduleFtsHealthCheck();
-  removeAbandonedPartFiles(); // Run once on startup
-  pruneKeptVersions();
-  void runDailyDatabaseUpkeep();
+  (await import('./services/daily-work.js')).startDailyWork();
 
   setTimeout(async () => {
     try {

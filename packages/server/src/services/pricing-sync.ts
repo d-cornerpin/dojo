@@ -1,4 +1,4 @@
-// Boot-time and on-demand refresh of model pricing for providers whose upstream API exposes live numbers
+// Start-up, daily and on-demand refresh of model pricing for providers whose upstream API exposes live numbers
 // (OpenRouter and any other /v1/models-compatible endpoint that returns a `pricing` object). Without a
 // passive sync the dashboard prices drift from upstream, while the router and cost tracker use the stale values.
 //
@@ -13,6 +13,7 @@ import { getProviderCredential } from '../config/loader.js';
 import { resolveOpenAIBaseUrl } from '../agent/model.js';
 import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET, LIST_PRICE_CHANGES, parsePrice } from './price-per-million.js';
 import { apiRootIsBareHost, isOpenRouterHost, speaksGeminiApi } from '../agent/model-contract.js';
+import { syncLitellmPricing } from './litellm-pricing-sync.js';
 
 const logger = createLogger('pricing-sync');
 
@@ -158,4 +159,11 @@ export async function syncAllProviderPricing(): Promise<void> {
     providersSkipped,
     totalModelsUpdated: totalUpdated,
   });
+}
+
+// Both price lists, in the background; one list failing never holds back the other.
+export function refreshModelPrices(): void {
+  for (const sync of [syncAllProviderPricing, syncLitellmPricing]) {
+    void sync().catch((err) => logger.warn('Pricing sync failed', { error: err instanceof Error ? err.message : String(err) }));
+  }
 }
