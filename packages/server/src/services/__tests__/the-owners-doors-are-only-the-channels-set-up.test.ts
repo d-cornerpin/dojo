@@ -125,7 +125,7 @@ describe("the owner's doors", () => {
     ownerOnIMessage(); phoneServiceOn(); switchOn();
     const doors = ownerDoors();
     expect(doors.map((d) => d.door)).toEqual(['dashboard', 'imessage', 'sms', 'call']);
-    expect(doors.find((d) => d.door === 'sms')?.carries).toBe('up to 1,600 characters, no files');
+    expect(doors.find((d) => d.door === 'sms')?.carries).toBe('text, no files');
     expect(doors.find((d) => d.door === 'call')?.how).toBe('voice_call to +15550009999');
   });
 

@@ -163,7 +163,7 @@ export async function sendSms(
   fromPart = 0,
   // Set on a later try: the part it resumes at is not posted again when Twilio holds it since this time.
   since?: number,
-): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number; nextPart?: number; final?: boolean }> {
+): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number; nextPart?: number; went?: number[]; final?: boolean }> {
   if (!to.trim() || !body.trim() || !from.trim()) {
     return { ok: false, error: 'to, body, and from are all required.' };
   }
@@ -214,7 +214,9 @@ export async function sendSms(
   }), 'twilio: SMS door crossing', { to: recipientKind(to) });
   if (error !== null) {
     logger.warn('Twilio SMS send failed', { to: recipientKind(to), from, error, status: failedStatus });
-    return { ok: false, error, status: failedStatus, nextPart: failedIndex, final: dropped !== null };
+    // The parts, counted from 1, that Twilio took and did not report as dropped.
+    const went = taken.map((_, i) => fromPart + i + 1).filter((part) => part !== failedIndex + 1);
+    return { ok: false, error, status: failedStatus, nextPart: failedIndex, went, final: dropped !== null };
   }
   // Every part went, so the first part has data.
   logger.info('Twilio SMS sent', { sid: first?.sid, to: recipientKind(to), from, parts: parts.length });

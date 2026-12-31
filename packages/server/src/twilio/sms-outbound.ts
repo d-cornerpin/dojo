@@ -35,9 +35,6 @@ export async function executeSmsSend(input: SmsSendInput, agentId: string): Prom
   const body = (input.body ?? '').trim();
   if (!to) return { ok: false, message: 'SMS NOT sent - recipient (to) is required.' };
   if (!body) return { ok: false, message: 'SMS NOT sent - body is required.' };
-  if (body.length > 1600) {
-    return { ok: false, message: 'SMS NOT sent - body exceeds 1600 characters (carrier limit). Split into multiple sends.' };
-  }
 
   // Recipient allowlist, same shape as imessage_send: a number outside the safe-sender list is refused,
   // so a fooled or jailbroken agent cannot spam arbitrary numbers.
@@ -86,10 +83,11 @@ export async function executeSmsSend(input: SmsSendInput, agentId: string): Prom
     if (stopped && !result.final) {
       return { ok: false, message: 'The owner pressed Stop while the SMS was on its way to Twilio, so it may already have gone. Do not send it again unless the owner asks.' };
     }
+    const partly = result.went?.length ? `SMS only PARTLY sent, do not send the whole message again (sent: part ${result.went.join(', ')}) - ` : '';
     if (result.status === 0 && !result.final) {
-      return { ok: false, message: `The SMS may already have gone: no answer came back from Twilio (${result.error}). Check that it did not arrive before you send it again.` };
+      return { ok: false, message: `${partly}${partly ? 'the failed part' : 'The SMS'} may already have gone: no answer came back from Twilio (${result.error}). Check that it did not arrive before you send it again.` };
     }
-    return { ok: false, message: `SMS NOT sent - the send failed: ${result.error}` };
+    return { ok: false, message: `${partly || 'SMS NOT sent - '}the send failed: ${result.error}` };
   }
   return {
     ok: true,

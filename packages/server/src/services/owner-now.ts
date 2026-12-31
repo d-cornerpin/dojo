@@ -142,7 +142,7 @@ export function ownerDoors(): Door[] {
     && resolveRecipient(getTwilioSmsSafeSenders(), hisNumber)) {
     doors.push({
       door: 'sms', label: 'Text through the phone service', how: `sms_send to ${hisNumber}`,
-      carries: 'up to 1,600 characters, no files', reachesNow: true, history: '',
+      carries: 'text, no files', reachesNow: true, history: '',
     });
   }
   if (hisNumber !== null && caps.twilio.voiceLive) {
