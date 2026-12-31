@@ -25,10 +25,10 @@ import { toolResultView, POINTER_VIEW_CHARS } from './tool-result-view.js';
 import { refreshEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
 import { turnPatienceMs } from './turn-patience.js';
-import { agentBusy } from './rebuild-signals.js';
+import { agentBusy, markRefusedSpan } from './rebuild-signals.js';
 import { ownerProgressFrame } from '../healer/owner-notices.js';
 import {
-  abortBlamesWriter, eligibleSummaryWriters, markWaiting, ownModel, pickWriter, spanKeyOf, spanUnwritable, spanWaitsForAWriter,
+  abortBlamesWriter, eligibleSummaryWriters, markWaiting, ownModel, pickWriter, spanUnwritable, spanWaitsForAWriter,
   summaryWriterCandidates, writerPassedOver, EVERY_AGENT, FOLD_IN_TURN_LIMIT, FOLD_STOPPED_BY_OWNER,
 } from './writer.js';
 import { compactionFailureReason, noteCompactionRecovered, reportCompactionDefect } from './compaction-defect.js';
@@ -233,9 +233,7 @@ async function replaceUnderLock(agentId: string, opts: { abortSignal?: AbortSign
       if (getSummary(id)?.kind !== UNCONDENSED_KIND) { done = true; break; }   // the owner deleted it meanwhile, or it is gone
       if (!summary.ok) {
         if (summary.stopped) { stopped = true; break; }
-        // A span the writer will not take (too big, or an answer that wrote nothing) is marked against this span
-        // only; an empty answer says nothing about the writer itself.
-        if ((summary.tooBig && !summary.noRoom && !summary.forNow) || summary.emptyAnswer) { markWaiting(agentId, writer, spanKeyOf(source), 'cannot-hold'); continue; }
+        if (markRefusedSpan(agentId, writer, source, summary)) continue;
         if (summary.tooBig) continue;   // 'no room' and 'for now' wait on the moment, not on these rows
         if (abortBlamesWriter(opts.abortSignal)) failedWriter = writer;
         continue;

@@ -15,7 +15,7 @@ import {
   buildLeafSummaryInput,
   NO_CONVERSATION_PLACEHOLDER,
 } from './compaction.js';
-import { pickWriter } from './writer.js';
+import { pickWriter, spanKeyOf, waiting } from './writer.js';
 import { summaryTargetTokens, mergeTargetTokens } from './summary-target.js';
 import { modelCharsPerToken } from '../services/token-density.js';
 import {
@@ -24,9 +24,9 @@ import {
   getSummary,
   updateSummaryContent,
 } from './dag.js';
-import { generateSummary, condensedSummaryInput } from './summarize.js';
+import { generateSummary, condensedSummaryInput, keptAsWritten } from './summarize.js';
 import { rebuildLegacyMixedNotes, type LegacyRebuildStats } from './legacy-notes-rebuild.js';
-import { rebuildGuard, waitReason } from './rebuild-signals.js';
+import { markRefusedSpan, rebuildGuard, waitReason } from './rebuild-signals.js';
 import { refreshEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
 
@@ -100,7 +100,7 @@ function proseChars(leafInput: string): number {
 
 
 /** Detect generateSummary's deterministic-truncation fallback (an echo of the raw input, the failure that created
- *  this contamination): SKIP the update and retry another night rather than replace an LLM summary with a raw dump. */
+ *  this contamination): a refusal, rather than replace an LLM summary with a raw dump. */
 function looksLikeSummarizerFallback(input: string, output: string): boolean {
   if (output.includes(' tokens truncated ...]')) return true;
   const probe = input.trim().slice(0, 80);
@@ -190,12 +190,13 @@ type RebuildOutcome =
   | 'rebuilt'       // regenerated through the current path + filter
   | 'placeholder'   // descendants were all noise/tool traffic; minimal placeholder written
   | 'deferred'      // condensed summary whose children are not clean yet; next night
-  | 'skipped';      // cannot rebuild safely (source messages deleted, or the owner changed the summary meanwhile)
+  | 'skipped';      // cannot rebuild safely (source messages deleted, the owner changed the summary meanwhile, its writer refused it, or it is a small text's own note already)
 
 async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise<RebuildOutcome> {
   let input: string;
   let depth: number;
   let targetTokens: number;
+  let span: Parameters<typeof spanKeyOf>[0];   // what the note is made of: a refusal stands until this or the writer changes
 
   if (flag.kind === 'leaf') {
     const msgs = getDescendantMessages(flag.id);
@@ -208,10 +209,14 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
       return 'skipped';
     }
     input = buildLeafInput(msgs);
-    if (input.trim().length === 0 || proseChars(input) < MIN_PROSE_CHARS) {
+    // A small text is its own note, whatever it quotes: one that stands so already is left alone.
+    const kept = input.trim().length > 0 ? keptAsWritten(input, flag.agentId) : null;
+    if (kept !== null) return kept === flag.content ? 'skipped' : writeRebuiltContent(flag, kept);
+    if (proseChars(input) < MIN_PROSE_CHARS) {
       // Everything in the span is plumbing: the live path's placeholder for all-noise chunks (the raw rows remain).
       return writeRebuiltContent(flag, NO_CONVERSATION_PLACEHOLDER);
     }
+    span = msgs;
     depth = 0;
     targetTokens = summaryTargetTokens(input, modelCharsPerToken(modelId));   // proportional to the input, like the live path
   } else {
@@ -231,14 +236,16 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
       return writeRebuiltContent(flag, NO_CONVERSATION_PLACEHOLDER);
     }
     input = condensedSummaryInput(children);
+    span = children;
     depth = flag.depth;
     targetTokens = mergeTargetTokens(input, children.length, modelCharsPerToken(modelId));   // a merge's target
   }
 
+  if (waiting(flag.agentId, modelId, spanKeyOf(span)) === 'cannot-hold') return 'skipped';
   // Paced by real signals, as the older mixed notes are; the note stays flagged for a later night.
   const wait = waitReason(flag.agentId, modelId, estimateTokens(input) + targetTokens, targetTokens);
   if (wait) { logger.warn('Summary rebuild waits', { summaryId: flag.id, reason: wait }, flag.agentId); return 'deferred'; }
-  const result = await generateSummary({
+  let result = await generateSummary({
     content: input,
     depth,
     targetTokens,
@@ -246,24 +253,10 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
     modelId,
   });
 
-  // A summariser refusal is a skip: the row stays flagged and the next night tries again. The prefix check below
-  // covers older rows that were truncated copies of the raw input.
+  if (result.ok && looksLikeSummarizerFallback(input, result.text)) result = { ok: false, reason: 'the answer repeats its input', emptyAnswer: true };
   if (!result.ok) {
-    logger.warn('Summary rebuild REFUSED by the summarizer; leaving summary for a later night', {
-      summaryId: flag.id, reason: result.reason,
-    }, flag.agentId);
-    return 'skipped';
-  }
-  if (!result.text || result.text.trim().length === 0) {
-    logger.warn('Summary rebuild produced empty output; leaving summary for a later night', {
-      summaryId: flag.id,
-    }, flag.agentId);
-    return 'skipped';
-  }
-  if (looksLikeSummarizerFallback(input, result.text)) {
-    logger.warn('Summary rebuild hit the deterministic-truncation fallback (model unavailable or output oversized); leaving summary for a later night', {
-      summaryId: flag.id, modelId,
-    }, flag.agentId);
+    markRefusedSpan(flag.agentId, modelId, span, result);
+    logger.warn('Summary rebuild refused; the summary stays as it is', { summaryId: flag.id, modelId, reason: result.reason }, flag.agentId);
     return 'skipped';
   }
 
@@ -301,10 +294,10 @@ export interface SummaryRebuildStats {
 
 
 /**
- * Run one bounded rebuild batch: nightly from the vault maintenance window (`vault/maintenance.ts`), and callable
- * directly on a dev box. `opts.modelId` overrides the writer model; then the recent mixed notes are rebuilt.
+ * Run one bounded rebuild batch: nightly from the vault maintenance window (`vault/maintenance.ts`); then the
+ * recent mixed notes are rebuilt.
  */
-export async function runSummaryRebuildBatch(opts?: { modelId?: string }): Promise<SummaryRebuildStats> {
+export async function runSummaryRebuildBatch(): Promise<SummaryRebuildStats> {
   const empty: SummaryRebuildStats = { flaggedBefore: 0, rebuilt: 0, placeholders: 0, deferred: 0, skipped: 0 };
 
   if (rebuildGuard.running) {
@@ -313,7 +306,7 @@ export async function runSummaryRebuildBatch(opts?: { modelId?: string }): Promi
   }
   rebuildGuard.running = true;
   try {
-    const stats = await runContaminationPass(empty, opts);
+    const stats = await runContaminationPass(empty);
     try {   // the second selection runs whatever the first found: its notes are another question
       stats.legacy = await rebuildLegacyMixedNotes();
     } catch (err) {
@@ -325,14 +318,14 @@ export async function runSummaryRebuildBatch(opts?: { modelId?: string }): Promi
   }
 }
 
-async function runContaminationPass(empty: SummaryRebuildStats, opts?: { modelId?: string }): Promise<SummaryRebuildStats> {
+async function runContaminationPass(empty: SummaryRebuildStats): Promise<SummaryRebuildStats> {
     const flagged = findContaminatedSummaries();
     if (flagged.length === 0) return empty;
 
     // Each flag's writer is resolved for its own agent: its own model, else the small writer, never one that waits.
     const stats: SummaryRebuildStats = { ...empty, flaggedBefore: flagged.length };
     for (const flag of flagged) {
-      const modelId = opts?.modelId ?? pickWriter(flag.agentId);
+      const modelId = pickWriter(flag.agentId);
       if (!modelId) { stats.skipped++; continue; }   // no writer answering for this agent: a later night
       try {
         const outcome = await rebuildOneSummary(flag, modelId);

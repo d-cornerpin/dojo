@@ -30,11 +30,11 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
 import { checkAndCompact } from '../compaction.js';
 import { assembleContext } from '../assembler.js';
-import { getSummariesByAgent, getSummarySourceMessages } from '../dag.js';
+import { getSummariesByAgent, getSummarySourceMessages, updateSummaryContent } from '../dag.js';
 import { replaceUncondensedPlaceholders } from '../out-of-view.js';
 import { renderRecallLane, renderRecalledBlock } from '../recall-lane.js';
-import { runSummaryRebuildBatch } from '../summary-rebuild.js';
-import { __resetSummaryWriterHealthForTests, waiting } from '../writer.js';
+import { isContaminatedSummaryContent, runSummaryRebuildBatch } from '../summary-rebuild.js';
+import { __resetSummaryWriterHealthForTests, spanKeyOf, waiting } from '../writer.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
 import { mailNoticeContent, inboundIMessageText } from '../../tools/inbound-fences.js';
@@ -172,6 +172,27 @@ describe('a small conversation is kept as its own note', () => {
     await runSummaryRebuildBatch();
     expect(noteOf(id)!.content).toBe(before);
     expect(writer.calls).toEqual([]);
+  });
+
+  it('the nightly repair leaves a kept note that quotes a platform marker as it stands', async () => {
+    const id = insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: 'What does "═══ DREAM CYCLE ═══" mean?' }).id;
+    await foldAll();
+    const before = noteOf(id)!.content;
+    expect(isContaminatedSummaryContent(before), 'the repair looks at it').toBe(true);
+    expect((await runSummaryRebuildBatch()).rebuilt, 'nor written again each night').toBe(0);
+    expect(noteOf(id)!.content).toBe(before);
+  });
+
+  it('the nightly repair turns an old spoiled note of a small conversation into its own words, once, and asks no model', async () => {
+    const id = insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: `Please order the paint. ${'The gate is green and the shed is red. '.repeat(5)}` }).id;
+    await foldAll();
+    const own = noteOf(id)!.content;
+    updateSummaryContent(noteOf(id)!.id, '═══ DREAM CYCLE ═══ the owner ordered paint.', 12);
+    expect((await runSummaryRebuildBatch()).rebuilt).toBe(1);
+    expect(noteOf(id)!.content).toBe(own);
+    expect((await runSummaryRebuildBatch()).flaggedBefore).toBe(0);
+    expect(writer.calls).toEqual([]);
+    expect(waiting(AGENT, OWN, spanKeyOf(getSummarySourceMessages(noteOf(id)!.id)))).toBeNull();
   });
 });
 
