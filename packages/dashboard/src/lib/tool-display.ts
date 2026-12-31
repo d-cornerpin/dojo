@@ -54,6 +54,7 @@ const FRIENDLY_LABELS: Record<string, string> = {
   calendar_agenda_ms: 'checked the calendar',
   calendar_search: 'searched the calendar',
   calendar_search_ms: 'searched the calendar',
+  calendar_read_ms: 'read a calendar event',
   drive_read: 'read a file',
   docs_read: 'read a document',
   sheets_read: 'read a spreadsheet',

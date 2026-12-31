@@ -460,7 +460,27 @@ async function prepareDriveImageUrl(
   return { ok: true, url, cleanup: removal(permissionId) };
 }
 
-/** Removes a temporary link, trying twice; answers with a warning for the tool result when it could not. */
+/** Deletes what a call itself put in Drive (`target` is its address under /files/), trying twice; answers with Google's error when it is still there. */
+async function deleteOwnInDrive(
+  target: string, details: Record<string, unknown>, agentId: string, agentName: string, action: string, accountId: string,
+): Promise<string | null> {
+  const url = `${DRIVE_BASE}/files/${target}?supportsAllDrives=true`;
+  // No agent id: a Stop must not leave it behind.
+  const remove = () => googleSilentFetch('DELETE', url, undefined, undefined, accountId)
+    .catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+  let removed = await remove();
+  if (!removed.ok) removed = await remove();
+  // "Not found": it is already gone (an earlier try or a second picture of the same file removed it).
+  const gone = removed.ok || /not found/i.test(removed.error ?? '');
+  logGoogleActivity({
+    agentId, agentName, action, actionType: 'write',
+    details: JSON.stringify({ ...details, account: accountId }),
+    gwsCommand: url, success: gone, error: gone ? undefined : removed.error,
+  });
+  return gone ? null : removed.error ?? 'unknown error';
+}
+
+/** Removes a temporary link; answers with a warning for the tool result when it could not. */
 async function removeTempLink(
   driveFileId: string,
   permissionId: string,
@@ -469,20 +489,11 @@ async function removeTempLink(
   action: string,
   accountId: string,
 ): Promise<string | null> {
-  const revokeUrl = `${DRIVE_BASE}/files/${encodeURIComponent(driveFileId)}/permissions/${encodeURIComponent(permissionId)}?supportsAllDrives=true`;
-  // No agent id: a Stop must not leave the file open to anyone who has the link.
-  const revoke = () => googleSilentFetch('DELETE', revokeUrl, undefined, undefined, accountId)
-    .catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
-  let removed = await revoke();
-  if (!removed.ok) removed = await revoke();
-  // "Not found": the link is already gone (a second picture of the same file removed it).
-  const gone = removed.ok || /not found/i.test(removed.error ?? '');
-  logGoogleActivity({
-    agentId, agentName, action: `${action}_revoke_temp_link`, actionType: 'write',
-    details: JSON.stringify({ driveFileId, permissionId, account: accountId }),
-    gwsCommand: revokeUrl, success: gone, error: gone ? undefined : removed.error,
-  });
-  return gone ? null : `WARNING: Drive file ${driveFileId} could not be unshared (${removed.error}), so anyone who has its link can still open it. Tell the owner now, with this file id, so they can turn link sharing off.`;
+  const error = await deleteOwnInDrive(
+    `${encodeURIComponent(driveFileId)}/permissions/${encodeURIComponent(permissionId)}`, { driveFileId, permissionId },
+    agentId, agentName, `${action}_revoke_temp_link`, accountId,
+  );
+  return error && `WARNING: Drive file ${driveFileId} could not be unshared (${error}), so anyone who has its link can still open it. Tell the owner now, with this file id, so they can turn link sharing off.`;
 }
 
 /** Runs the step and then every cleanup, however it ends; a cleanup's warning is added to the answer. */
@@ -747,7 +758,7 @@ export const slidesToolDefinitions: ToolDefinition[] = [
   {
     name: 'slides_add_image_from_local_path',
     writes: true,
-    description: 'Insert an image from a LOCAL file path (e.g., an image just made by image_create at ~/.dojo/uploads/<agent>/...) into a slide. Uploads the file to Drive internally and embeds it in one call: you don\'t have to chain drive_upload + slides_add_image_from_drive yourself. Returns the slide image_id and the Drive file_id (so you can reuse the same upload across multiple slides without re-uploading).',
+    description: 'Insert an image from a LOCAL file path (e.g., an image just made by image_create at ~/.dojo/uploads/<agent>/...) into a slide. Embeds it in one call: you don\'t have to chain drive_upload + slides_add_image_from_drive yourself. The Drive copy made on the way is removed again (the slide keeps its own picture); for another slide, call this again with the same file path.',
     effects: [{ kind: 'fs_read', from: 'args.file_path', leaves: true }],
     input_schema: {
       type: 'object',
@@ -1499,6 +1510,19 @@ async function uploadLocalImage(call: SlideCall, el: SlideElement, index: number
   }
 }
 
+/** Removes the Drive copies a call uploaded (a slide keeps its own picture); answers with a warning naming any left. */
+function removeCopies(call: SlideCall, driveFileIds: string[]): () => Promise<string | null> {
+  return async () => {
+    const left = await Promise.all(driveFileIds.map(async id => {
+      const error = await deleteOwnInDrive(
+        encodeURIComponent(id), { driveFileId: id }, call.agentId, call.agentName, `${call.tool}_discard_upload`, call.accountId,
+      );
+      return error && `WARNING: the copy of the picture uploaded to Google Drive (file ${id}) could not be removed (${error}). drive_delete removes it.`;
+    }));
+    return left.filter(Boolean).join('\n') || null;
+  };
+}
+
 /**
  * Puts the elements on a slide in ONE request, so a slide Google refuses is never left half filled.
  * `slide` is an existing slide's id, or the requests that make a new one. `answer` gives the tool's
@@ -1518,21 +1542,9 @@ async function buildSlide(
 
   const placed = [...elements];
   const uploads = await Promise.all(elements.map((el, i) => el.kind === 'image_local' ? uploadLocalImage(call, el, i) : { el }));
-  // The Drive copies this call made go again, unless a slide may hold them.
-  let unused = true;
-  const copies = uploads.flatMap((u, i) => 'el' in u && elements[i].kind === 'image_local' ? [u.el.drive_file_id as string] : []);
-  const discard = async (): Promise<null> => {
-    if (unused) await Promise.all(copies.map(id => googleWrite(
-      'DELETE', `${DRIVE_BASE}/files/${encodeURIComponent(id)}?supportsAllDrives=true`, undefined,
-      call.agentId, call.agentName, `${call.tool}_discard_upload`, { driveFileId: id }, undefined, call.accountId,
-    )));
-    return null;
-  };
+  const discard = removeCopies(call, uploads.flatMap((u, i) => 'el' in u && elements[i].kind === 'image_local' ? [u.el.drive_file_id as string] : []));
   for (const [i, upload] of uploads.entries()) {
-    if ('error' in upload) {
-      await discard();
-      return err(`elements[${i}] (image_local) upload failed: ${upload.error}`);
-    }
+    if ('error' in upload) return await runWithCleanups([discard], async () => err(`elements[${i}] (image_local) upload failed: ${upload.error}`));
     placed[i] = upload.el;
   }
 
@@ -1550,8 +1562,6 @@ async function buildSlide(
       call.presentationId, requests, call.agentId, call.agentName, call.tool,
       { slideId: slide.slideId, elementCount: elements.length, requestCount: requests.length }, call.accountId,
     );
-    // Only a refusal proves there is no slide; a lost answer or a server failure does not.
-    unused = !r.ok && r.status !== undefined && r.status < 500;
     if (!r.ok) return `Error building slide: ${r.error}`;
     return ok(await answer(el => el && drawn[elements.indexOf(el)]?.id, requests.length));
   });
@@ -1899,71 +1909,21 @@ export async function executeGoogleSlidesTool(
         const presentationId = args.presentation_id as string;
         const slideId = args.slide_id as string;
         const filePath = args.file_path as string;
-        const driveName = (args.drive_name as string | undefined) ?? path.basename(filePath);
         const xPt = args.x_pt as number;
         const yPt = args.y_pt as number;
         const widthPt = args.width_pt as number;
         const heightPt = args.height_pt as number;
 
-        // 1. Read the local file
         if (!effectFs.existsSync(filePath)) {
           return err(`Local file not found: ${filePath}`);
         }
-        let fileContent: Buffer;
-        try {
-          fileContent = effectFs.readFileSync(filePath);
-        } catch (readErr) {
-          return err(`Could not read local file ${filePath}: ${readErr instanceof Error ? readErr.message : String(readErr)}`);
-        }
+        const upload = await uploadLocalImage(call, { kind: 'image_local', file_path: filePath, drive_name: args.drive_name }, 0);
+        if ('error' in upload) return `Error uploading file to Drive: ${upload.error}`;
+        const driveFileId = upload.el.drive_file_id as string;
 
-        // 2. Upload to Drive via multipart. Same shape as drive_upload's
-        // case so behavior is consistent.
-        const UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
-        const boundary = '---dojo-slides-upload-boundary---';
-        const metadata = JSON.stringify({ name: driveName });
-        const multipartHead = [
-          `--${boundary}`,
-          'Content-Type: application/json; charset=UTF-8',
-          '',
-          metadata,
-          `--${boundary}`,
-          'Content-Type: application/octet-stream',
-          '',
-        ].join('\r\n');
-        const bodyBuffer = Buffer.concat([
-          Buffer.from(multipartHead + '\r\n'),
-          fileContent,
-          Buffer.from(`\r\n--${boundary}--`),
-        ]);
-
-        // Pass the multipart body as a raw Buffer (NOT base64): the receiving side expects raw bytes for the
-        // multipart payload, and a base64 wrapper makes Google answer 400.
-        const uploadResult = await googleWrite(
-          'POST',
-          `${UPLOAD_BASE}/files?uploadType=multipart`,
-          bodyBuffer,
-          agentId, agentName, 'slides_add_image_from_local_path',
-          { filePath, driveName, slideId },
-          `multipart/related; boundary=${boundary}`,
-          slot,
-        );
-        if (!uploadResult.ok) {
-          return `Error uploading file to Drive: ${uploadResult.error}`;
-        }
-        const uploadData = uploadResult.data as { id?: string; name?: string };
-        const driveFileId = uploadData?.id;
-        if (!driveFileId) {
-          return err('Drive upload returned no file ID');
-        }
-
-        // 3. Reuse the same prepare-then-create-image path as
-        // slides_add_image_from_drive so behavior matches exactly.
         const prep = await prepareDriveImageUrl(driveFileId, agentId, agentName, 'slides_add_image_from_local_path', slot);
-        if (!prep.ok || !prep.url) {
-          return err(prep.error ?? 'Failed to prepare Drive image URL');
-        }
-
-        return await runWithCleanups([prep.cleanup], async () => {
+        return await runWithCleanups([prep.cleanup, removeCopies(call, [driveFileId])], async () => {
+          if (!prep.ok || !prep.url) return err(prep.error ?? 'Failed to prepare Drive image URL');
           const imageId = genId('img');
           const r = await batchUpdate(presentationId, [{
             createImage: {
@@ -1977,12 +1937,7 @@ export async function executeGoogleSlidesTool(
             },
           }], agentId, agentName, 'slides_add_image_from_local_path', { slideId, driveFileId }, slot);
           if (!r.ok) return `Error adding image to slide: ${r.error}`;
-          return ok({
-            image_id: imageId,
-            drive_file_id: driveFileId,
-            drive_file_name: uploadData.name ?? driveName,
-            note: 'Image uploaded to Drive once and embedded. To reuse the same image on another slide without re-uploading, call slides_add_image_from_drive with this drive_file_id.',
-          });
+          return ok({ image_id: imageId });
         });
       }
 

@@ -282,7 +282,7 @@ const OUTSIDE_READS: Readonly<Record<string, OutsideRead>> = {
   onenote_read_page: doc('a OneNote page'), onenote_list_pages: doc('a OneNote section'),
   onenote_list_sections: doc('a OneNote notebook'), onenote_list_notebooks: doc('OneNote'),
   calendar_agenda: cal('the calendar'), calendar_list: cal('the calendar'), calendar_search: cal('the calendar'),
-  calendar_agenda_ms: cal('the Outlook calendar'), calendar_list_ms: cal('the Outlook calendar'), calendar_search_ms: cal('the Outlook calendar'),
+  calendar_agenda_ms: cal('the Outlook calendar'), calendar_list_ms: cal('the Outlook calendar'), calendar_search_ms: cal('the Outlook calendar'), calendar_read_ms: cal('the Outlook calendar'),
   online_meeting_get: cal('an online meeting'), online_meeting_list: cal('online meetings'),
   teams_read_messages: { kind: 'chat message', from: named('a Teams chat') },
   teams_read_channel_messages: { kind: 'chat message', from: named('a Teams channel') },

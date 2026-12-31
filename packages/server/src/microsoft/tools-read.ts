@@ -56,13 +56,14 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'outlook_inbox',
-    description: "Show recent Outlook inbox messages. Quick way to see what's new.",
+    description: "Show recent Outlook inbox messages, or those of another mail folder. Quick way to see what's new.",
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         max_results: { type: 'number', description: 'How many recent messages to show (default: 10)' },
         unread_only: { type: 'boolean', description: 'Only show unread messages (default: false)' },
+        folder_id: { type: 'string', description: 'List this mail folder instead of the inbox (ID from outlook_list_folders)' },
       },
       required: [],
     },
@@ -71,7 +72,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'calendar_agenda_ms',
-    description: "Show upcoming Microsoft Calendar events. Defaults to today's agenda on all your calendars. Pass calendar_id to read just one (use calendar_list_ms to find IDs). When a user asks about a specific local day (e.g. \"events for Wednesday\"), pass start_date + timezone so the window aligns to local midnight rather than UTC, otherwise late-evening events that have already crossed into the next day in UTC will be missed.",
+    description: "Show upcoming Microsoft Calendar events. Defaults to today's agenda on all your calendars. Pass calendar_id to read just one (use calendar_list_ms to find IDs). When a user asks about a specific local day (e.g. \"events for Wednesday\"), pass start_date + timezone so the window aligns to local midnight rather than UTC, otherwise late-evening events that have already crossed into the next day in UTC will be missed. For who is invited or how an event repeats, use calendar_read_ms.",
     effects: [],
     input_schema: {
       type: 'object',
@@ -88,7 +89,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'calendar_search_ms',
-    description: 'Search Microsoft Calendar events by text in all your calendars; pass calendar_id to search only one. Pass start_date + timezone when constraining to a specific local day.',
+    description: 'Search Microsoft Calendar events by text in all your calendars; pass calendar_id to search only one. Pass start_date + timezone when constraining to a specific local day. For who is invited or how an event repeats, use calendar_read_ms.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -103,6 +104,21 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
     },
     concurrency: 'safe',
     maxResultTokens: 2000,
+  },
+  {
+    name: 'calendar_read_ms',
+    description: 'Read one Microsoft Calendar event: who organised it, who is invited and how each answered, and how it repeats. Pass the ID (and calendar_id, when shown) from calendar_agenda_ms or calendar_search_ms.',
+    effects: [],
+    input_schema: {
+      type: 'object',
+      properties: {
+        event_id: { type: 'string', description: 'Event ID from calendar_agenda_ms or calendar_search_ms' },
+        calendar_id: { type: 'string', description: 'The calendar_id shown with the event, when it has one' },
+      },
+      required: ['event_id'],
+    },
+    concurrency: 'safe',
+    maxResultTokens: 3000,
   },
   {
     name: 'calendar_list_ms',
@@ -321,14 +337,14 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'teams_read_channel_messages',
-    description: 'Read recent messages from a Microsoft Teams channel. Requires Entra ID and channel membership.',
+    description: 'Read recent messages from a Microsoft Teams channel, each with the replies under it (a post with very many replies may not show them all). Requires Entra ID and channel membership.',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         team_id: { type: 'string', description: 'Team ID (from teams_list_teams)' },
         channel_id: { type: 'string', description: 'Channel ID (from teams_list_channels)' },
-        max_results: { type: 'number', description: 'How many messages to show (default: 10)' },
+        max_results: { type: 'number', description: 'How many posts to show, replies not counted (default: 10)' },
       },
       required: ['team_id', 'channel_id'],
     },
@@ -606,6 +622,50 @@ export interface MsMailFetchItem {
 
 type MsAgendaRaw = { id: string; subject: string; start: { dateTime: string; timeZone?: string }; end: { dateTime: string; timeZone?: string }; location?: { displayName?: string }; bodyPreview?: string; isAllDay?: boolean };
 
+/** Graph returns start and end as ISO with no offset, each with the zone that reads it (UTC when absent). */
+async function agendaItem(e: MsAgendaRaw, calendarId: string | undefined): Promise<MsAgendaFetchItem> {
+  const { parseFlexibleTime } = await import('../services/format-time.js');
+  return {
+    title: e.subject,
+    start: parseFlexibleTime(e.start.dateTime, e.start.timeZone || 'UTC'),
+    end: parseFlexibleTime(e.end.dateTime, e.end.timeZone || 'UTC'),
+    rawStart: e.start.dateTime,
+    rawEnd: e.end.dateTime,
+    allDay: e.isAllDay === true,
+    location: e.location?.displayName,
+    notes: e.bodyPreview,
+    id: e.id,
+    calendarId,
+  };
+}
+
+type MsPerson = { emailAddress?: { name?: string; address?: string } };
+type MsEventDetail = MsAgendaRaw & {
+  organizer?: MsPerson;
+  attendees?: Array<MsPerson & { type?: string; status?: { response?: string } }>;
+  seriesMasterId?: string | null;
+};
+interface MsRecurrence {
+  pattern: { type: string; interval: number; daysOfWeek?: string[]; dayOfMonth?: number; month?: number; index?: string };
+  range: { type: string; startDate: string; endDate?: string; numberOfOccurrences?: number };
+}
+
+const person = (p: MsPerson) => `${p.emailAddress?.name ?? ''} <${p.emailAddress?.address ?? ''}>`.trim();
+
+/** Graph's repeat pattern and range in a line. */
+function repeatLine({ pattern: p, range: r }: MsRecurrence): string {
+  const unit = p.type.endsWith('Monthly') ? 'month' : p.type.endsWith('Yearly') ? 'year' : p.type === 'weekly' ? 'week' : 'day';
+  const relative = p.type.startsWith('relative');
+  const on = [
+    relative ? p.index : undefined,
+    p.type === 'weekly' || relative ? p.daysOfWeek?.join(', ') : undefined,
+    p.type.startsWith('absolute') ? `day ${p.dayOfMonth}` : undefined,
+    unit === 'year' ? `of month ${p.month}` : undefined,
+  ].filter(Boolean).join(' ');
+  const until = r.type === 'endDate' ? ` until ${r.endDate}` : r.type === 'numbered' ? `, ${r.numberOfOccurrences} times` : ', no end date';
+  return `Repeats every ${p.interval > 1 ? `${p.interval} ${unit}s` : unit}${on ? ` on ${on}` : ''}, from ${r.startDate}${until}`;
+}
+
 /** Fetch + normalize one account's events for a window. `accountId` is the row id (slot). With no `calendarId`
  *  every calendar the account lists is read. */
 export async function fetchAgendaItemsForAccountMs(
@@ -625,10 +685,6 @@ export async function fetchAgendaItemsForAccountMs(
     if (!list.ok) return list;
     calendars = list.value.map(c => ({ id: c.isDefaultCalendar ? undefined : c.id, name: c.name }));
   }
-  // Microsoft Graph returns start/end as naked ISO with no offset; the timeZone
-  // field on each side tells us how to interpret it (defaults to UTC). Parse
-  // here so both renderers get real Dates.
-  const { parseFlexibleTime } = await import('../services/format-time.js');
   const tool = opts?.query ? 'calendar_search_ms' : 'calendar_agenda_ms';
   const narrowed = opts?.query ? `$filter=contains(subject,'${odataQuoted(opts.query)}')` : '$orderby=start/dateTime';
   return readEachCalendar<MsAgendaFetchItem>(calendars.map(({ id: calendarId, name }) => ({
@@ -639,21 +695,7 @@ export async function fetchAgendaItemsForAccountMs(
         agentId, agentName, tool, { query: opts?.query, days: opts?.days, calendarId, anchored: window.anchored }, accountId,
       );
       if (!result.ok) return { ok: false, error: result.error };
-      return {
-        ok: true,
-        items: result.value.map(e => ({
-          title: e.subject,
-          start: parseFlexibleTime(e.start.dateTime, e.start.timeZone || 'UTC'),
-          end: parseFlexibleTime(e.end.dateTime, e.end.timeZone || 'UTC'),
-          rawStart: e.start.dateTime,
-          rawEnd: e.end.dateTime,
-          allDay: e.isAllDay === true,
-          location: e.location?.displayName,
-          notes: e.bodyPreview,
-          id: e.id,
-          calendarId,
-        })),
-      };
+      return { ok: true, items: await Promise.all(result.value.map(e => agendaItem(e, calendarId))) };
     },
   })));
 }
@@ -819,14 +861,16 @@ export async function executeMicrosoftReadTool(
       // Graph requires every $orderby property to appear in $filter first (HTTP 400
       // InefficientFilter otherwise); the date test is simply "any date".
       const filter = unreadOnly ? "&$filter=receivedDateTime ge 1900-01-01T00:00:00Z and isRead eq false" : '';
+      const folderId = args.folder_id as string | undefined;
       const result = await msGraphRead(
-        `me/mailFolders/inbox/messages?$top=${maxResults}${filter}&$orderby=receivedDateTime desc&$select=id,conversationId,from,subject,receivedDateTime,bodyPreview,isRead`,
-        agentId, agentName, 'outlook_inbox', { maxResults, unreadOnly }, slot,
+        `me/mailFolders/${folderId ? encodeURIComponent(folderId) : 'inbox'}/messages?$top=${maxResults}${filter}&$orderby=receivedDateTime desc&$select=id,conversationId,from,subject,receivedDateTime,bodyPreview,isRead`,
+        agentId, agentName, 'outlook_inbox', { maxResults, unreadOnly, folderId }, slot,
       );
-      if (!result.ok) return `Error fetching inbox: ${result.error}`;
+      const place = folderId ? 'folder' : 'inbox';
+      if (!result.ok) return `Error fetching ${place}: ${result.error}`;
 
       const data = result.data as { value?: Array<{ id: string; conversationId?: string; from: { emailAddress: { name: string; address: string } }; subject: string; receivedDateTime: string; bodyPreview: string; isRead: boolean }> };
-      if (!data?.value || data.value.length === 0) return unreadOnly ? 'No unread messages in inbox.' : 'Inbox is empty.';
+      if (!data?.value || data.value.length === 0) return unreadOnly ? `No unread messages in ${place}.` : `The ${place} is empty.`;
 
       const { formatTimeForAgent: fmtTime2 } = await import('../services/format-time.js');
       const emails = data.value.map(m => {
@@ -834,7 +878,7 @@ export async function executeMicrosoftReadTool(
         return `${unread}ID: ${m.id} | From: ${m.from?.emailAddress?.name} <${m.from?.emailAddress?.address}> | Subject: ${m.subject} | Date: ${fmtTime2(m.receivedDateTime)}${conversationLine(m.conversationId, ' | ')}`;
       });
 
-      return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${data.value.length} listed):\n\n${emails.map((item) => outsideSpan(item)).join('\n')}`;
+      return `${folderId ? 'Folder' : 'Inbox'}${acctLabel ? ` for ${acctLabel}` : ''} (${data.value.length} listed):\n\n${emails.map((item) => outsideSpan(item)).join('\n')}`;
     }
 
     case 'calendar_search_ms':
@@ -867,6 +911,35 @@ export async function executeMicrosoftReadTool(
         ? `Found ${fetched.items.length} event(s)${match}${acctLabel ? ` in ${acctLabel}` : ''}:`
         : acctLabel ? `Calendar agenda for ${acctLabel} (next ${days} day(s)):` : `Calendar agenda (next ${days} day(s)):`;
       return `${header}\n\n${events}` + unread + others;
+    }
+
+    case 'calendar_read_ms': {
+      const calendarId = args.calendar_id as string | undefined;
+      const event = (id: string, select: string) => msGraphRead(
+        `${calendarPrefix(calendarId)}events/${encodeURIComponent(id)}?$select=${select}`,
+        agentId, agentName, 'calendar_read_ms', { eventId: id, calendarId }, slot,
+      );
+      const result = await event(args.event_id as string, 'id,subject,start,end,location,isAllDay,organizer,attendees,recurrence,seriesMasterId');
+      if (!result.ok) return `Error reading event: ${result.error}`;
+      const e = result.data as MsEventDetail & { recurrence?: MsRecurrence | null };
+
+      // One date of a repeating event carries no pattern; its series does.
+      let repeats = e.recurrence ? repeatLine(e.recurrence) : '';
+      if (e.seriesMasterId) {
+        const series = await event(e.seriesMasterId, 'recurrence');
+        const rule = series.ok ? (series.data as { recurrence?: MsRecurrence | null }).recurrence : null;
+        repeats = `${rule ? repeatLine(rule) : `Repeats (the pattern could not be read${series.ok ? '' : `: ${series.error}`})`}\nSeries ID: ${e.seriesMasterId}`;
+      }
+
+      const guests = (e.attendees ?? []).map(a =>
+        `- ${person(a)}: ${a.status?.response ?? 'none'}${a.type && a.type !== 'required' ? ` (${a.type})` : ''}`);
+      const details = [
+        e.organizer ? `Organiser: ${person(e.organizer)}` : '',
+        guests.length ? `Invited (${guests.length}):\n${guests.join('\n')}` : 'Nobody else is invited.',
+        repeats,
+      ].filter(Boolean).join('\n');
+      const { events } = eventReport({ items: [await agendaItem(e, calendarId)], unread: [] }, undefined);
+      return `${events}\n\n${outsideSpan(details)}`;
     }
 
     case 'calendar_list_ms': {
@@ -1237,7 +1310,7 @@ export async function executeMicrosoftReadTool(
       const pageSize = Math.min(maxResults, 50);
 
       const result = await readAllPages<TeamsMessage>(
-        `teams/${teamId}/channels/${channelId}/messages?$top=${pageSize}`,
+        `teams/${teamId}/channels/${channelId}/messages?$top=${pageSize}&$expand=replies`,
         agentId, agentName, 'teams_read_channel_messages', { teamId: args.team_id, channelId: args.channel_id, maxResults }, slot, maxResults,
       );
       if (!result.ok) return `Error reading channel messages: ${result.error}`;
@@ -1245,10 +1318,10 @@ export async function executeMicrosoftReadTool(
       if (result.value.length === 0) return 'No messages in this channel.';
 
       const { formatTimeForAgent } = await import('../services/format-time.js');
+      const line = (m: TeamsMessage) => `[${formatTimeForAgent(m.createdDateTime)}] ${m.from?.user?.displayName ?? 'Unknown'}: ${teamsBodyShown(teamsMessageText(m.body))}`;
       const messages = result.value.map(m => {
-        const sender = m.from?.user?.displayName ?? 'Unknown';
-        const body = teamsMessageText(m.body);
-        return `[${formatTimeForAgent(m.createdDateTime)}] ${sender}: ${teamsBodyShown(body)}`;
+        const replies = [...(m.replies ?? [])].sort((a, b) => a.createdDateTime.localeCompare(b.createdDateTime));
+        return `${line(m)}${replies.map(r => `\n  reply ${line(r)}`).join('')}`;
       });
 
       return `Channel messages (newest first):\n\n${messages.map((item) => outsideSpan(item)).join('\n\n')}`;
