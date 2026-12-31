@@ -12,7 +12,6 @@ import { broadcast } from '../../gateway/ws.js';
 import { asTurn, type TurnRoot } from '../turn-context.js';
 import { repliesMidSend } from '../shared-state.js';
 import { announceLiveWork } from '../live-work.js';
-import { untilUserStop } from '../stop-waiters.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import { getDefaultSender, STILL_UPLOADING } from '../../services/imessage-bridge.js';
 import { fileVerdictSince, messagesVerdictSince } from '../../services/imessage-sent-check.js';
@@ -292,30 +291,22 @@ export async function sendWordsThenFiles(
   to: string,
   files: readonly string[],
   sendWords: (() => Promise<{ ok: boolean; final?: boolean; detail?: string | null }>) | null,
-  opts: { agentId?: string; onSent?: (file: string) => void } = {},
+  opts: { agentId?: string; onSent?: (file: string) => void; stopped?: () => boolean } = {},
 ): Promise<WordsThenFiles> {
   const { withAdoptedOutbound } = await import('./outbound.js');
   const { sendIMessageWithAttachment, iMessageFileRefusal, STOP_DETAIL } = await import('../../services/imessage-bridge.js');
-  // One wait for the whole send: the run may end, and lower its stop flag, while a cut file is still being waited for.
-  const wait = opts.agentId ? untilUserStop(opts.agentId) : null;
-  let halted = wait?.already ?? false;
-  void wait?.stopped.then(() => { halted = true; });
-  try {
-    const words = sendWords ? await withAdoptedOutbound(adopted, sendWords) : null;
-    if (words && !words.delivered) return { words, missed: [], delivered: false };
-    const missed: WordsThenFiles['missed'] = [];
-    for (const file of files) {
-      let why = halted ? STOP_DETAIL['not-started'] : iMessageFileRefusal(file);
-      if (!why && !(await withAdoptedOutbound(adopted, async () => { why = await sendIMessageWithAttachment(to, file, opts); return { ok: why === null }; })).delivered) {
-        why ??= 'Messages could not send it';
-      }
-      if (why) missed.push({ file, why });
-      else opts.onSent?.(file);
+  const words = sendWords ? await withAdoptedOutbound(adopted, sendWords) : null;
+  if (words && !words.delivered) return { words, missed: [], delivered: false };
+  const missed: WordsThenFiles['missed'] = [];
+  for (const file of files) {
+    let why = opts.stopped?.() ? STOP_DETAIL['not-started'] : iMessageFileRefusal(file);
+    if (!why && !(await withAdoptedOutbound(adopted, async () => { why = await sendIMessageWithAttachment(to, file, opts); return { ok: why === null }; })).delivered) {
+      why ??= 'Messages could not send it';
     }
-    return { words, missed, delivered: words !== null || missed.length < files.length };
-  } finally {
-    wait?.dispose();
+    if (why) missed.push({ file, why });
+    else opts.onSent?.(file);
   }
+  return { words, missed, delivered: words !== null || missed.length < files.length };
 }
 
 /** A file Messages is still uploading is never sent again: its row there is asked while it says pending, and only

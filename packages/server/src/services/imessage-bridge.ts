@@ -8,6 +8,7 @@ import { createLogger } from '../logger.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { dojoVoice, tellAgentOwnerAlertSent, type ToldSendOutcome } from '../agent/dojo-voice.js';
 import { getAgentRuntime } from '../agent/runtime.js';
+import { untilUserStop } from '../agent/stop-waiters.js';
 import { beforeTitles } from '../work/title-order.js';
 import { turnContext } from '../agent/turn-context.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -744,7 +745,8 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
   }
 }
 
-/** What a text with files came to; `fileWhy` is why a file that is not held did not go, `textWhy` why the words did not,
+/** What a text with files came to; `fileWhy` is why a file that is not held did not go, `textWhy` why the words did not
+ *  (the whole send, when the owner's Stop dropped it before its turn),
  *  `textTimedOut` that the text's helper stopped answering, so the text may already have gone and was not sent a second way;
  *  `heldFiles` those of `failedFiles` that Messages is still uploading. */
 export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; heldFiles: string[]; textSent: boolean; textTimedOut: boolean; fileWhy: string | null; textWhy: string | null }
@@ -756,9 +758,18 @@ export function sendIMessageWithAttachments(
   filePaths: readonly string[],
   opts: SendOpts = {},
 ): Promise<AttachmentsSent> {
+  // The Stop is watched from the ask, not from the send's turn: a run can end and lower its flag while the send waits.
+  const wait = opts.agentId ? untilUserStop(opts.agentId) : null;
+  let halted = wait?.already ?? false;
+  void wait?.stopped.then(() => { halted = true; });
   return oneAtATime(() => withOutboundAsyncIfAbsent(
     { agentId: PLATFORM_SENDER, tool: 'imessage-attachment-door', channel: 'imessage', recipientId: recipient },
     async () => {
+      if (halted) {
+        const why = STOP_DETAIL['not-started'];
+        recordedId(recordAtDoor({ outcome: 'failed', channel: 'imessage', tool: 'imessage-attachment-door', recipientId: recipient, detail: why }), 'imessage: send dropped by Stop', { to: recipientKind(recipient) });
+        return { ok: false, sentFiles: [], failedFiles: [...filePaths], heldFiles: [], textSent: false, textTimedOut: false, fileWhy: null, textWhy: why };
+      }
       const adopted = { id: uuidv4(), agentId: opts.agentId ?? PLATFORM_SENDER, channel: 'imessage' as const };
       // The text's own result, read apart from the send's one verdict: a helper that stopped answering may already
       // have handed the text to Messages, and the caller must be told that rather than "nothing went out".
@@ -771,7 +782,7 @@ export function sendIMessageWithAttachments(
         textWhy = came.result === 'failed' ? came.why ?? null : null;
         return { ok: came.result === 'sent' };
       } : null;
-      const sent = await (await import('../agent/v2/channel-sender.js')).sendWordsThenFiles(adopted, recipient, filePaths, words, opts);
+      const sent = await (await import('../agent/v2/channel-sender.js')).sendWordsThenFiles(adopted, recipient, filePaths, words, { ...opts, stopped: () => halted });
       const failedFiles = sent.words?.delivered === false ? [...filePaths] : sent.missed.map((m) => m.file);
       recordedId(recordAtDoor({
         outcome: sent.delivered ? 'delivered' : 'failed', channel: 'imessage', tool: 'imessage-attachment-door', recipientId: recipient,
@@ -783,7 +794,7 @@ export function sendIMessageWithAttachments(
         textSent: sent.words?.delivered === true, textTimedOut, fileWhy: sent.missed.filter((m) => m.why !== STILL_UPLOADING).at(-1)?.why ?? null, textWhy,
       };
     },
-  ));
+  )).finally(() => wait?.dispose());
 }
 
 

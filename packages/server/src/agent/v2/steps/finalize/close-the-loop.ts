@@ -15,7 +15,7 @@ import { unpromptedSendsToOwner } from '../../../../services/owner-now.js';
 import { personWords } from '../../../../tracker/owner-words.js';
 import { requestsTakenUpBy } from '../../../../work/task-turns.js';
 import { turnParkedTheJob } from '../../engine-exit.js';
-import { turnDeliveredToPerson } from '../../answered-edge.js';
+import { turnDeliveredToPerson, turnReachedPerson } from '../../answered-edge.js';
 import { wordsSentTo } from '../../deliveries.js';
 import { deliveryLabel } from '../../turn-address.js';
 import type { FinalizeContext } from './index.js';
@@ -89,7 +89,8 @@ export function askWhetherOwnerShouldKnow(ctx: FinalizeContext): void {
     // Asked only when something of this turn reached the person (a file has no words), or words are on their way.
     const conversationId = root?.conversationId ?? null;
     if (conversationId === null || (!wordsSentTo(agentId, turnNumber, conversationId).length
-      && !turnDeliveredToPerson(agentId, turnNumber, conversationId))) return;
+      && !turnDeliveredToPerson(agentId, turnNumber, conversationId)
+      && !turnReachedPerson(agentId, turnNumber, to.senderId))) return;
     const taken = requestsTakenUpBy(agentId, turnNumber);
     const request = db.prepare('SELECT m.content, m.channel, m.inbound_meta, m.created_at FROM work w JOIN messages m ON m.id = w.root_id WHERE w.id = ?');
     const rows = taken.map((id) => request.get(id) as (Parameters<typeof personWords>[0] & { created_at: number }) | undefined)

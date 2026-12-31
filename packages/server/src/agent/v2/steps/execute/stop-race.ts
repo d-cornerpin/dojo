@@ -86,10 +86,11 @@ function followAbandoned(agentId: string, tc: ToolCall, work: Promise<ToolOutcom
   const isAction = changesSomething(tc.name, tc.arguments);
   const key = cutKey(agentId, tc);
   if (outboundChannelForTool(tc.name) !== null) cutSends.set(key, { outcome: 'unsettled' });
-  const settle = (completed: boolean): void => {
+  const settle = (became: 'finished' | 'failed' | 'never-ran'): void => {
     const cut = cutSends.get(key);
-    if (cut) cut.outcome = completed ? 'finished' : 'failed';   // a dropped record is not made again
-    const words = ownerWords(tc.name, completed);
+    if (became === 'never-ran') cutSends.delete(key);   // nothing went, so the same send is no repeat
+    else if (cut) cut.outcome = became;   // a dropped record is not made again
+    const words = ownerWords(tc.name, became);
     const args = JSON.stringify(argsForPeople(tc.name, tc.arguments) ?? {}).slice(0, 200);
     if (isAction) tellOwner(agentId, words);
     if (isAction) postAgentNotice({ toAgentId: agentId, fromName: 'Stop', brief: `The owner pressed Stop while your ${tc.name} call ${args} was running. The owner was told: "${words}"`, selfIntro: false });
@@ -99,28 +100,30 @@ function followAbandoned(agentId: string, tc: ToolCall, work: Promise<ToolOutcom
       const r = toolResultOf(outcome);
       logger.info('v2: a call abandoned by the owner\'s stop settled', { tool: tc.name, isError: r.isError === true }, agentId);
       // A command a signal ended is no tool error: its text says so.
-      settle(r.isError !== true && exitStatusOf(r.content) === 'exit 0');
+      settle(r.content.startsWith(NOTHING_RAN) ? 'never-ran' : r.isError !== true && exitStatusOf(r.content) === 'exit 0' ? 'finished' : 'failed');
     },
     (err: unknown) => {
       logger.info('v2: a call abandoned by the owner\'s stop threw', {
         tool: tc.name, error: err instanceof Error ? err.message : String(err),
       }, agentId);
-      settle(false);
+      settle('failed');
     },
   );
 }
 
 /** The plain sentence. A send names what it was; any other action names the tool. */
-function ownerWords(tool: string, completed: boolean): string {
+function ownerWords(tool: string, became: 'finished' | 'failed' | 'never-ran'): string {
   const channel = outboundChannelForTool(tool);
   const words = channel === null ? null : CHANNEL_WORDS[channel] ?? ['message', 'sent'];
   if (words !== null) {
     const [noun, done] = words;
-    return completed
+    if (became === 'never-ran') return `After you pressed Stop: the ${noun} had not gone out yet, and it was not ${done}.`;
+    return became === 'finished'
       ? `After you pressed Stop: the ${noun} had already been ${done}, and it cannot be called back.`
       : `After you pressed Stop: the ${noun} was cut off while it was being ${done}. Dojo could not confirm it went out, so check before trying again.`;
   }
-  return completed
+  if (became === 'never-ran') return `After you pressed Stop: ${tool} did not run.`;
+  return became === 'finished'
     ? `After you pressed Stop: ${tool} had already finished, so what it did stands.`
     : `After you pressed Stop: ${tool} was cut off and did not finish.`;
 }

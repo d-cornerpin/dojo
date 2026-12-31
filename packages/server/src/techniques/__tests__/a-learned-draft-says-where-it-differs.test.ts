@@ -17,7 +17,9 @@ vi.mock('../../memory/embeddings.js', async (orig) => ({ ...(await orig<object>(
 vi.mock('../../memory/vector-search.js', async (orig) => ({ ...(await orig<object>()), vectorSearch: async () => [{ sourceId: 'refund-totals', similarity: 0.84 }] }));
 
 const { scratchDojo, MAIN, OPEN_SCOPE } = await import('../../agent/tools/__tests__/scratch-dojo.js');
-await scratchDojo('differs-from');
+const { run } = await scratchDojo('differs-from');
+const { toolResultOf } = await import('../../agent/tools/index.js');
+const { techniqueChangeGate } = await import('../change-gate.js');
 const { getDb } = await import('../../db/connection.js');
 const { clearPlatformConfigCache } = await import('../../config/platform.js');
 const { embeddingModelKey } = await import('../../memory/embedding-model.js');
@@ -76,6 +78,16 @@ it('the Trainer is told to read the saved technique, and the difference it names
   expect(message).toContain('differs_from');
   expect(told[0]).toContain('saved successfully');
   expect(await twinsOnThePage()).toEqual([{ ...TWIN, differs: HOW }]);
+});
+
+it('the difference is in what an agent is told when the draft is read, held back or published', async () => {
+  await nightWith({ differs_from: { technique: 'refund-totals', how: HOW } });
+  const said = `it differs from "Monthly invoices", as first drafted: ${HOW}`;
+  const answer = async (tool: string) => toolResultOf(await run(MAIN, tool, { name: `totals-${round}` })).content;
+  expect(await answer('technique_read')).toContain(said);
+  expect(techniqueChangeGate(MAIN, 'publish_technique', { name: `totals-${round}` }, new Set())).toContain(said);
+  expect(await answer('publish_technique')).toContain(said);
+  expect(await answer('technique_read')).not.toContain(said);
 });
 
 it.each([['left out', {}], ['empty', { differs_from: { technique: '', how: ' ' } }],

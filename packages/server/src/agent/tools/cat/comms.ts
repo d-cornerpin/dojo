@@ -18,6 +18,7 @@ import { setConfigValue } from '../../../config/config-value.js';
 import { mayUseChannel, mayReachOthersOn } from '../../access/read.js';
 import { writeToolReceipt } from '../../../receipts/store.js';
 import { turnContext } from '../../turn-context.js';
+import { NOTHING_RAN } from '../../engine-lines.js';
 import { refuseSendWithNoRecipient, routedReplyWords, reachablePeople, refuseOutsideGrant } from '../../v2/send-recipient.js';
 import { sharePathGuard } from '../../path-guards.js';
 import { guessMimeType } from '../../../services/email-attachments.js';
@@ -29,7 +30,7 @@ import { executeSmsSend } from '../../../twilio/sms-outbound.js';
 import { followUpload } from '../../v2/channel-sender.js';
 import { listGoogleAccounts } from '../../../google/accounts.js';
 import { listMicrosoftAccounts } from '../../../microsoft/accounts.js';
-import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
+import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, STOP_DETAIL, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
 import { iMessageListHasHumanOwner } from '../../../services/imessage-owner-gate.js';
 import { sanitizeForIMessage } from '../../../services/imessage-sanitize.js';
 import { getSmsReachability } from '../../../services/capability-registry.js';
@@ -544,7 +545,8 @@ export const commsHandlers: ToolHandlerMap = {
       // A send whose helper stopped answering is not a send that certainly failed: saying nothing went out would
       // push the agent to text the same words a second time. The words the turn's reply would add all claim the
       // text did not go, so this answer stands on its own.
-      content = result.textTimedOut
+      content = result.textWhy === STOP_DETAIL['not-started'] ? `${NOTHING_RAN} iMessage NOT sent: the owner pressed Stop while it waited its turn. Neither words nor files went out.`
+        : result.textTimedOut
         ? 'iMessage NOT confirmed - the send ended at its time limit and was not sent again, so the text may already have gone. Check Messages, or ask the user, before sending the same words again.'
           + (attachmentPaths.length > 0 ? ' None of the files were tried: once you have checked Messages, send them on their own.' : '')
         : (result.fileWhy ? `iMessage NOT sent - nothing went out. The file was not sent: ${result.fileWhy}. `

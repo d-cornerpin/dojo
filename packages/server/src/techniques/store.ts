@@ -23,6 +23,7 @@ import {
 import { getTechnique, rowToTechnique, slugifyTechniqueName, type TechniqueMetadata } from './technique-dir.js';
 import type { ImportedManifest } from './share-import.js';
 import { homeDir } from '../home.js';
+import { getOwnerName } from '../config/platform.js';
 
 export { getTechnique, resolveTechniqueRef, techniqueDirectory, isUnpublishedImport } from './technique-dir.js';
 import { supportingFileTargets } from './technique-folder.js';
@@ -224,6 +225,13 @@ export function draftDifference(id: string): CreateTechniqueParams['differsFrom'
   try {
     return JSON.parse(fs.readFileSync(path.join(getTechnique(id)!.directoryPath, 'metadata.json'), 'utf-8')).differs_from;
   } catch { return undefined; }
+}
+
+/** That difference as a sentence for whoever puts the draft to the owner in chat; empty when there is none. */
+export function differsNote(id: string): string {
+  const said = draftDifference(id);
+  const other = said && getTechnique(said.technique);
+  return other ? ` Say so when you speak of it to ${getOwnerName()}: it differs from "${other.name}", as first drafted: ${said.how}` : '';
 }
 
 export function listTechniques(filters?: {

@@ -39,6 +39,7 @@ beforeEach(() => {
       recipient_id TEXT, recipient_display TEXT, conversation_id TEXT, message_id TEXT,
       receipt_id TEXT, outcome TEXT, detail TEXT, payload_json TEXT, created_at TEXT
     );
+    CREATE TABLE conversations (id TEXT PRIMARY KEY, channel TEXT, counterparty_id TEXT);
     CREATE TABLE tool_receipts (
       id TEXT PRIMARY KEY, agent_id TEXT, tool TEXT, turn_number INTEGER,
       sent_text TEXT, conv_key TEXT, verified INTEGER, created_at TEXT

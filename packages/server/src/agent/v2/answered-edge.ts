@@ -14,6 +14,7 @@ import { recordedInstant } from '../../memory/message-stamp.js';
 import { withSessionBoundary } from '../../memory/session-boundary.js';
 // Imports the withdrawal QUESTION only: no status literal, no `dojo_reports` SQL in this file.
 import { answerStillStands } from '../../report/withdrawn-claim.js';
+import { recipientIdsMatch } from '../recipient-identity.js';
 
 const logger = createLogger('answered-edge');
 
@@ -178,25 +179,35 @@ export function answeredPairsForMessages(
 
 /** The question is "is a delivery on the ledger for this turn", never how the text looks: every
  *  door records a receipt. Bubbles are excluded via NOT EXISTS over the declared kinds; a
- *  receipt with no message row still counts; `conversationId` narrows to the addressee. Newest send wins. */
-export function terminalDeliveryForTurn(
-  agentId: string, turnNumber: number | null | undefined, conversationId?: string | null,
-): string | null {
-  if (turnNumber == null) return null;
+ *  receipt with no message row still counts; `conversationId` narrows to the addressee. Newest send first. */
+function answeringDeliveries(
+  agentId: string, turnNumber: number, conversationId?: string | null,
+): Array<{ id: string; recipientId: string | null }> {
   const scoped = conversationId != null;
   const chipKinds = NON_ANSWERING_DISPLAY_KINDS.map((k) => `'${k}'`).join(', ');
-  const r = getDb().prepare(
-    `SELECT d.id AS id FROM deliveries d
+  return getDb().prepare(
+    `SELECT d.id AS id, d.recipient_id AS recipientId FROM deliveries d
       WHERE d.agent_id = ? AND d.turn_number = ? AND d.outcome = 'delivered'
         AND d.channel <> 'a2a'
         AND d.tool NOT IN (${nonAnsweringToolsSql()})
         AND NOT EXISTS (SELECT 1 FROM messages m
                          WHERE m.id = d.message_id AND m.display_kind IN (${chipKinds})) AND ${NOT_A_START_ACK}
         ${scoped ? 'AND d.conversation_id = ?' : 'AND d.conversation_id IS NOT NULL'}
-      ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(...(scoped ? [agentId, turnNumber, conversationId] : [agentId, turnNumber])) as
-    { id: string } | undefined;
-  return r?.id ?? null;
+      ORDER BY d.created_at DESC, d.rowid DESC`,
+  ).all(...(scoped ? [agentId, turnNumber, conversationId] : [agentId, turnNumber])) as
+    Array<{ id: string; recipientId: string | null }>;
+}
+
+export function terminalDeliveryForTurn(
+  agentId: string, turnNumber: number | null | undefined, conversationId?: string | null,
+): string | null {
+  if (turnNumber == null) return null;
+  return answeringDeliveries(agentId, turnNumber, conversationId)[0]?.id ?? null;
+}
+
+/** Whether this turn's answer reached this person at any of their addresses, on any channel. */
+export function turnReachedPerson(agentId: string, turnNumber: number, address: string | null): boolean {
+  return answeringDeliveries(agentId, turnNumber).some((d) => recipientIdsMatch(address, d.recipientId));
 }
 
 export function turnDeliveredToPerson(

@@ -21,6 +21,7 @@ import {
   readImportManifest,
   findRemainingPlaceholders,
   noteTechniqueChanged,
+  differsNote,
   TECHNIQUES_DIR,
 } from './store.js';
 import {
@@ -89,7 +90,7 @@ import { credentialName } from '../credentials/secret-values.js';
 
 function wrapTechniqueResult(technique: TechniqueMetadata, body: string): string {
   return (
-    `${TECHNIQUE_FRESH_SENTINEL} ${technique.name} (${new Date().toISOString()})${learnedNote(technique.learnedFrom)}\n` +
+    `${TECHNIQUE_FRESH_SENTINEL} ${technique.name} (${new Date().toISOString()})${learnedNote(technique.learnedFrom)}${technique.state === 'published' ? '' : differsNote(technique.id)}\n` +
     `${body}`
   );
 }
@@ -260,7 +261,7 @@ export function executePublishTechnique(agentId: string, classification: string,
   }
   if (!published) return `Error: Failed to publish technique "${name}".`;
 
-  return `Technique "${published.name}" is now published. Which agents can use it still depends on their grants.`;
+  return `Technique "${published.name}" is now published. Which agents can use it still depends on their grants.${differsNote(published.id)}`;
 }
 
 

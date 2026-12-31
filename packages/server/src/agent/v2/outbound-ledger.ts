@@ -4,7 +4,7 @@
 
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
-import { channelOfSendTool, type ChannelKind } from '@dojo/shared';
+import { addressesMatch, channelOfSendTool, type ChannelKind } from '@dojo/shared';
 import { recipientIdsMatch } from '../recipient-identity.js';
 import { NOT_AN_ACT, type ToolReceiptRow } from '../../receipts/store.js';
 import { recordedInstant } from '../../memory/message-stamp.js';
@@ -125,7 +125,8 @@ function deliveryJoinToOutbound(db: ReturnType<typeof getDb>, agentId: string, d
 }
 
 /** The latest delivered outbounds into a conversation, newest first, from deliveries rows joined to their
- *  receipts; the conversation id is the identity, no recipient fuzz. `limit` is the deliveries lane's row cap
+ *  receipts; the conversation id is the identity, and an SMS conversation also holds every text to its number,
+ *  one filed under that number's iMessage conversation too. `limit` is the deliveries lane's row cap
  *  (`LANE_LIMITS['lane.deliveries'].rows`). An empty result sends the caller to the hint path for older rows. */
 export function recentDeliveriesToConversation(
   agentId: string,
@@ -137,15 +138,17 @@ export function recentDeliveriesToConversation(
     const db = getDb();
     const hours = Math.max(1, Math.floor(windowHours));
     const n = Math.max(1, Math.floor(limit));
+    const texted = db.prepare("SELECT counterparty_id FROM conversations WHERE id = ? AND channel = 'sms'").pluck().get(conversationId) as string | null | undefined;
     const rows = db.prepare(
-      `SELECT tool, channel, recipient_id, recipient_display, turn_number, receipt_id, created_at, id, json_extract(payload_json, '$.text') AS words
+      `SELECT tool, channel, recipient_id, recipient_display, turn_number, receipt_id, created_at, id, json_extract(payload_json, '$.text') AS words, conversation_id
          FROM deliveries
-        WHERE agent_id = ? AND conversation_id = ? AND outcome = 'delivered'
+        WHERE agent_id = ? AND (conversation_id = ? OR channel = ?) AND outcome = 'delivered'
           AND channel NOT IN ('dashboard', 'voice')
           AND created_at >= datetime('now', ?)
-        ORDER BY created_at DESC LIMIT ?`,
-    ).all(agentId, conversationId, `-${hours} hours`, n) as DeliveryJoinRow[];
-    return rows.map((d) => deliveryJoinToOutbound(db, agentId, d));
+        ORDER BY created_at DESC`,
+    ).all(agentId, conversationId, texted ? 'sms' : null, `-${hours} hours`) as Array<DeliveryJoinRow & { conversation_id: string | null }>;
+    return rows.filter((d) => d.conversation_id === conversationId || (!!texted && !!d.recipient_id && addressesMatch(texted, d.recipient_id)))
+      .slice(0, n).map((d) => deliveryJoinToOutbound(db, agentId, d));
   } catch (err) {
     logger.warn('recentDeliveriesToConversation failed (non-fatal)', {
       agentId, error: err instanceof Error ? err.message : String(err),
