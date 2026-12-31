@@ -595,6 +595,7 @@ const EMPTY_BLOCKS: RecallLaneBlocks = { commitments: null, recall: null, vaultI
 // validated by query text, so N tool iterations of one turn run the vector search (and one query embed) at most once.
 // It holds the search's answer, never the render: the snapshot and the lines are read from the database each call.
 type RecallAnswer = Awaited<ReturnType<typeof retrieveByMeaning>>[number];
+const NOTHING_FOUND: RecallAnswer = { msgHits: [], summaryHits: [], vaultHits: [], bridgeLines: [] };
 const recallCache = new Map<string, { at: number; queryText: string; answer: RecallAnswer }>();
 
 // Warn at most once per outage window when the query embed is unavailable and we degrade to FTS.
@@ -637,8 +638,7 @@ export async function retrieveByMeaning(
       mustRelateTo = { vector: await generateEmbedding(sharing.description, { agentId }), line: laneLimit(RECALL_LANE_ID, 'retrieval', 'projectMinSimilarity') };
     } catch { /* nothing can be shown to relate to the project, so nothing is put forward */ }
   }
-  const empty = { msgHits: [], summaryHits: [], vaultHits: [], bridgeLines: [] };
-  if (scoped && !mustRelateTo) return queries.map(() => empty);
+  if (scoped && !mustRelateTo) return queries.map(() => NOTHING_FOUND);
   const { vectorSearchMany } = await import('./vector-search.js');
   const embedded = queries.flatMap((q) => (q.embedding ? [q.embedding] : []));
   const answers = embedded.length > 0
@@ -657,7 +657,7 @@ export async function retrieveByMeaning(
   let next = 0;
   const results = [];
   for (const q of queries) {
-    if (scoped && !q.embedding) { results.push(empty); continue; }
+    if (scoped && !q.embedding) { results.push(NOTHING_FOUND); continue; }
     const answer = q.embedding ? answers[next++] ?? {} : null;
     const msgHits: RecallHit[] = answer
       ? (answer.message ?? []).filter((h) => !opts.excludeIds.has(h.sourceId))
@@ -725,10 +725,8 @@ export async function buildRecallLaneMessage(
   viewFromSeq?: number,
 ): Promise<RecallLaneBlocks> {
   const queryText = buildPerTurnRecallQuery(agentId);
-  // With no usable query there is neither retrieval nor snapshot (the snapshot is built inside this lane), so
-  // the blocks are empty when the newest row is ten characters or fewer.
-  if (queryText.trim().length <= 10) return EMPTY_BLOCKS;
-
+  // Ten characters or fewer is nothing to search by. The commitments snapshot is read from the board all the same.
+  const searchable = queryText.trim().length > 10;
   const { turnSharing } = await import('../services/channel-safe-senders.js');
   const sharing = turnSharing(agentId);
   const projectOnly = sharing?.sharing_level === 'project_only';
@@ -738,7 +736,7 @@ export async function buildRecallLaneMessage(
   const fresh = cached && cached.queryText === queryText && Date.now() - cached.at < RELEVANT_MEMORY_CACHE_MS;
 
   let queryEmbedding: Float32Array | null = null;
-  if (!fresh) try {
+  if (searchable && !fresh) try {
     const { generateEmbedding } = await import('./embeddings.js');
     queryEmbedding = await generateEmbedding(queryText, { agentId });
   } catch (err) {
@@ -761,7 +759,7 @@ export async function buildRecallLaneMessage(
         : [],
     );
 
-    const answer = fresh ? cached.answer : (await retrieveByMeaning(
+    const answer = !searchable ? NOTHING_FOUND : fresh ? cached.answer : (await retrieveByMeaning(
       agentId, [{ text: queryText, embedding: queryEmbedding }], {
         kinds: projectOnly ? ['message'] : ['message', 'summary'], includeVault, includeArchives: includeVault, excludeIds,
         perQuery: {
@@ -770,7 +768,7 @@ export async function buildRecallLaneMessage(
           vault: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultLimit'),
         },
       }))[0];
-    if (!fresh) {
+    if (searchable && !fresh) {
       for (const [key, held] of recallCache) if (Date.now() - held.at >= RELEVANT_MEMORY_CACHE_MS) recallCache.delete(key);
       recallCache.set(cacheKey, { at: Date.now(), queryText, answer });
     }

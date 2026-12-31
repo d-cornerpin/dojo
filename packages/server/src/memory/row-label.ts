@@ -1,7 +1,6 @@
 // The row label: every row the model reads says WHEN and WHICH conversation it belongs to, as a LABEL on the row
-// and never a narrower view. A pure function of STORED columns (conversation, thread, insert-time subject_kind,
-// inbound_meta, root, turn record), never of the turn rendering it or the clock, so an email wake and the owner's
-// next turn render shared rows identically. Text rows and tool CALLS are labelled; a tool RESULT stays bare.
+// and never a narrower view. Read from stored rows, never the clock; only an agent thread's header also follows the
+// turn in flight (whose work the thread is, `threadOwnership`). Text rows and tool CALLS are labelled, not RESULTS.
 import type { Message } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { getOwnerName } from '../config/platform.js';
@@ -58,7 +57,8 @@ export const THREAD_PEER_SQL = `SELECT a.name FROM messages m JOIN agents a ON a
 const REQUEST_MARK: Partial<Record<Standing, string>> = { called_off: ' · called off by the owner: do not do this', ended: ' · ended: do not do this' };
 
 /** Per-assembly lookups, cached: one keyed read per conversation / thread / turn / request.
- *  Every one reads the STORE, never the tail in hand, so a label is a function of the row. */
+ *  Each reads the store, `servedThread` the turn in flight too; none reads the tail in hand, so a label does not
+ *  move with the window. */
 export class LabelFacts {
   private readonly convs = new Map<string, string | null>();
   private readonly threads = new Map<string, string>();
