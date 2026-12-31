@@ -6,17 +6,14 @@ import { setConfigValue } from '../config/config-value.js';
 import { roleModelId } from '../agent/model-switch.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { getAgentRuntime } from '../agent/runtime.js';
 import { activeRuns } from '../agent/shared-state.js';
-import { rehomeUnclaimedEngineEvents } from '../agent/v2/counterparty.js';
 import {
   getPrimaryAgentId,
   getDreamerAgentId,
   isSetupCompleted,
 } from '../config/platform.js';
-import { settingsPath, type Message } from '@dojo/shared';
-import { insertMessageIfAbsent } from '../memory/message-store.js';
-import { v4 as uuidv4 } from 'uuid';
+import { settingsPath } from '@dojo/shared';
+import { wakeWithReport } from '../agent/wake-with-report.js';
 import { ensureDreamerAgentRunning } from './dreamer-agent.js';
 import { getVaultStats } from './store.js';
 import { runEngineMaintenance } from './memory-fading.js';
@@ -93,43 +90,17 @@ function wakeupDreamer(cycleMessage: string): void {
   db.prepare("UPDATE agents SET session_started_at = ?, updated_at = ?, config = json_remove(COALESCE(config, '{}'), '$.scratchpad') WHERE id = ?")
     .run(boundary, boundary, dreamerId);
 
-  // Like the other reset paths, carry any fired-but-undelivered engine event across the boundary (a no-op
-  // for the Dreamer, kept so every reset site is consistent).
-  rehomeUnclaimedEngineEvents(dreamerId, boundary);
-
   // Forget the per-session scratch (fire-and-forget, best effort; this function is sync). A no-op for a
   // service agent, called so the five doors give one answer (see `agent/session-forget.ts`).
   void import('../agent/session-forget.js').then(({ forgetSessionScratch }) => forgetSessionScratch(dreamerId));
 
   logger.debug('Dreamer session reset for fresh context', { dreamerId });
 
-  const msgId = uuidv4();
-  // A work order on the owner lane, stamped as the engine's words: an events-lane row would reach the Dreamer
-  // only as a gist, and its batch must be read whole.
-  insertMessageIfAbsent({ id: msgId, agentId: dreamerId, role: 'user', content: cycleMessage, originIntent: 'dream_cycle' });
-
-  broadcast({
-    type: 'chat:message',
-    agentId: dreamerId,
-    message: {
-      id: msgId,
-      agentId: dreamerId,
-      role: 'user' as Message['role'],
-      content: cycleMessage,
-      tokenCount: null,
-      modelId: null,
-      cost: null,
-      latencyMs: null,
-      createdAt: new Date().toISOString(),
-    },
-  });
-
   // Single wake choke point: record when a batch was last handed to the Dreamer (see
   // DREAMER_CONTINUATION_QUIET_MS).
   lastDreamerWakeMs = Date.now();
 
-  const runtime = getAgentRuntime();
-  runtime.handleMessage(dreamerId, cycleMessage).catch(err => {
+  wakeWithReport(dreamerId, cycleMessage, 'dream_cycle').catch(err => {
     logger.error('Dreamer cycle failed', {
       error: err instanceof Error ? err.message : String(err),
     }, dreamerId);

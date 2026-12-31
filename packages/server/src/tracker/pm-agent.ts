@@ -1,4 +1,3 @@
-import { v4 as uuidv4 } from 'uuid';
 import { validationMeasureLines, reviewLedgerRoomTokens } from './job-loop-facts.js';
 import { primaryReady } from '../agent/primary-ready.js';
 import { proofLines } from '../work/done/proof.js';
@@ -20,7 +19,7 @@ import { listTaskLog } from './task-log.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { createLogger } from '../logger.js';
 import { getAgentRuntime } from '../agent/runtime.js';
-import { insertEngineEventIfAbsent } from '../memory/message-store.js';
+import { wakeWithReport } from '../agent/wake-with-report.js';
 import { contextWindowPolicy } from '../memory/budget.js';
 import { ownModel } from '../memory/writer.js';
 import { agentTurnWindow } from '../router/router-window.js';
@@ -272,13 +271,10 @@ export async function runPMReview(): Promise<void> {
       + 'A receipt proves delivery. Check what the message actually supplied against each part of what was asked for; a status update meets only a request for one. '
       + 'A row you do not decide stays waiting and goes to the next decider. For each STALLED row: work_validate(action="retask", task_id, '
       + 'directive="<the next concrete step>") if it can go on; no move means its work has stopped. Never poke, never reassign, never send_to_agent(intent="ASSIGN").]';
-    const msgId = uuidv4();
-    insertEngineEventIfAbsent({ id: msgId, agentId: pmId, content: report, sourceAgentId: null, originIntent: 'pm_review', work: null });
-    const runtime = getAgentRuntime();
-    const asked = await runtime.handleMessage(pmId, report);
+    const asked = await wakeWithReport(pmId, report, 'pm_review');
     let bound: ReturnType<typeof setTimeout> | undefined;
     const turn = asked !== 'queued' ? asked : await Promise.race([
-      runtime.whenQueuedRunEnds?.(pmId) ?? Promise.resolve('not-run' as const),
+      getAgentRuntime().whenQueuedRunEnds?.(pmId) ?? Promise.resolve('not-run' as const),
       new Promise<'not-run'>((resolve) => { bound = setTimeout(() => resolve('not-run'), QUEUED_TURN_BOUND_MS); }),
     ]).finally(() => clearTimeout(bound));
     recordMisses(pmId, held, turn === 'ran' ? 'the review ran and gave no verdict on this hand-in' : 'the review\'s turn never ran');

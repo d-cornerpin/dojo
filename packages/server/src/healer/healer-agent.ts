@@ -12,11 +12,9 @@ import { currentTurnNumber, type TurnExitReason } from '../agent/v2/turn-record.
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { roleModelId } from '../agent/model-switch.js';
-import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { ownModel } from '../memory/writer.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
@@ -24,9 +22,8 @@ import { compileDiagnosticReport } from './diagnostic.js';
 import type { DiagnosticItem } from './item-cap.js';
 import { runAutoFixes } from './auto-fix.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
-import { getAgentRuntime } from '../agent/runtime.js';
+import { wakeWithReport } from '../agent/wake-with-report.js';
 import { SEND_TO_PEOPLE } from '../agent/sensei-policy.js';
-import type { Message } from '@dojo/shared';
 import {
   getPrimaryAgentId,
   getHealerAgentId,
@@ -535,28 +532,8 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
           });
         }
 
-        // Inject the cycle message and wake the permanent Healer
-        const msgId = uuidv4();
-        insertMessageIfAbsent({ id: msgId, agentId: healerId, role: 'user', content: cycleMessage, originIntent: 'healing_cycle' });
-
-        broadcast({
-          type: 'chat:message',
-          agentId: healerId,
-          message: {
-            id: msgId,
-            agentId: healerId,
-            role: 'user' as Message['role'],
-            content: cycleMessage,
-            tokenCount: null,
-            modelId: null,
-            cost: null,
-            latencyMs: null,
-            createdAt: new Date().toISOString(),
-          },
-        });
-
         const turnBefore = currentTurnNumber(healerId);
-        getAgentRuntime().handleMessage(healerId, cycleMessage).then((outcome) => {
+        wakeWithReport(healerId, cycleMessage, 'healing_cycle').then((outcome) => {
           // A wake that has not run the report is as if not made: the next cycle wakes for the same items.
           if (outcome !== 'ran' || wakeFailed(healerId, turnBefore)) wokenFor = new Set();
           else countApprovalTries(approved);

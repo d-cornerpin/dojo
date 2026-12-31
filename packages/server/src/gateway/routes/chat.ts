@@ -18,6 +18,7 @@ import { buildContentWithAttachments, type UploadedFile } from '../upload-store.
 import type { Message } from '@dojo/shared';
 import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripAttachmentTags, stripMoodMarker, stripSourceEnvelope, unfenceExternal } from '@dojo/shared';
 import { redactText } from '../../inspect/redact.js';
+import { WORK_ORDER_INTENTS } from '../../memory/store.js';
 import { unreadSpokenMessage } from '../../memory/served-ask.js';
 import { replyReference } from '../../memory/reply-reference.js';
 import { activityChanged } from '../../services/activity.js';
@@ -207,9 +208,9 @@ chatRouter.get('/:agentId/messages', (c) => {
   // traffic this is. They answer different questions, so both predicates stay.
   const RETIRED_FILTER = 'retired_at IS NULL';
 
-  // The fail-closed human surface: `chat_messages` is exactly these two predicates. Wordy mode does not widen
-  // it (a client render mode); inter-agent output is served by `GET /api/interagent/:agentId`.
-  const OWNER_LANE_FILTER = "lane = 'owner'";
+  // The fail-closed human surface: `chat_messages` is exactly these two predicates, and a service agent's work order
+  // joins it, which the client shows in wordy mode only. Inter-agent output is served by `GET /api/interagent/:agentId`.
+  const OWNER_LANE_FILTER = `(lane = 'owner' OR origin_intent IN (${[...WORK_ORDER_INTENTS].map((i) => `'${i}'`).join(', ')}))`;
 
   // Serving contract: `messages` is the conversation; the client renders visible rows in regular mode and
   // everything in wordy mode. Do not filter the served set by display tier: it broke raw-row pagination.
