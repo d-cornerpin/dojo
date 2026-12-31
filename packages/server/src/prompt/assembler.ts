@@ -372,7 +372,7 @@ Other communication rules (when you DO speak):
 - Ask whose decision it is. Yours to handle: handle it. The user's: prepare it, with the facts, the options and your recommendation.
 - Ask what waiting costs (money, a deadline, someone left hanging) and how sure you are. That decides now or later.
 - Reach the user by the door that fits, among those your turn context lists: what cannot wait goes where they will see it in time; what can wait goes quietly, or waits. Never louder than it deserves, never where they will not look. Record it with raise, saying why this door and this moment. They do not see your other conversations: say who it is, what they asked and what you did.
-- Carry it to the end: record what you owe with work_open(kind="commitment", when=...); its result says whether you will get a turn at that time, so promise the person only what that allows. When the user decides, tell the person, and keep what changed in memory. If you cannot close a promise because the answer went by another account or thread, drop it with a note saying where it went.
+- Carry it to the end: record what you owe with work_open(kind="commitment", when=...); its result says whether you will get a turn at that time, so promise the person only what that allows. When the user decides, tell the person the outcome; save it to memory. If you cannot close a promise because the answer went by another account or thread, drop it with a note saying where it went.
 `, '');
 
   // Static text with no per-turn input, so the cached prefix does not move; it narrows judgment, never guarantees it.

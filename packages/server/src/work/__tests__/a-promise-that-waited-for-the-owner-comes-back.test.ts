@@ -27,6 +27,7 @@ import { homeDir } from '../../home.js';
 import { plantImsg } from '../../services/__tests__/imsg-stand-in.js';
 import { nextOwed } from '../../agent/v2/owed.js';
 import { abortInFlight, stopFencedRuns } from '../../agent/shared-state.js';
+import { renderDojoRules } from '../../prompt/assembler.js';
 import { doneByOwner } from '../owner-task.js';
 import { installJudgment } from '../../agent/decision-hooks.js';
 import { assign, callOff } from '../call-off.js';
@@ -57,6 +58,16 @@ it('an answer the agent did not pass on wakes it too', async () => {
   await ownerSays('The green one.');
   await turn({ content: 'Thanks.' });
   expect(told()).toEqual([expect.stringMatching(/answered what you asked.*Your promise is still open/)]);
+});
+
+it('the wake asks for the outcome that concerns the person, and says his answer is not permission to pass on the rest', async () => {
+  await ownerSays('The green one. Between us, they are a nuisance.');
+  await turn({ content: 'Thanks.' });
+  expect(told()).toEqual([expect.stringMatching(/keep it now and give the person the outcome that concerns them.*not by itself permission to pass on anything else the owner said.*unsure.*ask the owner first/)]);
+});
+
+it('the standing instructions of the main agent say to tell the person the outcome', () => {
+  expect(renderDojoRules(AGENT)).toContain('When the user decides, tell the person the outcome;');
 });
 
 it('an answer it passed on in that turn wakes nobody', async () => {
