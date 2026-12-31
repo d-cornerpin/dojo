@@ -151,13 +151,13 @@ function whereOf(def: Def, s: RecordScope): { sql: string; args: unknown[] } {
   return { sql: parts.length ? `WHERE ${parts.join(' AND ')}` : '', args };
 }
 
-/** Every record of the given sources in scope, rendered, redacted, unsorted. */
-export function readRecords(db: Database.Database, scope: RecordScope, sources: readonly Source[], names: Map<string, string>, agentIds: readonly string[]): Rec[] {
+/** The records of the given sources in scope, rendered, redacted, unsorted; `perSource` keeps each one's oldest. */
+export function readRecords(db: Database.Database, scope: RecordScope, sources: readonly Source[], names: Map<string, string>, agentIds: readonly string[], perSource = -1): Rec[] {
   const out: Rec[] = [];
   for (const source of sources) {
     const def = DEFS[source];
     const w = whereOf(def, scope);
-    const rows = redactRows(db.prepare(`SELECT *, ${def.at} AS at_ms FROM ${def.table} ${w.sql}`).all(...w.args) as Row[], agentIds);
+    const rows = redactRows(db.prepare(`SELECT *, ${def.at} AS at_ms FROM ${def.table} ${w.sql} ORDER BY at_ms LIMIT ?`).all(...w.args, perSource) as Row[], agentIds);
     const tools = source === 'messages' ? toolNamesIn(rows.map((r) => String(r.content))) : new Map<string, string>();
     for (const r of rows) out.push({ at: Number(r.at_ms), source, text: def.render(r, names, tools) });
   }

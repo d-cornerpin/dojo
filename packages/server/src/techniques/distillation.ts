@@ -110,7 +110,7 @@ async function closestTechnique(purpose: string): Promise<TechniqueMetadata | nu
 
 /** The end of a finished task's own record, found by its links and in the days looked back on only: what a procedure can be written from. */
 const howItWent = (taskId: string): string =>
-  timeline({ task_id: taskId, since: String(Date.now() - PATTERN_LOOKBACK_DAYS * 86400000), include: [...SOURCES], linkedOnly: true }, getDb())
+  timeline({ task_id: taskId, since: String(Date.now() - PATTERN_LOOKBACK_DAYS * 86400000), include: [...SOURCES], linkedOnly: true, whole: true }, getDb())
     .split('\n').filter((l) => l.startsWith('[')).join('\n').slice(-RECORD_CHARS);
 
 // Lessons the Dreamer wrote about techniques are candidates too. A lesson is fed once per write: the cursor is

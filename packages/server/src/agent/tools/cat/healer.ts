@@ -16,6 +16,7 @@ import { friendlyDbError } from '../../tool-helpers.js';
 import { getFreshDiagnosticSnapshot } from '../../../healer/diagnostic.js';
 import { tellOwnerHealerAsks } from '../../../healer/owner-notices.js';
 import { isHealerAgent, isPrimaryAgent } from '../../../config/platform.js';
+import { SHORT_ID_CHARS } from '../../../inspect/scope.js';
 import type { ToolHandlerMap } from '../handler.js';
 
 export const healerHandlers: ToolHandlerMap = {
@@ -208,15 +209,18 @@ export const healerHandlers: ToolHandlerMap = {
     if (!proposalId) {
       return { content: 'Error: proposal_id is required.', isError: true };
     }
+    if (proposalId.length < SHORT_ID_CHARS) {
+      return { content: `"${proposalId}" is too short to name one proposal: give at least the first ${SHORT_ID_CHARS} characters of its ID. Nothing was changed.`, isError: true };
+    }
     const notes = (args.notes as string | undefined)?.slice(0, 500) ?? null;
     try {
       const db = getDb();
-      // Resolve short-prefix match for convenience (mirrors action_detail).
+      // The whole ID or its start, taken literally.
       const row = db.prepare(`
         SELECT id, status, applied_at FROM healer_proposals
-        WHERE id = ? OR id LIKE ?
+        WHERE instr(id, ?) = 1
         LIMIT 1
-      `).get(proposalId, `${proposalId}%`) as
+      `).get(proposalId) as
         | { id: string; status: string; applied_at: string | null }
         | undefined;
       if (!row) {

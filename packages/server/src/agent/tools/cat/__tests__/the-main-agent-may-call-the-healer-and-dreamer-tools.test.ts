@@ -36,7 +36,7 @@ afterAll(() => {
 const CALLS: Array<{ name: string; args: Record<string, unknown>; answer: string; refusal: string }> = [
   { name: 'healer_recent_actions', args: {}, answer: 'No Healer actions in the last 24h.', refusal: 'only available to the Healer and the main agent.' },
   { name: 'healer_action_detail', args: { action_id: 'abc' }, answer: 'No Healer action found', refusal: 'only available to the Healer and the main agent.' },
-  { name: 'healer_mark_applied', args: { proposal_id: 'abc' }, answer: 'No proposal found', refusal: 'only available to the Healer and the main agent.' },
+  { name: 'healer_mark_applied', args: { proposal_id: 'abcd1234' }, answer: 'No proposal found', refusal: 'only available to the Healer and the main agent.' },
   { name: 'vault_discard_archives', args: { archive_ids: ['nope'], reason: 'junk' }, answer: 'Discarded 0 archives', refusal: 'is for the Dreamer and the main agent only.' },
   {
     name: 'lesson_record',

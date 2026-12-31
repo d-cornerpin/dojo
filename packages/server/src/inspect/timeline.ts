@@ -10,7 +10,7 @@ import type Database from 'better-sqlite3';
 import { getReadOnlyDb } from '../db/connection.js';
 import { readRecords, SOURCES, type Rec, type RecordScope, type Source } from './records.js';
 import { logRecords } from './logs.js';
-import { agentLabel, agentNames, latestTurnWindow, resolveAgent, resolveWindow, short, utc } from './scope.js';
+import { agentLabel, agentNames, latestTurnWindow, moreFollow, resolveAgent, resolveWindow, short, utc, VIEW_ROWS } from './scope.js';
 
 export interface TimelineArgs {
   agent?: string; task_id?: string; project_id?: string; turn?: number; conversation?: string;
@@ -18,6 +18,8 @@ export interface TimelineArgs {
   include?: Array<Source | 'logs'>;
   /** Only the rows linked to the task, none that merely names it in its text (no scan of message text). */
   linkedOnly?: boolean;
+  /** Every record, not one page: for the engine's own readers. */
+  whole?: boolean;
 }
 
 interface Resolved { scope: Omit<RecordScope, 'from' | 'to'>; title: string; agents: string[]; narrow: boolean; note?: string }
@@ -83,14 +85,16 @@ export function timeline(a: TimelineArgs, db: Database.Database = getReadOnlyDb(
   const scope: RecordScope = { ...r.scope, from: w.from, to: w.to };
   const all = [...SOURCES, 'logs' as const];
   const wanted = all.filter((s) => !a.include?.length || a.include.includes(s));
-  const recs: Rec[] = readRecords(db, scope, SOURCES.filter((s) => wanted.includes(s)), names, r.agents);
+  const recs: Rec[] = readRecords(db, scope, SOURCES.filter((s) => wanted.includes(s)), names, r.agents, a.whole ? -1 : VIEW_ROWS + 1);
   if (wanted.includes('logs')) recs.push(...logRecords(db, scope, r.agents));
   const order = new Map<string, number>(all.map((s, i) => [s, i]));
   recs.sort((x, y) => x.at - y.at || (order.get(x.source) ?? 0) - (order.get(y.source) ?? 0));
+  const more = !a.whole && recs.length > VIEW_ROWS ? moreFollow(recs[VIEW_ROWS].at, w, a.around) : null;
+  if (more) recs.length = VIEW_ROWS;
   const counts = wanted.map((s) => `${s} ${recs.filter((x) => x.source === s).length}`).join(' · ');
-  const head = `Timeline of ${r.title}, ${w.note}: ${recs.length} record${recs.length === 1 ? '' : 's'} (${counts}).`;
+  const head = `Timeline of ${r.title}, ${w.note}: ${recs.length} record${recs.length === 1 ? '' : 's'}${more ? ' on this page' : ''} (${counts}).`;
   const note = r.note ? `\n${r.note}` : '';
   if (recs.length === 0) return `${head}${note}\nNothing was recorded in that scope and window.`;
   const body = recs.map((x) => `[${utc(x.at)}] ${x.text}`).join('\n');
-  return `${head}${note}\n\n${body}\n\nEach line names its table and id; follow any of them up with sql (for example select * from audit_log where id = …).`;
+  return `${head}${note}\n\n${body}\n\nEach line names its table and id; follow any of them up with sql (for example select * from audit_log where id = …).${more ? `\n${more}` : ''}`;
 }

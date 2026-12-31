@@ -7,7 +7,7 @@ import { getReadOnlyDb } from '../db/connection.js';
 import { rowToMessage, type MessageRow } from '../memory/store.js';
 import { summaryPartyTag } from '../memory/party-label.js';
 import { redactRows } from './redact.js';
-import { agentLabel, agentNames, latestTurnWindow, resolveAgent, resolveWindow, short, utc } from './scope.js';
+import { agentLabel, agentNames, latestTurnWindow, moreFollow, resolveAgent, resolveWindow, short, utc, VIEW_ROWS } from './scope.js';
 import { messageText, toolNamesIn } from './message-text.js';
 
 export interface ConversationArgs { agent: string; since?: string; until?: string; around?: string; pattern?: string; include_engine?: boolean }
@@ -30,7 +30,7 @@ function neighbour(db: Database.Database, agentId: string, seq: number, dir: 'be
   return r ?? null;
 }
 
-/** Any agent's messages in the window, tagged, whole, oldest first. */
+/** Any agent's messages in the window, tagged, whole, oldest first, a page at a time. */
 export function conversation(a: ConversationArgs, db: Database.Database = getReadOnlyDb()): string {
   if (!a.agent) return 'Name the agent whose conversation to read (agent: its id or name).';
   const agent = resolveAgent(db, a.agent);
@@ -46,11 +46,13 @@ export function conversation(a: ConversationArgs, db: Database.Database = getRea
   // The SQL match only narrows; the pattern must also hold on the REDACTED text, or a search
   // could probe a secret a character at a time by which rows come back.
   const needle = a.pattern?.toLowerCase();
-  const rows = redactRows(db.prepare(`SELECT * FROM messages WHERE ${where.join(' AND ')} ORDER BY seq`).all(...args) as Row[], [agent.id])
+  const found = db.prepare(`SELECT * FROM messages WHERE ${where.join(' AND ')} ORDER BY created_at, seq LIMIT ?`).all(...args, VIEW_ROWS + 1) as Row[];
+  const more = found.length > VIEW_ROWS ? moreFollow(found[VIEW_ROWS].created_at, w, a.around) : null;
+  const rows = redactRows(found.slice(0, VIEW_ROWS), [agent.id])
     .filter((r) => !needle || r.content.toLowerCase().includes(needle));
   const head = `Conversation of ${agent.label}, ${w.note}${a.pattern ? `, matching "${a.pattern}"` : ''}${engine ? '' : ', engine notices and tool rows left out'}: `
-    + `${rows.length} message${rows.length === 1 ? '' : 's'}.`;
-  if (rows.length === 0) return `${head}\nNo messages for ${agent.label} in that window.`;
+    + `${rows.length} message${rows.length === 1 ? '' : 's'}${more ? ' on this page' : ''}.`;
+  if (rows.length === 0) return `${head}\n${more ?? `No messages for ${agent.label} in that window.`}`;
   const tools = toolNamesIn(rows.map((r) => r.content));
   const names = agentNames(db);
   const body = rows.map((r) => `[${utc(r.created_at)}] (${tag(r, names)}) ${messageText(r.content, tools)}`).join('\n\n');
@@ -58,5 +60,5 @@ export function conversation(a: ConversationArgs, db: Database.Database = getRea
   const prev = neighbour(db, agent.id, rows[0].seq, 'before', engine);
   const next = neighbour(db, agent.id, rows[rows.length - 1].seq, 'after', engine);
   const anchors = [prev ? `Earlier: ${call(prev)}` : 'Earlier: nothing, this is the start', next ? `Later: ${call(next)}` : 'Later: nothing yet'].join(' · ');
-  return `${head}\n\n${body}\n\n${anchors}.`;
+  return `${head}\n\n${body}\n\n${anchors}.${more ? `\n${more}` : ''}`;
 }

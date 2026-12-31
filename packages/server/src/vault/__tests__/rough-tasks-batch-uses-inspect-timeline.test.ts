@@ -66,4 +66,11 @@ describe('the ROUGH TASKS batch reads the inspect timeline', () => {
     expect(text).toContain(`work_events #${friction}`);
     expect(text).not.toContain(`work_events #${plain}`);
   });
+
+  it('a story longer than one page of the view still reaches its last line', () => {
+    const { friction } = seed();
+    const early = mockDb.current!.prepare("INSERT INTO work_events (work_id, kind, payload, actor, created_at) VALUES ('task-rough-1', 'poke', '{}', 'engine', ?)");
+    for (let i = 0; i < 250; i++) early.run(NOW - DAY + i);
+    expect(buildRoughTasksBatch(SINCE, 100_000)!.text).toContain('<- friction');
+  });
 });

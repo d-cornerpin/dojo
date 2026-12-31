@@ -178,8 +178,8 @@ export const HealerVitals = () => {
             </div>
           )}
 
-          {/* Resolved proposals, five states: applied or resolved on its own (green), approved and
-              waiting (amber), denied or failed (coral). A failed one says why. */}
+          {/* Resolved proposals, six states: applied or resolved on its own (green), approved and
+              waiting (amber), denied or failed (coral), expired unanswered (grey). A failed one says why. */}
           {resolvedProposals.length > 0 && (
             <div className="space-y-1">
               <p className="t-label mb-1.5">Earlier suggestions</p>
@@ -197,6 +197,7 @@ export const HealerVitals = () => {
                 const label = isApplied ? 'applied'
                   : isAutoResolved ? 'resolved on its own'
                   : isApprovedPending ? 'approved, waiting on Healer'
+                  : p.status === 'expired' ? 'expired, unanswered'
                   : p.status;
                 // Show resolved-at if we have one, otherwise created-at.
                 const stamp = p.resolved_at ?? p.created_at;

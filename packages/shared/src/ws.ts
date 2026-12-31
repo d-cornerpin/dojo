@@ -311,7 +311,7 @@ export interface HealerProposalEvent {
     title?: string;
     severity?: string;
     // Every resolution site broadcasts its status so a live surface can drop a stale pending card.
-    status?: 'applied' | 'approved' | 'denied' | 'auto_resolved';
+    status?: 'applied' | 'approved' | 'denied' | 'auto_resolved' | 'expired';
     // Stamped by the engine so a later surface can decide from the live frame whether this proposal is
     // urgent and which lane it belongs to.
     urgency?: 'routine' | 'urgent';
