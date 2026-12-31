@@ -7,10 +7,8 @@ import { PLATFORM_SENDER } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { broadcast } from '../gateway/ws.js';
 import { scrubTechnicalDetail } from '../agent/v2/error-format.js';
-import { taskMovedAtSql } from '../work/task-freshness.js';
-import { holdWordsSql, holdWords } from '../work/tracker-view.js';
+import { stuckTask } from '../work/stuck-task.js';
 import { renderClockTime } from '../memory/message-stamp.js';
-import { workingExpr } from '../work/terminal-states.js';
 import { ownerWroteSince } from '../tracker/owner-words.js';
 import { STANDARD_MODELS_MISSING_WORDS, uncheckedFitWords, OLLAMA_LIMIT_FAILED_WORDS, OLLAMA_TOO_OLD_WORDS, OLLAMA_DOWN_WORDS } from './local-model-notice-words.js';
 import { kindOf } from './owner-notice-kinds.js';
@@ -70,17 +68,14 @@ export function endStallCard(workId: string): void {
 }
 export const toldWords = (key: string): string =>
   (getDb().prepare('SELECT value FROM healer_state WHERE scope = ? AND key = ?').get(TOLD, key) as { value: string | null } | undefined)?.value ?? '';
-/** The stall card: what is stuck, since when, and what was tried; '' once the task is no longer waiting. */
+/** The stall card: the stuck task, and what was tried; '' once the task is no longer waiting. */
 function stallWords(workId: string): string {
-  const db = getDb();
-  const w = db.prepare(`SELECT title, state, ${holdWordsSql('w')} AS hold, w.paused_until AS until, COALESCE((SELECT MAX(h.created_at) FROM work_events h WHERE h.work_id = w.id AND h.kind = 'handed_in' AND w.state = 'handed_in'), ${taskMovedAtSql('w')}) AS since
-    FROM work w WHERE w.id = ? AND (${workingExpr('w', true)} OR w.state = 'handed_in')`).get(workId) as { title: string | null; state: string; hold: string; until: number | null; since: number } | undefined;
-  if (!w) return '';
-  const tried = db.prepare(`SELECT json_extract(payload, '$.entry_kind') AS k, COUNT(*) AS n FROM work_events WHERE work_id = ? AND kind = 'audit' AND created_at >= ?
-    AND json_extract(payload, '$.entry_kind') IN (${Object.keys(STALL_TRIED).map((k) => `'${k}'`).join(', ')}) GROUP BY k`).all(workId, w.since) as Array<{ k: string; n: number }>;
-  const what = w.state === 'handed_in' ? 'has been handed in and waiting for a decision' : w.hold ? 'has been held' : 'has not moved';
+  const task = stuckTask(workId, renderClockTime);
+  if (!task) return '';
+  const tried = getDb().prepare(`SELECT json_extract(payload, '$.entry_kind') AS k, COUNT(*) AS n FROM work_events WHERE work_id = ? AND kind = 'audit' AND created_at >= ?
+    AND json_extract(payload, '$.entry_kind') IN (${Object.keys(STALL_TRIED).map((k) => `'${k}'`).join(', ')}) GROUP BY k`).all(workId, task.since) as Array<{ k: string; n: number }>;
   const triedWords = tried.length > 0 ? tried.map((t) => `${STALL_TRIED[t.k]}${t.n > 1 ? ` (${t.n} times)` : ''}`).join(', ') : 'nothing yet';
-  return `"${w.title ?? workId}" ${what} since ${renderClockTime(w.since) ?? 'an unknown time'}${w.hold ? `: ${holdWords(w, renderClockTime)}` : ''}. Tried: ${triedWords}. Open it on the Tracker page to decide it, or to close or cancel it.`;
+  return `${task.title} ${task.words}. Tried: ${triedWords}. Open it on the Tracker page to decide it, or to close or cancel it.`;
 }
 /** "The limit is reached" for one budget window (`global_daily` or `agent_<id>`); the words never name an agent. */
 export const budgetStopKey = (budgetId: string): string => `budgetstop:${budgetId}`;

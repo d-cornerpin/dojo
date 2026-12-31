@@ -19,8 +19,8 @@ import { DORMANT_MS } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { getPrimaryAgentId, getPMAgentId } from '../../config/platform.js';
-import { taskScope, projectScope, notWaitingForItsTimeSql, heldByOwnerSql, holdWordsSql, holdWords, holdSetBySql } from '../tracker-view.js';
-import { renderInstant } from '../../memory/message-stamp.js';
+import { taskScope, projectScope, notWaitingForItsTimeSql, heldByOwnerSql, holdSetBySql } from '../tracker-view.js';
+import { stuckTask } from '../stuck-task.js';
 import { taskMovedAtSql, stallSinceSql, cardedSinceStallSql, LADDER_ANCHOR_SQL } from '../task-freshness.js';
 import { appendAuditEntry, AUDIT_KIND } from '../audit-trail.js';
 import { recordValidationEscalation } from '../tracker-store.js';
@@ -53,10 +53,10 @@ const UNDELIVERED_SAID = 'Reminded the worker that this run\'s result was not de
 const ASSIGN_OWNER = 'assign them the question: work_open(kind="task", assigned_to="user", title).';
 /** Every engine hint the ladder sends, in one table. */
 export const LADDER_HINT = {
-  stalled: (t: string, since: string) => `"${t}" has not moved since ${since}. If you are still on it, take the next step now. If it is finished, hand it in with work_update(action="hand_in") and its proof; if it cannot be done, hand it in as can't be done with the proof of why. If you asked the owner something, ${ASSIGN_OWNER}`,
-  held: (t: string, since: string, hold: string) => `"${t}" has been held since ${since}: ${hold}. If it is finished, hand it in with its proof. If it waits for the owner's answer, ${ASSIGN_OWNER} If the hold will not change, hand it in as can't be done with the proof of why; once it clears, lift the hold and go on.`,
+  stalled: (stuck: string) => `${stuck}. If you are still on it, take the next step now. If it is finished, hand it in with work_update(action="hand_in") and its proof; if it cannot be done, hand it in as can't be done with the proof of why. If you asked the owner something, ${ASSIGN_OWNER}`,
+  held: (stuck: string) => `${stuck}. If it is finished, hand it in with its proof. If it waits for the owner's answer, ${ASSIGN_OWNER} If the hold will not change, hand it in as can't be done with the proof of why; once it clears, lift the hold and go on.`,
   undelivered: (t: string) => `a run of "${t}" ended and nothing reached the person it was for. If the message still matters, send it now.`,
-  decide: (t: string, worker: string, why: string) => `"${t}" was handed in by ${worker} and is yours to decide: ${why}. Open its proof with work_validate(action="open_proof", task_id, item=N), then work_validate(action="decide", task_id, verdict="approve" or "send_back", reason="<one line>").`,
+  decide: (t: string, worker: string, why: string) => `${t} was handed in by ${worker} and is yours to decide: ${why}. Open its proof with work_validate(action="open_proof", task_id, item=N), then work_validate(action="decide", task_id, verdict="approve" or "send_back", reason="<one line>").`,
 } as const;
 
 type LadderAction = 'hint' | 'pm' | 'decider' | 'owner';
@@ -186,18 +186,12 @@ function tellOwner(workId: string, thread?: string | null): void {
   if (thread !== undefined) void import('../../agent/a2a-transport.js').then((m) => m.judgeKeptRequests(workerOf(workId), thread));
 }
 
-const rowOf = (workId: string) => getDb().prepare(`SELECT w.title, w.state, ${holdWordsSql('w')} AS hold, w.paused_until AS until, ${taskMovedAtSql('w')} AS moved FROM work w WHERE w.id = ?`)
-  .get(workId) as { title: string | null; state: string; hold: string; until: number | null; moved: number };
-
 /** The words of a hint step (to the worker) or a decider step (to the main agent). */
 function hintText({ id, due }: Due): string {
-  const row = rowOf(id), title = row.title ?? id;
-  if (due === 'hint') {
-    const since = renderInstant(row.moved) ?? 'it was opened';
-    return row.hold ? LADDER_HINT.held(title, since, holdWords(row)) : LADDER_HINT.stalled(title, since);
-  }
+  const task = stuckTask(id)!;
+  if (due === 'hint') return LADDER_HINT[task.held ? 'held' : 'stalled'](`${task.title} ${task.words}`);
   const reasons = sendBacks(id).map((b) => b.reason);
-  return LADDER_HINT.decide(title, nameOf(latestHandIn(id)?.filedBy ?? workerOf(id)), reasons.length >= SEND_BACKS_BEFORE_ESCALATION ? `it has been sent back ${reasons.length} times (${reasons.join('; ')})` : 'the project manager gave no verdict after two reviews');
+  return LADDER_HINT.decide(task.title, nameOf(latestHandIn(id)?.filedBy ?? workerOf(id)), reasons.length >= SEND_BACKS_BEFORE_ESCALATION ? `it has been sent back ${reasons.length} times (${reasons.join('; ')})` : 'the project manager gave no verdict after two reviews');
 }
 
 /** One wake of `agentId` for its due steps, within `room`: the PM's next report and one hint naming every row. Returns
@@ -209,7 +203,7 @@ async function wake(agentId: string, steps: Due[], now: number, room: number): P
   pm.forEach((s, i) => appendAuditEntry(s.id, 'engine', { entryKind: LADDER_ENTRY.pm, reason: SAID[LADDER_ENTRY.pm], evidenceJson: i === 0 ? WAKE : null }));
   if (pm.length > 0) (await import('../../tracker/pm-agent.js')).armDebouncedReview(pm[0].id, 'ladder');
   const armed = pm.length > 0 ? 1 : 0;
-  const hints = steps.filter((s) => s.due !== 'pm');
+  const hints = steps.filter((s) => s.due !== 'pm' && stuckTask(s.id));   // one that ended since the sweep began is not named
   if (hints.length === 0 || armed >= room) return armed;
   return armed + ((await hintOnce(agentId, hints.map((s) => ({ workId: s.id, text: hintText(s) })))) ? 1 : 0);
 }

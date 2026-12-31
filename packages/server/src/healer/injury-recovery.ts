@@ -11,8 +11,7 @@ import { injuredSql } from '../agent/error-loop-state.js';
 import { broadcast } from '../gateway/ws.js';
 import { clearAgentLastError, setAgentStatus } from '../agent/agent-status.js';
 import { isDeclaredPatienceText, isTransientProviderError } from './diagnostic.js';
-import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
-import { workingExpr } from '../work/terminal-states.js';
+import { stuckTask, tasksLeftWith } from '../work/stuck-task.js';
 import { healerRepairs } from './healer-mode.js';
 import * as told from './owner-notices.js'; // once per condition, and the owner's cards
 import { brokenWords, noteNoticeOnce, readNotice } from '../agent/agent-owner-cards.js';
@@ -508,12 +507,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
     const errorClass = classifyError(agent.last_error ?? errorMessage);
     const errorSnippet = (agent.last_error ?? errorMessage).slice(0, 400);
 
-    interface StalledTask { id: string; title: string; status: string }
-    const stalledTasks = db.prepare(`
-      SELECT w.id AS id, w.title AS title, ${STATE_TO_STATUS_SQL('w.state')} AS status FROM work w
-      WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w', true)}
-      ORDER BY w.updated_at DESC LIMIT 5
-    `).all(agentId) as StalledTask[];
+    const left = tasksLeftWith(agentId);
 
     const parts: string[] = [];
     parts.push(`[INJURY ALERT] ${agent.name} (${agent.classification}, ID: ${agentId}) is injured and has not recovered on its own within the grace period.`);
@@ -522,11 +516,12 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
     parts.push(`Error type: ${errorClass}`);
     parts.push(`Error: ${errorSnippet}`);
 
-    if (stalledTasks.length > 0) {
+    if (left.length > 0) {
       parts.push('');
       parts.push('Tasks stalled on this agent:');
-      for (const t of stalledTasks) {
-        parts.push(`  - ${t.title} (${t.status}, ID: ${t.id.slice(0, 8)})`);
+      for (const id of left) {
+        const task = stuckTask(id);
+        if (task) parts.push(`  - ${task.title} [${id.slice(0, 8)}] ${task.words}`);
       }
     }
 
@@ -579,7 +574,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
         injuredAgentId: agentId,
         injuredName: agent.name,
         errorClass,
-        stalledTaskCount: stalledTasks.length,
+        stalledTaskCount: left.length,
       });
       broadcastInjuryEvent(
         agentId,

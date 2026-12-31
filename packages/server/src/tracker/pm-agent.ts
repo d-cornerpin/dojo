@@ -10,7 +10,8 @@ import { appendAuditEntry } from '../work/audit-trail.js';
 import { heldDeliveryLine } from './owed-delivery.js';
 import { getDb } from '../db/connection.js';
 import { writeAgentStatus } from '../agent/agent-status.js';
-import { taskScope, holdWordsSql, holdWords, heldByOwnerSql } from '../work/tracker-view.js';
+import { stuckTask } from '../work/stuck-task.js';
+import { taskScope, heldByOwnerSql } from '../work/tracker-view.js';
 import { renderInstant } from '../memory/message-stamp.js';
 import { agentActivity } from './liveness.js';
 import { planStepLineOf } from '../work/plan-store.js';
@@ -215,16 +216,15 @@ function taskLines(id: string): string {
   return `${step ? `\n  This step: ${step}` : ''}${directive ? `\n  Last instruction given: ${directive}` : ''}`;
 }
 
-/** One stall the ladder marked: the hint did not move it, so the PM may give the worker one directive. */
+/** One stall the ladder marked, so the PM may give the worker one directive. */
 function stallBlock(id: string, n: number): string {
-  const w = getDb().prepare(`SELECT w.title, ${holdWordsSql('w')} AS hold, w.paused_until AS until FROM work w WHERE w.id = ?`).get(id) as { title: string | null; hold: string; until: number | null };
+  const task = stuckTask(id)!;
   const refused = (getDb().prepare(
     `SELECT payload FROM work_events WHERE work_id = ? AND kind = 'hand_in_refused'
        AND id > COALESCE((SELECT MAX(h.id) FROM work_events h WHERE h.work_id = ? AND h.kind IN ('handed_in', 'decided')), 0) ORDER BY id`,
   ).all(id, id) as Array<{ payload: string }>).map((r) => (JSON.parse(r.payload) as { reasons?: string[] }).reasons?.join(' ') ?? '');
   const act = agentActivity(workerOf(id));
-  return `${n}. STALLED: "${w.title ?? id}" [${id}], worked by ${workerOf(id)}, has made no progress past its patience bound since the engine's hint.`
-    + `${w.hold ? ` It is held: ${holdWords(w)}.` : ''}`
+  return `${n}. STALLED: ${task.title} [${id}] ${task.words}. Its worker is ${workerOf(id)}.`
     + `\n  Its worker was last seen: ${act.lastWhat}${act.lastAt ? ` at ${renderInstant(act.lastAt)}` : ''}.`
     + (refused.length > 0 ? `\n  Its refused hand-ins:\n${refused.map((r, i) => `    ${i + 1}. ${r}`).join('\n')}` : '')
     + taskLines(id);

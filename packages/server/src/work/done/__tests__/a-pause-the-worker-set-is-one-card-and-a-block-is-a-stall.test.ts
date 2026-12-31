@@ -37,7 +37,7 @@ describe('a pause the worker set is one card, and a block is a stall', () => {
     await runLadder(Date.now() + 12 * MIN);
     expect(entries(TASK, LADDER_ENTRY.pm)).toBe(1);
     await runPMReview();
-    expect(lastReport(PM)).toContain(`It is held: blocked by its worker, waiting on: ${REASON}.`);
+    expect(lastReport(PM)).toContain(`: blocked by its worker, waiting on: ${REASON}.`);
     pmReviewEnded(PM);
     await runLadder(Date.now() + 18 * MIN);
     expect(stallCards()).toHaveLength(1);

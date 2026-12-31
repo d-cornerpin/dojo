@@ -2,8 +2,7 @@ import { getDb } from '../db/connection.js';
 import { getPrimaryAgentId, isPrimaryAgent } from '../config/platform.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
 import { createLogger } from '../logger.js';
-import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
-import { workingExpr } from '../work/terminal-states.js';
+import { tasksLeftWith } from '../work/stuck-task.js';
 import { healerRepairs } from './healer-mode.js';
 
 const logger = createLogger('runtime');
@@ -30,19 +29,12 @@ export async function notifyPrimaryOfInjury(
       | undefined;
     if (!injured) return;
 
-    interface StalledTaskRow { id: string; title: string; status: string }
-    const stalledTasks = db.prepare(`
-      SELECT w.id AS id, w.title AS title, ${STATE_TO_STATUS_SQL('w.state')} AS status FROM work w
-      WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w', true)}
-      ORDER BY w.updated_at DESC
-      LIMIT 5
-    `).all(injuredAgentId) as StalledTaskRow[];
-
+    const left = tasksLeftWith(injuredAgentId).length;
     const stateLabel = pausedByLoop ? 'paused (hit an error loop)' : 'injured';
     const firstLineOfError = errorMessage.split('\n')[0].slice(0, 80);
     const errorHint = firstLineOfError ? ` ("${firstLineOfError}")` : '';
-    const stalledNote = stalledTasks.length > 0
-      ? ` ${stalledTasks.length} of its task${stalledTasks.length === 1 ? '' : 's'} stalled.`
+    const stalledNote = left > 0
+      ? ` ${left} of its task${left === 1 ? '' : 's'} stalled.`
       : '';
 
     // Brief, self-attributed, never the firehose: full error, task list and options stay on the Healer.
@@ -56,7 +48,7 @@ export async function notifyPrimaryOfInjury(
     logger.info('Primary agent notified of sub-agent injury', {
       injuredAgentId,
       injuredName: injured.name,
-      stalledTaskCount: stalledTasks.length,
+      stalledTaskCount: left,
     }, primaryId);
   } catch (err) {
     logger.warn('Failed to notify primary of injury', {

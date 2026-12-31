@@ -1,7 +1,8 @@
 // The friction census: which tracker tasks went badly since an instant (deterministic SQL over engine records).
 // A task has friction when, in the window, any of these happened to it:
-//   claim_rejected          the PM rejected its close
-//   rearm_refused           a re-arm was refused
+//   sent_back               its hand-in was checked and sent back to be redone
+//   claim_rejected          the same, in the record of an older version (old rows only)
+//   rearm_refused           a re-arm was refused (old rows only)
 //   floor_ghosted           a floor's steer went unanswered
 //   stall_escalated         the stall ladder brought in the PM or the main agent (`work/done/ladder.ts`)
 //   identical_call_refused  a turn that claimed it had a call refused by the repeat rule
@@ -31,6 +32,12 @@ const SOURCES: ReadonlyArray<{ kind: string; sql: string; keep?: (row: Parameter
     sql: `SELECT e.work_id AS work_id, e.id AS event_id FROM work_events e
            WHERE e.kind = '${kind}' AND e.created_at >= @since`,
   })),
+  {
+    kind: 'sent_back',
+    sql: `SELECT e.work_id AS work_id, e.id AS event_id FROM work_events e
+           WHERE e.kind = 'decided' AND e.created_at >= @since
+             AND json_extract(e.payload, '$.verdict') = 'send_back'`,
+  },
   {
     kind: 'stall_escalated',
     sql: `SELECT e.work_id AS work_id, e.id AS event_id FROM work_events e

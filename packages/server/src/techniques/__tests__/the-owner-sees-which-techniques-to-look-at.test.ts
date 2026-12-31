@@ -30,7 +30,7 @@ function used(id: string, went: 'well' | 'rejected' | 'failed' | 'wroteAgain' | 
     VALUES (?, 'task', 'a', 'agent', 'tracker', 'r', ?, 'FYI', 0, 0, ?, ?, ?, ?, ?)`).run(task, went === 'failed' ? 'failed' : 'done', task, when, when, when, `d-${n}`);
   const event = db.prepare("INSERT INTO work_events (work_id, kind, actor, payload, created_at) VALUES (?, ?, 'engine', ?, ?)");
   event.run(task, 'claim_turn', JSON.stringify({ turn_number: n, agent_id: 'a' }), when);
-  if (went === 'rejected') event.run(task, 'claim_rejected', '{}', when);
+  if (went === 'rejected') event.run(task, 'decided', JSON.stringify({ verdict: 'send_back' }), when);
   if (went === 'wroteAgain') {
     db.prepare("INSERT INTO messages (id, agent_id, role, content, channel, lane) VALUES (?, 'a', 'user', 'and add the totals', 'chat', 'owner')").run(`m-${n}`);
     event.run(task, 'audit', JSON.stringify({ entry_kind: 'newer_instruction', reason: `m-${n}` }), when);
