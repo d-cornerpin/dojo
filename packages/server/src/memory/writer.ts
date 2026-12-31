@@ -171,7 +171,7 @@ export async function refuseFallbackOverFreeMemory(
 }
 
 /** What a settled summary call says about its writer: an answer frees it, a failure marks it waiting for this agent.
- *  The owner's Stop, a call never dialled (`tooBig`), and an answer that wrote nothing say nothing about the writer. */
+ *  The owner's Stop, a call never dialled (`tooBig`), and an answer that wrote nothing to keep say nothing about the writer. */
 export function settleSummaryCall(result: SummaryResult, agentId: string, modelId: string | undefined, abortSignal?: AbortSignal): SummaryResult {
   if (!result.ok && isStopFenced(agentId)) return { ...result, stopped: true };
   if (!modelId || (!result.ok && (result.tooBig || result.emptyAnswer || !abortBlamesWriter(abortSignal)))) return result;

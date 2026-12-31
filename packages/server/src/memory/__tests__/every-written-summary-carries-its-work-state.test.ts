@@ -29,9 +29,10 @@ import { runSummaryRebuildBatch } from '../summary-rebuild.js';
 import { SUMMARY_OBLIGATION_MARK } from '../summary-obligations.js';
 import { __resetSummaryWriterHealthForTests } from '../writer.js';
 import { STANDARD_DECISION_MODEL } from '../../services/local-standard.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-stamp';
-const SOURCE = '[USER · the owner] Please email the roof quote to the contact today.\n---\n[ASSISTANT · the agent] I will email it as soon as I have the address.\n---\n'.repeat(4);
+const SOURCE = '[USER · the owner] Please email the roof quote to the contact today.\n---\n[ASSISTANT · the agent] I will email it as soon as I have the address.\n---\n'.repeat(16);
 const db = (): Database.Database => mockDb.current!;
 const decisionCalls = { n: 0 };
 
@@ -69,7 +70,7 @@ describe('every written summary carries the work state of the owed lines it name
     const ids: string[] = [];
     for (let t = 1; t <= 3; t++) {
       ids.push(insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: `Please email the roof quote to the contact, turn ${t}.`, turnNumber: t }).id);
-      ids.push(insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', turnNumber: t, content: `I will email the roof quote once I have the address, turn ${t}.` }).id);
+      ids.push(insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', turnNumber: t, content: longTalk(`I will email the roof quote once I have the address, turn ${t}.`) }).id);
     }
     createLeafSummary(AGENT, '[SOURCE: PM AGENT POKE] the roof quote', 40, ids, new Date().toISOString(), new Date().toISOString());
     await runSummaryRebuildBatch();

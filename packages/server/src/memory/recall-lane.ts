@@ -324,6 +324,15 @@ function recalledText(row: RecallRow): string | null {
 const previewRecalled = (text: string): string =>
   fenceRanges(text).length > 0 ? text : oneLine(text).slice(0, askChars());
 
+/** The preview of a note, which can hold an outside text whole: cut to the preview's length before its first fence,
+ *  or inside that fence, whose head and END line stay. */
+const previewNote = (text: string): string => {
+  const [fence] = fenceRanges(text);
+  const before = oneLine(text.slice(0, fence?.headStart)).slice(0, askChars());
+  if (!fence || before.length === askChars()) return before;
+  return `${before}\n${text.slice(fence.headStart, Math.min(fence.bodyEnd, fence.bodyStart + askChars()))}${text.slice(fence.bodyEnd, fence.endEnd)}`;
+};
+
 interface RecallRow {
   id: string; role: string; content: string; created_at: string; agent_id: string;
   conversation_id: string | null; channel: string | null;
@@ -393,7 +402,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
     if (msgCandidates.length >= msgRowCap()) break;
     const s = db.prepare('SELECT content, subject_key, COALESCE(datetime(latest_at), created_at) AS at FROM summaries WHERE id = ? AND agent_id = ?')
       .get(h.sourceId, ctx.agentId) as { content: string; subject_key: string | null; at: string } | undefined;
-    if (s && !elsewhere(s.subject_key?.startsWith('conv:') ? s.subject_key.slice(5) : null)) msgCandidates.push({ at: s.at, line: `- ${recordedInstant(s.at)} summary: ${oneLine(s.content).slice(0, askChars())}` });
+    if (s && !elsewhere(s.subject_key?.startsWith('conv:') ? s.subject_key.slice(5) : null)) msgCandidates.push({ at: s.at, line: `- ${recordedInstant(s.at)} summary: ${previewNote(s.content)}` });
   }
   msgCandidates.sort((a, b) => a.at.localeCompare(b.at));
 

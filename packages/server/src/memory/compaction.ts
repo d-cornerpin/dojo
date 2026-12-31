@@ -6,13 +6,13 @@ import { cachedAssembledEstimate } from './assembled-estimate-cache.js';
 export { forcedCompactionOptions } from './compaction-brakes.js';   // the emergency path's bounds, published where its callers already look
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { getUnsummarisedRows } from './store.js';
+import { getUnsummarisedRows, shownOnlyAsGist } from './store.js';
 import { groupTail, splitIndexAtGroupEdge, rowsLeavingView, rowsStrandedBelowBoundary, type LeavingView } from './tail-horizon.js';
 import { estimateTokens, getFreshTailCount, SystemPromptTooLargeError } from './budget.js';
 import type { PromptTurnContext } from '../prompt/assembler.js';
 import { insertMessageIfAbsent, retireReplayedReasoningBeforeTurn } from './message-store.js';
 // The assembler declares and renders the stub distance, this module decides when it applies: one literal.
-import { V2_STUB_AFTER_TURNS, type ContextView } from './assembler.js';
+import { V2_STUB_AFTER_TURNS, eventGist, type ContextView } from './assembler.js';
 import { summaryWriterCandidates, eligibleSummaryWriters, ownModel, pickWriter, summaryRoom, writerPassedOver, spanWaitsForAWriter, summaryCallStarts,
   markWaiting, waiting, spanKeyOf } from './writer.js';
 import { ownerProgressFrame } from '../healer/owner-notices.js';
@@ -20,14 +20,16 @@ import { supersedeUncondensedPlaceholders } from './uncondensed-head.js';
 import { createLeafSummary } from './dag.js';
 import { generateSummary } from './summarize.js';
 import { modelCharsPerToken } from '../services/token-density.js';
-import { LEAF_CHUNK_TOKENS, fullSpanTargetTokens, leafKeepCap, summaryShare, summaryTargetTokens } from './summary-target.js';
+import { KEPT_AS_WRITTEN_TOKENS, LEAF_CHUNK_TOKENS, fullSpanTargetTokens, leafKeepCap, summaryShare, summaryTargetTokens } from './summary-target.js';
 import { authoredInputLines, fitInputToBudget, resultForSummary, resultText } from './summary-authored-text.js';
 import { archiveMessagesBeforeCompaction, isDreamerIgnored, getArchiveHighWaterMark } from '../vault/archive.js';
 import { isSystemServiceAgent } from '../config/platform.js';
 import { chosenView } from './pm-view.js';
 import { lastCompactionDividerAt, isStopFenced } from '../agent/shared-state.js';
 import { summaryPartyTag } from './party-label.js';
-import { groupBySubject, conversationLabels } from './summary-subject.js';
+import { eventAddressee } from './row-label.js';
+import { groupBySubject, conversationLabels, LabelFacts } from './summary-subject.js';
+import { replyLine } from './reply-reference.js';
 import { renderInstant } from './message-stamp.js';
 import { writeRealDatesForSummary } from './summary-dates.js';
 import { currentTurnNumber } from '../agent/v2/turn-record.js';
@@ -518,15 +520,24 @@ export function stubOldToolResultsAtBoundary(agentId: string): number {
 
 /** The summarizer's one leaf input builder; `memory/summary-rebuild.ts` replays it, so a second copy would let the
  *  rebuild measure a summariser that does not exist. It filters platform noise, tags each party, and scrubs
- *  technique bodies (`scrubStubFor`); it blanks no secrets itself: whatever stores its output as a summary does. */
+ *  technique bodies (`scrubStubFor`); it blanks no secrets itself: whatever stores its output as a summary does.
+ *  A small text is its own note (`KEPT_AS_WRITTEN_TOKENS`), so a row the view shows only as a notice is that notice in it. */
 export function buildLeafSummaryInput(messages: Message[], budgetTokens: number = getLeafChunkTokens()): string {
+  const stored = leafInput(messages, budgetTokens, () => false);
+  if (!messages.some(shownOnlyAsGist)) return stored;
+  const viewed = leafInput(messages, budgetTokens, shownOnlyAsGist);
+  return Math.min(estimateTokens(viewed), estimateTokens(stored)) <= KEPT_AS_WRITTEN_TOKENS ? viewed : stored;
+}
+
+function leafInput(messages: Message[], budgetTokens: number, asNotice: (m: Message) => boolean): string {
   const answered = answeredAskTurns(messages);
   const { one, labelOf } = conversationLabels(messages);
+  const facts = new LabelFacts(messages[0]?.agentId ?? '');
   return fitInputToBudget((keep) => {
     const body = messages
       .filter(m => !isNonConversationForSummary(m.content))
       .map(m => {
-        const party = summaryPartyTag(m);
+        const party = asNotice(m) ? eventAddressee(m) : summaryPartyTag(m);
         const at = renderInstant(m.createdAt);
         // The owner's own row gets a cite (`said:#<its seq>`) in its tag: the model leaves it in a summary and
         // `pasteOwnerWords` grounds it back to the stored words. It holds no `]` (the role-tag stripper).
@@ -535,9 +546,11 @@ export function buildLeafSummaryInput(messages: Message[], budgetTokens: number 
         const base = parts.filter((p): p is string => !!p).join(' · ');
         const servedBy = answered.get(m.id);
         const tag = servedBy == null ? base : `${base} · ${ANSWERED_TAG} in turn ${servedBy}`;
+        if (asNotice(m)) return `[${tag}] ${eventGist(m)}`;
         // A tool result's "tomorrow" is not the message's day, so only a spoken row gets its relative dates resolved.
         const body = condenseToolJsonForSummary(scrubTechniqueContentForSummary(m.content), keep);
-        return `[${tag}] ${m.role === 'user' || m.role === 'assistant' ? writeRealDatesForSummary(body, m.createdAt) : body}`;
+        // The view's own marks: a request that was called off, and the message a reply answers.
+        return `[${tag}${facts.mark(m)}]${replyLine(m.inboundMeta) || ' '}${m.role === 'user' || m.role === 'assistant' ? writeRealDatesForSummary(body, m.createdAt) : body}`;
       })
       .join('\n\n---\n\n');
     return body && one ? `CONVERSATION: ${labelOf.get(messages[0].id)}\n\n${body}` : body;
@@ -693,7 +706,7 @@ export async function runLeafCompaction(
           if (summary.noRoom) break;   // this writer cannot run now; nothing is halved, the rest waits
           continue;
         }
-        if (summary.emptyAnswer) {   // this writer wrote nothing for this span: it is not asked for these rows again
+        if (summary.emptyAnswer) {   // this writer wrote nothing to keep for this span: it is not asked for these rows again
           markWaiting(agentId, modelId, spanKeyOf(chunk), 'cannot-hold');
           if (opts?.left) opts.left.notTaken = true;
           continue;

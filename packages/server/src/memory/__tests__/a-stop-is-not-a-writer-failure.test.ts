@@ -64,6 +64,7 @@ import { clearClientCache } from '../../agent/model.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
 import { stopAgent } from '../../agent/runtime.js';
+import { longTalk } from './helpers/long-talk.js';
 
 // t268 round 5: whether the small writer fits the box's memory is not this file's question.
 vi.mock('../../agent/local-model-fit.js', async (orig) => ({ ...(await orig<object>()), freeWriterWindowTokens: async () => Number.MAX_SAFE_INTEGER }));
@@ -129,7 +130,7 @@ beforeEach(() => {
   db().prepare("INSERT INTO agents (id, name, status, model_id, config) VALUES (?, 'Depot Reader', 'idle', ?, '{}')").run(AGENT, OWN);
   for (let t = 1; t <= 8; t++) {
     insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: `[u${t}] Which bay is the next crate for?`, turnNumber: t });
-    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: `[a${t}] Bay four, beside the ramp.`, turnNumber: t });
+    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: longTalk(`[a${t}] Bay four, beside the ramp.`), turnNumber: t });
   }
   const through = (db().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(AGENT) as { s: number }).s;
   expect(writeUncondensedPlaceholders(AGENT, through), 'precondition: rows under placeholder notes').toBeGreaterThan(0);
@@ -194,7 +195,7 @@ describe('t149 round 4 — a pass the owner\'s Stop ended is not an outcome', ()
   function longConversation(): void {
     for (let t = 9; t <= 40; t++) {
       insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: `[u${t}] Which bay is the next crate for?`, turnNumber: t });
-      insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: `[a${t}] Bay four, beside the ramp.`, turnNumber: t });
+      insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: longTalk(`[a${t}] Bay four, beside the ramp.`), turnNumber: t });
     }
   }
   const stopDuring = async (pass: () => Promise<unknown>): Promise<void> => {

@@ -29,6 +29,7 @@ import { insertMessage } from '../message-store.js';
 import { writeUncondensedPlaceholders, replaceUncondensedPlaceholders, hasUncondensedPlaceholders } from '../out-of-view.js';
 import { __resetSummaryWriterHealthForTests, clearOn } from '../writer.js';
 import { STANDARD_DECISION_MODEL, STANDARD_WRITER_MODEL } from '../../services/local-standard.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-low-memory';
 const db = (): Database.Database => mockDb.current!;
@@ -46,7 +47,7 @@ beforeEach(() => {
   db().prepare("INSERT INTO agents (id, name, model_id, status, config) VALUES (?, 'A', 'own-down', 'idle', '{}')").run(AGENT);
   for (let t = 1; t <= 6; t++) {
     insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: `[u${t}] Which bay is the next crate for?`, turnNumber: t });
-    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', turnNumber: t, content: `[a${t}] Bay ${t}, after inspection.` });
+    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', turnNumber: t, content: longTalk(`[a${t}] Bay ${t}, after inspection.`) });
   }
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ answers: { stated_current: { noul: 0.04 } } })));
 });

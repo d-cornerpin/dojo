@@ -40,6 +40,7 @@ import { __resetEstimateCacheForTests } from '../assembled-estimate-cache.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { checkAndCompact } from '../compaction.js';
 import { runMigrations } from '../../db/migrations.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-glyph';
 const MODEL = 'model-glyph';
@@ -53,7 +54,7 @@ function seed(rows: number): void {
   db.prepare(`INSERT INTO agents (id, name, status, model_id, created_at) VALUES (?, 'Glyph', 'idle', ?, datetime('now'))`).run(AGENT, MODEL);
   const insert = db.prepare(`INSERT INTO messages (id, agent_id, role, content, token_count, created_at)
                              VALUES (?, ?, ?, ?, 400, (unixepoch('2026-07-01T00:00:00Z') + ?) * 1000)`);
-  for (let i = 0; i < rows; i++) insert.run(`m-${i}`, AGENT, i % 2 === 0 ? 'user' : 'assistant', `Message ${i} about the garden plan.`, i);
+  for (let i = 0; i < rows; i++) insert.run(`m-${i}`, AGENT, i % 2 === 0 ? 'user' : 'assistant', longTalk(`Message ${i} about the garden plan.`), i);
 }
 
 const activity = (): string[] => frames.filter((f) => f.type === 'engine:activity').map((f) => f.data?.phase ?? '?');

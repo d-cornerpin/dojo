@@ -28,6 +28,7 @@ import { buildLeafSummaryInput } from '../compaction.js';
 import { getMessagesByIds } from '../store.js';
 import { generateSummary } from '../summarize.js';
 import { estimateTokens } from '../budget.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-summary-redact';
 const MODEL = 'test-summary-writer';
@@ -99,7 +100,7 @@ describe('a summary never holds a key', () => {
     const written = 'Preference: every invoice as a PDF attachment.';
     script.push({ content: written, stopReason: 'end_turn' });
     const res = await generateSummary({
-      content: 'The owner said he wants every invoice sent to the accounts mailbox as a PDF attachment, and he repeated that a Word document is never acceptable to him.',
+      content: longTalk('The owner said he wants every invoice sent to the accounts mailbox as a PDF attachment, and he repeated that a Word document is never acceptable to him.'),
       depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL,
     });
     expect(res.ok).toBe(true);

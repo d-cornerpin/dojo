@@ -45,6 +45,7 @@ vi.mock('../../agent/model.js', async (importOriginal) => {
 import { runMigrations } from '../../db/migrations.js';
 import { generateSummary } from '../summarize.js';
 import { FOLD_IN_TURN_LIMIT, FOLD_STOPPED_BY_OWNER, __resetSummaryWriterHealthForTests } from '../writer.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-t220-summary';
 const PROVIDER = 'prov-t220';
@@ -66,7 +67,7 @@ const marks = (): number =>
 const errorLines = (): LogLine[] => logLines.filter((l) => l.level === 'error');
 
 const summarise = (abortSignal?: AbortSignal) => generateSummary({
-  content: 'Some filler lines of an invented conversation about a garden shed.',
+  content: longTalk('Some filler lines of an invented conversation about a garden shed.'),
   depth: 0, targetTokens: 200, agentId: AGENT, modelId: MODEL, abortSignal,
 });
 

@@ -1097,25 +1097,27 @@ const NOTICE_SOURCE = 'the sender named in this notice';
 
 function renderEventsLane(agentId: string, awarenessEvents: Message[]): string | null {
   if (awarenessEvents.length === 0) return null;
-  const gistCap = laneLimit('lane.events', 'chars', 'gist');
   const seenThrough = lastViewedTriggerSeq(agentId);
-  const lines = awarenessEvents.slice(-laneLimit('lane.events', 'rows', 'events')).map((m) => {
-    const o = m.origin;
-    const rawContent = typeof m.content === 'string' ? m.content : '';
-    const body = rawContent.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
-    const structured = o?.kind === 'user' ? buildAwarenessGist(m.inboundMeta, rawContent) : null;
-    const status = seenThrough !== null && m.rowid != null && m.rowid <= seenThrough ? 'HANDLED' : 'NEW';
-    // A cut gist says so, and the cut text with its mark stays inside `gistCap` (the lane's reserve counts on it).
-    const text = structured ?? body;
-    const cut = text.length > gistCap ? `${text.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : text;
-    // Every gist part is the sender's text, so it goes inside an EXTERNAL fence like other outside text.
-    // 'events' is a place word no attachment fence uses, and the code repeats for the row on every turn (prompt cache).
-    const gist = structured !== null
-      ? fenceExternal(KIND_OF[o?.channel ?? ''] ?? 'email', NOTICE_SOURCE, cut, { code: stableFenceCode(m.id, 'events') })
-      : cut;
-    return renderEventsBullet(m, status, gist);
-  });
+  const lines = awarenessEvents.slice(-laneLimit('lane.events', 'rows', 'events')).map((m) =>
+    renderEventsBullet(m, seenThrough !== null && m.rowid != null && m.rowid <= seenThrough ? 'HANDLED' : 'NEW', eventGist(m)));
   return renderEventsBlock(lines);
+}
+
+/** All the view shows of a row that is only a notice (`shownOnlyAsGist`); its own note holds the same. */
+export function eventGist(m: Message): string {
+  const gistCap = laneLimit('lane.events', 'chars', 'gist');
+  const o = m.origin;
+  const rawContent = typeof m.content === 'string' ? m.content : '';
+  const body = rawContent.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
+  const structured = o?.kind === 'user' ? buildAwarenessGist(m.inboundMeta, rawContent) : null;
+  // A cut gist says so, and the cut text with its mark stays inside `gistCap` (the lane's reserve counts on it).
+  const text = structured ?? body;
+  const cut = text.length > gistCap ? `${text.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : text;
+  // Every gist part is the sender's text, so it goes inside an EXTERNAL fence like other outside text.
+  // 'events' is a place word no attachment fence uses, and the code repeats for the row on every turn (prompt cache).
+  return structured !== null
+    ? fenceExternal(KIND_OF[o?.channel ?? ''] ?? 'email', NOTICE_SOURCE, cut, { code: stableFenceCode(m.id, 'events') })
+    : cut;
 }
 
 /** One EVENTS bullet from the real formatter: `• <status> [<instant>][<addressee>] <gist>`. */

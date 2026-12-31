@@ -21,6 +21,7 @@ vi.mock('../../agent/model.js', () => ({
 import { runMigrations } from '../../db/migrations.js';
 import { buildLeafSummaryInput } from '../compaction.js';
 import { generateSummary } from '../summarize.js';
+import { longTalk } from './helpers/long-talk.js';
 import type { Message } from '@dojo/shared';
 
 const AGENT = 'agent-summary-named-days';
@@ -62,7 +63,7 @@ describe('a summary dates only words that name a day', () => {
   it('a summary that writes "Friday Night Lights" while its input dated another "Friday" is left as written', async () => {
     const written = 'They meet Friday and later watched Friday Night Lights.';
     script.push(written);
-    const res = await generateSummary({ content: inputOf('see you Friday'), depth: 0, targetTokens: 500, agentId: AGENT, modelId: 'test-named-days' });
+    const res = await generateSummary({ content: longTalk(inputOf('see you Friday')), depth: 0, targetTokens: 500, agentId: AGENT, modelId: 'test-named-days' });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).toContain('watched Friday Night Lights.');

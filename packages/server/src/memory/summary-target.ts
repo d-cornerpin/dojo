@@ -1,4 +1,5 @@
-// Summary length, all arithmetic: target = min(input, input x lane room / leaf span + the cost of each fact once).
+// Summary length, all arithmetic: target = min(input, input x lane room / leaf span + the cost of each fact once);
+// the share is never under half of `KEPT_AS_WRITTEN_TOKENS`, the room of the form the prompt demands.
 // Lane room is the summaries lane's `relevanceBudget` (`lanes.ts`); leaf span is `LEAF_CHUNK_TOKENS`.
 // A fact is a word with a digit in it. A MERGE is smaller than its children (`mergeTargetTokens`), so notes
 // cannot grow level over level; its facts are part of that ask. This sizes OUTPUT, in no prompt prefix.
@@ -9,6 +10,9 @@ import { laneLimit } from './lanes.js';
 import { newestNoteRoomTokens } from './summaries-lane.js';
 
 export const LEAF_CHUNK_TOKENS = 30_000;
+
+/** A leaf input at or under this is its own note (`summarize.ts`): the form a summary must have would not be shorter. */
+export const KEPT_AS_WRITTEN_TOKENS = 400;
 
 export function summaryShare(): number {
   return laneLimit('lane.summaries', 'tokens', 'relevanceBudget') / LEAF_CHUNK_TOKENS;
@@ -77,5 +81,5 @@ export function summaryTargetTokens(content: string, charsPerToken?: number): nu
   const input = textTokens(content, charsPerToken);
   const facts = summaryFacts(content);
   const factRoom = facts.length > 0 ? textTokens(facts.join(' '), charsPerToken) : 0;
-  return Math.max(1, Math.min(input, Math.ceil(input * summaryShare()) + factRoom));
+  return Math.max(1, Math.min(input, Math.max(KEPT_AS_WRITTEN_TOKENS / 2, Math.ceil(input * summaryShare())) + factRoom));
 }

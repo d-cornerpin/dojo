@@ -44,12 +44,12 @@ const db = (): Database.Database => mockDb.current!;
 let n = 0;
 const mark = (): string => `[row ${++n}]`;
 
-/** `count` small old rows, spread over `threads` conversations with another agent. */
-function smallRows(count: number, threads: number): void {
+/** `count` old rows of about `tokens` tokens, spread over `threads` conversations with another agent. */
+function smallRows(count: number, threads: number, tokens = 180): void {
   for (let i = 0; i < count; i++) {
     insertMessage({
       agentId: AGENT, role: 'user', lane: 'a2a', sourceAgentId: 'agent-peer', a2aThreadId: `thread-${i % threads}`,
-      content: `${mark()} ${'Please check the seal of the crate. '.repeat(20)}`, turnNumber: n,
+      content: `${mark()} ${'Please check the seal of the crate. '.repeat(Math.ceil(tokens / 9))}`, turnNumber: n,
     });
   }
 }
@@ -61,11 +61,11 @@ function ownerRow(tokens: number): void {
 }
 
 /** Fill the view to its edge with four large owner rows, then one more: the small rows no longer fit. */
-async function crossTheEdge(): Promise<void> {
+async function crossTheEdge(last = 7_500): Promise<void> {
   const { view } = await estimateAssembledTokens(AGENT, writer.window, OWN);
   const each = Math.floor((view.tailRoomTokens - view.tailTokens - 1500) / 4);
   for (let i = 0; i < 4; i++) ownerRow(each);
-  ownerRow(7_500);
+  ownerRow(last);
 }
 
 const turnAssembles = (): ReturnType<typeof assembleContext> =>
@@ -97,9 +97,9 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('a turn never waits for more than one summary', () => {
-  it('fifty small rows from fifty conversations: none is awaited, none is lost, the background writes them after the turn', async () => {
-    smallRows(50, 50);
-    await crossTheEdge();
+  it('fifty rows from fifty conversations: none is awaited, none is lost, the background writes them after the turn', async () => {
+    smallRows(50, 50, 450);   // over the size a note is kept at, so each needs its summary
+    await crossTheEdge(30_000);
     const ctx = await turnAssembles();
     expect(writer.calls, 'summary calls the turn waited for').toBe(0);
     expect(hasUncondensedPlaceholders(AGENT), 'short notes stand in').toBe(true);

@@ -31,6 +31,7 @@ import { buildLeafSummaryInput } from '../compaction.js';
 import { getMessagesByIds } from '../store.js';
 import { generateSummary } from '../summarize.js';
 import { estimateTokens } from '../budget.js';
+import { longTalk } from './helpers/long-talk.js';
 import type { Message } from '@dojo/shared';
 
 const AGENT = 'agent-owner-words';
@@ -166,7 +167,7 @@ describe('generateSummary pastes the owner’s words into the summary it keeps',
     insertMessage({ id: 'assistant-1', agentId: AGENT, role: 'assistant', content: 'Acknowledged.', lane: 'owner', channel: 'dashboard' });
     const input = buildLeafSummaryInput(getMessagesByIds(['owner-1', 'assistant-1']));
     script.push({ content: `Preference: said:#${seq}`, stopReason: 'end_turn' });
-    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(input), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).toContain(`${OWNER_WORDS_MARK}From now on, send invoices as PDF.")`);
@@ -179,7 +180,7 @@ describe('generateSummary pastes the owner’s words into the summary it keeps',
     insertMessage({ id: 'assistant-1', agentId: AGENT, role: 'assistant', content: 'Acknowledged.', lane: 'owner', channel: 'dashboard' });
     const input = buildLeafSummaryInput(getMessagesByIds(['owner-secret', 'assistant-1']));
     script.push({ content: `Preference: said:#${seq}`, stopReason: 'end_turn' });
-    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(input), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).not.toContain(GH);
@@ -192,7 +193,7 @@ describe('generateSummary pastes the owner’s words into the summary it keeps',
     const input = buildLeafSummaryInput(getMessagesByIds(['owner-friday', 'assistant-1']));
     const quote = `${OWNER_WORDS_MARK}let's meet next Friday to go over the numbers")`;
     script.push({ content: `He said ${quote}`, stopReason: 'end_turn' });
-    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(input), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).toContain(quote);
@@ -203,7 +204,7 @@ describe('generateSummary pastes the owner’s words into the summary it keeps',
     insertMessage({ id: 'assistant-1', agentId: AGENT, role: 'assistant', content: 'Acknowledged.', lane: 'owner', channel: 'dashboard' });
     const input = buildLeafSummaryInput(getMessagesByIds(['owner-1', 'assistant-1']));
     script.push({ content: 'Preference: said:#999999', stopReason: 'end_turn' });
-    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(input), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).toContain('Preference:');

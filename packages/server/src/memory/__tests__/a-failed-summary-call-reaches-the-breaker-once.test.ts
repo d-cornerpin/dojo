@@ -34,6 +34,7 @@ import { generateSummary } from '../summarize.js';
 import { AgentError } from '../../agent/errors.js';
 import { classifyProviderError } from '../../agent/provider-error.js';
 import { providerBreaker, mayDialProvider, __resetBreakersForTests } from '../../providers/billing-breaker.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-d4b';
 const PROVIDER = 'prov-wrapped-402';
@@ -68,7 +69,7 @@ afterEach(() => {
 });
 
 async function summarise(): Promise<void> {
-  await generateSummary({ content: 'filler conversation body', depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+  await generateSummary({ content: longTalk('filler conversation body'), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
 }
 
 describe('a failed summary call reaches the provider breaker once', () => {

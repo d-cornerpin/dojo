@@ -96,6 +96,7 @@ import { __resetSummaryWriterHealthForTests } from '../writer.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
 import { activeRuns } from '../../agent/shared-state.js';
 import { setGlobalBudget } from '../../costs/budget.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-t144-rebuild';
 const WRITER = 'model-t144-rebuild-writer';
@@ -122,7 +123,7 @@ function history(pairs: number, daysAgo: number, agent = AGENT, convs: [string, 
     const conv = i % 2 === 0 ? convs[0] : convs[1];
     n++;
     const at = Date.now() - daysAgo * DAY + n * 60_000;
-    const a = insertMessage({ agentId: agent, role: 'user', lane: 'owner', conversationId: conv, content: `[m${n}] Check crate ${n}.` });
+    const a = insertMessage({ agentId: agent, role: 'user', lane: 'owner', conversationId: conv, content: longTalk(`[m${n}] Check crate ${n}.`) });
     const b = insertMessage({ agentId: agent, role: 'assistant', lane: 'owner', conversationId: conv, content: `[m${n}r] Crate ${n} logged.` });
     db().prepare('UPDATE messages SET created_at = ? WHERE seq = ?').run(at, a.seq);
     db().prepare("UPDATE messages SET created_at = ?, subject_kind = 'conv' WHERE seq = ?").run(at + 1000, b.seq);
@@ -327,7 +328,7 @@ describe('t144 round 2 — covered rows and rows in view change together (I4)', 
 });
 
 describe('t144 round 2 — the contamination pass is paced like the rebuild: agent idle and the money guardrail (I3)', () => {
-  const PROSE = 'The owner asked the depot crew to recount the sealed crates in the north bay, and the crew agreed to log every seal number against the manifest before the evening shift started. '.repeat(2);
+  const PROSE = 'The owner asked the depot crew to recount the sealed crates in the north bay, and the crew agreed to log every seal number against the manifest before the evening shift started. '.repeat(6);
   function flaggedNote(): string {
     const a = insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', conversationId: DASH, content: PROSE });
     const b = insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', conversationId: DASH, content: PROSE });

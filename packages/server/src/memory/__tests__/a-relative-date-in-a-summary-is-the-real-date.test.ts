@@ -31,6 +31,7 @@ import { buildLeafSummaryInput } from '../compaction.js';
 import { insertMessage } from '../message-store.js';
 import { getMessagesByIds } from '../store.js';
 import { generateSummary } from '../summarize.js';
+import { longTalk } from './helpers/long-talk.js';
 import type { Message } from '@dojo/shared';
 
 const AGENT = 'agent-summary-dates';
@@ -113,45 +114,45 @@ describe('a relative date in a summary is the real date', () => {
 // summary against the date form its input carries, and keeps the model's other words.
 const MODEL = 'test-summary-dates-writer';
 /** The Sunday 2026-12-13 row and the Wednesday 2026-12-09 row, as the summariser is handed them. */
-const SUNDAY_INPUT = buildLeafSummaryInput([row('user', "let's meet next Friday to go over the Q1 numbers", '2026-12-13T23:31:00Z')]);
-const WEDNESDAY_INPUT = buildLeafSummaryInput([row('user', "let's meet next Friday to go over the Q1 numbers", '2026-12-09T20:00:00Z')]);
+const sundayInput = (): string => buildLeafSummaryInput([row('user', "let's meet next Friday to go over the Q1 numbers", '2026-12-13T23:31:00Z')]);
+const wednesdayInput = (): string => buildLeafSummaryInput([row('user', "let's meet next Friday to go over the Q1 numbers", '2026-12-09T20:00:00Z')]);
 /** The Wednesday 2026-12-16 plumber row, as the summariser is handed it. */
-const PLUMBER_INPUT = buildLeafSummaryInput([row('user', 'I called the plumber on Monday.', '2026-12-16T20:00:00Z')]);
+const plumberInput = (): string => buildLeafSummaryInput([row('user', 'I called the plumber on Monday.', '2026-12-16T20:00:00Z')]);
 
 describe('the engine settles the written summary against the dates in its input', () => {
   /** The text `generateSummary` keeps after a writer that answered exactly `written`. */
   const kept = async (written: string, input: string): Promise<string> => {
     script.push({ content: written, stopReason: 'end_turn' });
-    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(input), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return '';
     return res.text;
   };
 
   it('the model’s wrong day beside the phrase is replaced by the engine’s day', async () => {
-    const text = await kept('Meeting next Friday (Dec 19) on Q1.', SUNDAY_INPUT);
+    const text = await kept('Meeting next Friday (Dec 19) on Q1.', sundayInput());
     expect(text).toContain('next Friday (2026-12-18)');
     expect(text).not.toContain('Dec 19');
   });
 
   it('a wrong day written with a short weekday is replaced too', async () => {
-    const text = await kept('Meeting next Friday (Fri, Dec 19) on Q1, and next Friday (Thurs. Dec 19) again.', SUNDAY_INPUT);
+    const text = await kept('Meeting next Friday (Fri, Dec 19) on Q1, and next Friday (Thurs. Dec 19) again.', sundayInput());
     expect(text).not.toContain('Dec 19');
   });
 
   it('a quantity or a time in brackets stays, with the day before it', async () => {
-    const text = await kept('Deliver next Friday (12 boxes).', SUNDAY_INPUT);
+    const text = await kept('Deliver next Friday (12 boxes).', sundayInput());
     expect(text).toContain('next Friday (2026-12-18) (12 boxes)');
   });
 
   it('the phrase the model wrote with no day gets the engine’s day beside it', async () => {
-    const text = await kept('Meeting next Friday on Q1.', SUNDAY_INPUT);
+    const text = await kept('Meeting next Friday on Q1.', sundayInput());
     expect(text).toContain('next Friday (2026-12-18)');
   });
 
   it('a summary that already carries the engine’s form is kept byte for byte', async () => {
     const written = 'Meeting next Friday (2026-12-18) on Q1.';
-    expect(await kept(written, SUNDAY_INPUT)).toBe(written);
+    expect(await kept(written, sundayInput())).toBe(written);
   });
 
   it('the phrase inside the owner’s word-for-word quote stays exactly as he wrote it', async () => {
@@ -163,12 +164,12 @@ describe('the engine settles the written summary against the dates in its input'
   });
 
   it('a phrase the input dates two ways carries both days', async () => {
-    const text = await kept('next Friday', WEDNESDAY_INPUT);
+    const text = await kept('next Friday', wednesdayInput());
     expect(text).toContain('next Friday (2026-12-11 or 2026-12-18)');
   });
 
   it('the model’s right day beside an ambiguous “on Monday” becomes both days, never a lone later one', async () => {
-    const text = await kept('called the plumber on Monday (2026-12-14).', PLUMBER_INPUT);
+    const text = await kept('called the plumber on Monday (2026-12-14).', plumberInput());
     expect(text).toContain('on Monday (2026-12-14 or 2026-12-21)');
     expect(text).not.toContain('on Monday (2026-12-21)');
   });
