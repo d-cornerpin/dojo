@@ -573,7 +573,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
       const mimeType = guessMimeType(name);
       // A file the caller already placed in the recipient's dir is used as-is, never re-copied.
       const saved = recipientDir && path.resolve(path.dirname(srcPath)) === path.resolve(recipientDir)
-        ? { fileId: uuidv4(), ...storedUpload(srcPath, name, mimeType) } : copyUpload(target.id, srcPath, name, mimeType);
+        ? { fileId: uuidv4(), ...await storedUpload(srcPath, name, mimeType) } : await copyUpload(target.id, srcPath, name, mimeType);
       if (!saved) throw new Error('recipient upload folder escapes the upload root');
       attachmentsList.push(saved);
     } catch (err) {

@@ -27,7 +27,7 @@ export async function injectAttachments(input: AttachmentsInput): Promise<void> 
   const { agentId, turnNumber, messages } = input;
 
   // Each FRESH image resize gets a one-shot system note; later turns hit the on-disk cache and stay silent.
-  const freshNotes = injectAttachmentBlocks(messages, agentId, input.roomTokens);
+  const freshNotes = await injectAttachmentBlocks(messages, agentId, input.roomTokens);
   attachmentsWithinRoom(messages, input.roomTokens);   // never forced in whole over the room
   if (freshNotes.length > 0) {
     try {
@@ -54,19 +54,20 @@ export async function injectAttachments(input: AttachmentsInput): Promise<void> 
 
 /** Adds to each message the pictures and PDFs of the stored rows it names (`attachmentRows`, set by the assembler),
  *  after its own content; returns the fresh rectification notes. */
-export function injectAttachmentBlocks(messages: LaneMessage[], agentId: string, room?: number): string[] {
+export async function injectAttachmentBlocks(messages: LaneMessage[], agentId: string, room?: number): Promise<string[]> {
   const freshNotes: string[] = [];
   const rowById = getDb().prepare('SELECT attachments, inbound_meta FROM messages WHERE id = ? AND attachments IS NOT NULL');
   const refused = picturesRefused(agentId);
   for (const msg of messages) {
-    const files = (msg.attachmentRows ?? []).flatMap((id) => {
+    const files: Anthropic.ContentBlockParam[] = [];
+    for (const id of msg.attachmentRows ?? []) {
       const row = rowById.get(id) as { attachments: string; inbound_meta: string | null } | undefined;
-      if (!row) return [];
+      if (!row) continue;
       const fence = attachmentFenceOf(row.inbound_meta, id);   // a contact's file is fenced (tools/inbound-fences.ts)
       try {
-        return (JSON.parse(row.attachments) as AttachmentInput[]).flatMap((att) => fileBlocks(att, fence, refused, freshNotes, msg.role === 'user' ? room : undefined));
-      } catch { return []; }
-    });
+        for (const att of JSON.parse(row.attachments) as AttachmentInput[]) files.push(...await fileBlocks(att, fence, refused, freshNotes, msg.role === 'user' ? room : undefined));
+      } catch { /* a row whose list cannot be read adds nothing */ }
+    }
     delete msg.attachmentRows;
     if (files.length === 0) continue;
     const own: Anthropic.ContentBlockParam[] = typeof msg.content !== 'string' ? msg.content : msg.content ? [{ type: 'text', text: msg.content }] : [];
@@ -76,7 +77,7 @@ export function injectAttachmentBlocks(messages: LaneMessage[], agentId: string,
 }
 
 /** One stored file as the model gets it: the picture or PDF, or a note that says why it is not shown. */
-function fileBlocks(att: AttachmentInput, fence: AttachmentFence | null, refused: boolean, freshNotes: string[], room?: number): Anthropic.ContentBlockParam[] {
+async function fileBlocks(att: AttachmentInput, fence: AttachmentFence | null, refused: boolean, freshNotes: string[], room?: number): Promise<Anthropic.ContentBlockParam[]> {
   if (att.category !== 'image' && att.category !== 'pdf') return [];
   const isImage = att.category === 'image';
   const dropped = (reason: string): Anthropic.ContentBlockParam[] => [droppedAttachmentNote(fence, isImage ? 'image' : 'PDF', att.filename, reason)];
@@ -97,7 +98,7 @@ function fileBlocks(att: AttachmentInput, fence: AttachmentFence | null, refused
       });
     }
     // Images go through the rectification registry: a new rectifier plugs in without a call-site edit.
-    const result = rectifyAttachment(att);
+    const result = await rectifyAttachment(att);
     if (!result) return dropped('could not be processed');
     if (result.freshlyApplied && result.agentNote) freshNotes.push(result.agentNote);
     return bracketed(fence, { type: 'image', source: { type: 'base64', media_type: result.mediaType, data: result.data.toString('base64') } });

@@ -43,14 +43,14 @@ beforeEach(() => {
 });
 afterEach(() => { mockDb.current?.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
-function blocksFor(meta: object | null, files: Array<'image' | 'pdf' | 'missing'> = ['image', 'pdf']): Array<{ type: string; text?: string; title?: string }> {
+async function blocksFor(meta: object | null, files: Array<'image' | 'pdf' | 'missing'> = ['image', 'pdf']): Promise<Array<{ type: string; text?: string; title?: string }>> {
   const att = files.map((f, i) => ({ fileId: `f${i}`, filename: f === 'image' ? 'a.png' : TITLE, mimeType: f === 'image' ? 'image/png' : 'application/pdf',
     size: 10, path: f === 'missing' ? path.join(tmp, 'gone.pdf') : path.join(tmp, f === 'image' ? 'a.png' : 'a.pdf'), category: f === 'image' ? 'image' : 'pdf' }));
   const id = `m-${Math.random()}`;
   mockDb.current!.prepare('INSERT INTO messages (id, agent_id, role, content, attachments, inbound_meta) VALUES (?, ?, ?, ?, ?, ?)')
     .run(id, 'primary', 'user', 'see attached', JSON.stringify(att), meta ? JSON.stringify(meta) : null);
   const messages: LaneMessage[] = [{ role: 'user', content: 'see attached', attachmentRows: [id] }];
-  injectAttachmentBlocks(messages, 'primary');
+  await injectAttachmentBlocks(messages, 'primary');
   return messages[0].content as Array<{ type: string; text?: string; title?: string }>;
 }
 
@@ -59,8 +59,8 @@ describe('K33 fix round 4 — a contact\'s image or PDF is fenced', () => {
     ['a contact\'s iMessage', { channel: 'imessage', sender: CONTACT, relation: 'known_contact' }],
     ['an unknown iMessage sender', { channel: 'imessage', sender: CONTACT, relation: 'third_party' }],
     ['a contact\'s MMS', { channel: 'sms', sender: CONTACT, smsFromNumber: CONTACT }],
-  ])('%s: the image and the PDF are each bracketed by their own fence, the title inside', (_who, meta) => {
-    const blocks = blocksFor(meta);
+  ])('%s: the image and the PDF are each bracketed by their own fence, the title inside', async (_who, meta) => {
+    const blocks = await blocksFor(meta);
     const { around, isBracket } = attachmentBrackets(blocks);
     const image = blocks.findIndex((b) => b.type === 'image');
     const pdf = blocks.findIndex((b) => b.type === 'document');
@@ -76,37 +76,37 @@ describe('K33 fix round 4 — a contact\'s image or PDF is fenced', () => {
     ['the owner\'s own iMessage', { channel: 'imessage', sender: OWNER, relation: 'owner' }],
     ['the owner\'s own MMS', { channel: 'sms', sender: OWNER, smsFromNumber: OWNER }],
     ['a dashboard upload (no routing record)', null],
-  ])('%s: the attachments are as sent, with no fence', (_who, meta) => {
-    const blocks = blocksFor(meta);
+  ])('%s: the attachments are as sent, with no fence', async (_who, meta) => {
+    const blocks = await blocksFor(meta);
     expect(blocks.map((b) => b.type)).toEqual(['text', 'image', 'document']);
     expect(blocks.some((b) => /\[EXTERNAL /.test(b.text ?? ''))).toBe(false);
   });
 
-  it('a contact\'s file that could not load: the engine\'s note is outside, the sender\'s file name inside a fence', () => {
-    const [, note] = blocksFor({ channel: 'imessage', sender: CONTACT, relation: 'known_contact' }, ['missing']);
+  it('a contact\'s file that could not load: the engine\'s note is outside, the sender\'s file name inside a fence', async () => {
+    const [, note] = await blocksFor({ channel: 'imessage', sender: CONTACT, relation: 'known_contact' }, ['missing']);
     const text = note.text!;
     const at = text.indexOf(TITLE);
     expect(text.startsWith('[Engine note: ')).toBe(true);
     expect(fenceRanges(text).some((r) => at >= r.bodyStart && at < r.bodyEnd), text).toBe(true);
     // The owner's own missing file keeps its plain note.
-    expect(blocksFor(null, ['missing'])[1].text).toContain(`"${TITLE}"`);
+    expect((await blocksFor(null, ['missing']))[1].text).toContain(`"${TITLE}"`);
   });
 
   // The cache tenet: the blocks are rebuilt on every model call of a turn, so the same row must read
   // the same each time — a fresh code per call would change the bytes and miss the prompt cache.
-  it('the same row reads byte-for-byte the same on every call of the turn', () => {
+  it('the same row reads byte-for-byte the same on every call of the turn', async () => {
     const meta = JSON.stringify({ channel: 'imessage', sender: CONTACT, relation: 'known_contact' });
     const att = JSON.stringify([{ fileId: 'f0', filename: 'a.png', mimeType: 'image/png', size: 10, path: path.join(tmp, 'a.png'), category: 'image' },
       { fileId: 'f1', filename: TITLE, mimeType: 'application/pdf', size: 10, path: path.join(tmp, 'gone.pdf'), category: 'pdf' }]);
     mockDb.current!.prepare('INSERT INTO messages (id, agent_id, role, content, attachments, inbound_meta) VALUES (?, ?, ?, ?, ?, ?)')
       .run('m-stable', 'primary', 'user', 'see attached', att, meta);
-    const call = (): string => {
+    const call = async (): Promise<string> => {
       const messages: LaneMessage[] = [{ role: 'user', content: 'see attached', attachmentRows: ['m-stable'] }];
-      injectAttachmentBlocks(messages, 'primary');
+      await injectAttachmentBlocks(messages, 'primary');
       return JSON.stringify(messages[0].content);
     };
-    const first = call();
+    const first = await call();
     expect(first).toContain('[EXTERNAL text message ');
-    expect(call()).toBe(first);
+    expect(await call()).toBe(first);
   });
 });

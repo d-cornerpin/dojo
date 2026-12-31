@@ -47,15 +47,15 @@ describe('a phone file posted to the upload route with no type', () => {
 });
 
 describe('the same phone files texted over iMessage', () => {
-  it('a .caf row with no type arrives as audio typed audio/mpeg', () => {
-    const { uploadedFiles } = fetchImessageAttachments(chatDb, 1, 'agent-phone');
+  it('a .caf row with no type arrives as audio typed audio/mpeg', async () => {
+    const { uploadedFiles } = await fetchImessageAttachments(chatDb, 1, 'agent-phone');
     expect(uploadedFiles).toHaveLength(1);
     expect(uploadedFiles[0]).toMatchObject({ category: 'audio', mimeType: 'audio/mpeg', filename: 'memo.caf' });
     fs.rmSync(uploadedFiles[0].path, { force: true });
   });
 
-  it('a .3gp row with no type arrives as video typed video/mp4', () => {
-    const { uploadedFiles } = fetchImessageAttachments(chatDb, 2, 'agent-phone');
+  it('a .3gp row with no type arrives as video typed video/mp4', async () => {
+    const { uploadedFiles } = await fetchImessageAttachments(chatDb, 2, 'agent-phone');
     expect(uploadedFiles).toHaveLength(1);
     expect(uploadedFiles[0]).toMatchObject({ category: 'video', mimeType: 'video/mp4', filename: 'clip.3gp' });
     fs.rmSync(uploadedFiles[0].path, { force: true });

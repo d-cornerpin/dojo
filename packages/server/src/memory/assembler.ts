@@ -101,8 +101,8 @@ export function labelContent(
 /** Post-combine repairs that make the message array a valid provider request. The pre-combine cap stays
  *  in tail construction; delivery markers and the empty-context fallback run after, on session and
  *  config state. */
-function applyIntegrityPass(messages: LaneMessage[], agentId: string, markerText = END_OF_HISTORY): LaneMessage[] {
-  renderPicturesInPlace(messages, picturesRefused(agentId) ? 0 : 1);
+async function applyIntegrityPass(messages: LaneMessage[], agentId: string, markerText = END_OF_HISTORY): Promise<LaneMessage[]> {
+  await renderPicturesInPlace(messages, picturesRefused(agentId) ? 0 : 1);
   capLargeToolResultsInPlace(messages);
 
   // Messages must start with a user role (provider requirement): drop leading assistant and orphan tool_result
@@ -574,10 +574,10 @@ function tailRender(payload: TailPayload): LaneRender<TailPayload> {
 /** The PM's view, the look's view and the call's view (`memory/pm-view.ts`), fitted in trim priority: the present
  *  turn, the task's file, the pinned memories, the newest summary, then the conversation tail; a view's own rules
  *  are never left out. Nothing leaves it unsummarised: what is not shown stays stored. */
-function assembleBoardView(a: {
+async function assembleBoardView(a: {
   agentId: string; modelId: string; systemPrompt: string; systemTokens: number; turnContext?: PromptTurnContext;
   policy: ReturnType<typeof contextWindowPolicy>; contentBudget: number; offTheTop: number; dryRun: boolean;
-}, v: BoardViewParts): AssembledContext {
+}, v: BoardViewParts): Promise<AssembledContext> {
   const { agentId, policy } = a;
   const block = tailTrimBlockGroups(policy.freshTailCount);
   const charged = chargeTurnAttachments(agentId, a.modelId, [...v.tail, ...v.present], v.room);
@@ -616,7 +616,7 @@ function assembleBoardView(a: {
   tagMessageLanes(now.messages, 'lane.pm-tail');
   const text = (t: string, lane: string): LaneMessage[] =>
     (t ? [tagMessageLane({ role: 'user' as const, content: t }, lane)] : []);
-  const messages = applyIntegrityPass(
+  const messages = await applyIntegrityPass(
     [...text(pinned, 'lane.vault'), ...text(summary, 'lane.summaries'), ...text(rules, 'lane.pm-tail'), ...past.messages, ...text(file, 'lane.pm-tail'), ...text(omitted, 'lane.pm-tail'), ...now.messages], agentId,
   );
   const spent = renderTokens(messages);
@@ -826,7 +826,7 @@ async function assembleMessageContext(
     }, policy, systemTokens) };
   }
 
-  const merged = applyIntegrityPass(messages, agentId, endOfHistoryMarker(agentId));
+  const merged = await applyIntegrityPass(messages, agentId, endOfHistoryMarker(agentId));
 
   const postBudget: string[] = [];
 
@@ -1276,10 +1276,10 @@ function capLargeToolResultsInPlace(
 
 /** A picture kept by reference is read back from its file, made small enough for the model; a file gone or changed since
  *  the read becomes the note an older picture gets. */
-function renderPictureReference(block: Record<string, unknown>): Anthropic.ContentBlockParam {
+async function renderPictureReference(block: Record<string, unknown>): Promise<Anthropic.ContentBlockParam> {
   const source = block.source as { type?: unknown; path?: unknown; media_type?: unknown; bytes?: unknown } | undefined;
   if (source?.type !== 'path' || typeof source.path !== 'string') return block as unknown as Anthropic.ContentBlockParam;
-  const picture = prepareImageForModel(source.path, String(source.media_type));
+  const picture = await prepareImageForModel(source.path, String(source.media_type));
   if (picture && picture.originalSize === source.bytes) {
     return { type: 'image', source: { type: 'base64', media_type: picture.mediaType, data: picture.data.toString('base64') } };
   }
@@ -1289,10 +1289,10 @@ function renderPictureReference(block: Record<string, unknown>): Anthropic.Conte
 /** Walk newest-first, keep the newest `maxKeepImages` images, and turn every older image and every document
  *  (top-level or inside a tool_result) into a text placeholder. A kept picture stored as a reference to its
  *  file is read back from that file. None is kept while the model's refusal of a picture stands. In place. */
-function renderPicturesInPlace(
+async function renderPicturesInPlace(
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
   maxKeepImages: number,
-): void {
+): Promise<void> {
   let imagesKept = 0;
   const refused = maxKeepImages === 0 ? '[image not shown: the model refused it]' : null;
   let prunedCount = 0;
@@ -1302,12 +1302,12 @@ function renderPicturesInPlace(
     if (typeof msg.content === 'string') continue;
     if (!Array.isArray(msg.content)) continue;
 
-    const newContent: Anthropic.ContentBlockParam[] = msg.content.map(block => {
+    const newContent: Anthropic.ContentBlockParam[] = await Promise.all(msg.content.map(async block => {
       const blk = block as unknown as Record<string, unknown>;
 
       if (blk.type === 'tool_result' && Array.isArray(blk.content)) {
         const nestedContent = blk.content as Array<Record<string, unknown>>;
-        const newNested = nestedContent.map(nested => {
+        const newNested = await Promise.all(nestedContent.map(async nested => {
           if (nested.type === 'image') {
             if (imagesKept < maxKeepImages) {
               imagesKept++;
@@ -1321,7 +1321,7 @@ function renderPicturesInPlace(
             return { type: 'text', text: '[document previously loaded, call pdf_read on the same path if you need its text]' };
           }
           return nested;
-        });
+        }));
         return { ...blk, content: newNested } as unknown as Anthropic.ContentBlockParam;
       }
 
@@ -1340,7 +1340,7 @@ function renderPicturesInPlace(
       }
 
       return block;
-    });
+    }));
 
     messages[i] = { ...msg, content: newContent };
   }

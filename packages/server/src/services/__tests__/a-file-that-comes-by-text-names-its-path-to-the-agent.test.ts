@@ -50,7 +50,7 @@ async function byIMessage(from: string, name: string, mime: string): Promise<voi
     CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
     INSERT INTO message_attachment_join VALUES (1, 1);`);
   chatDb.prepare('INSERT INTO attachment VALUES (1, ?, ?, ?)').run(path.join(scratch, name), mime, name);
-  const attachmentResult = fetchImessageAttachments(chatDb, 1, 'primary');
+  const attachmentResult = await fetchImessageAttachments(chatDb, 1, 'primary');
   chatDb.close();
   await processInboundIMessage({ sender: from, cleanedText: WORDS, attachmentResult, advanceRowId: null, wakeAgent: false, externalMessageId: 'TEXT-1' });
 }

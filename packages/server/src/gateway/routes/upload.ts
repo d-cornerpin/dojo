@@ -217,7 +217,7 @@ async function append(c: Context, agentId: string, uploadId: string, chunkIndex:
     if (!end.isFile() || end.size !== session.declaredSize) throw Error('Unfinished file changed');
     fs.renameSync(session.partPath, finalPath);
     chunkSessions.delete(uploadId);
-    const uploaded = { fileId: uuidv4(), ...storedUpload(finalPath, session.filename, session.mimeType) };
+    const uploaded = { fileId: uuidv4(), ...await storedUpload(finalPath, session.filename, session.mimeType) };
     logger.info('Upload finished', { uploadId, agentId, filename: session.filename, size: uploaded.size, category: uploaded.category });
     return c.json({ ok: true, data: uploaded });
   } catch (err) {

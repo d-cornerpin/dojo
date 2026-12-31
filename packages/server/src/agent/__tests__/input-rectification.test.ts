@@ -38,9 +38,9 @@ function mkImage(filename = 'tiny.png'): AttachmentInput {
 }
 
 describe('rectifyAttachment — image branch (lifts v2.3.18 behavior)', () => {
-  it('passes a tiny PNG through (under budget passthrough)', () => {
+  it('passes a tiny PNG through (under budget passthrough)', async () => {
     const att = mkImage();
-    const result = rectifyAttachment(att);
+    const result = await rectifyAttachment(att);
     expect(result).not.toBeNull();
     expect(result!.data).toBeDefined();
     expect(result!.mediaType).toBe('image/png');
@@ -49,7 +49,7 @@ describe('rectifyAttachment — image branch (lifts v2.3.18 behavior)', () => {
     expect(result!.agentNote).toBeUndefined();
   });
 
-  it('returns null for non-image attachments (no rectifier registered)', () => {
+  it('returns null for non-image attachments (no rectifier registered)', async () => {
     const att: AttachmentInput = {
       fileId: 'f1',
       filename: 'doc.pdf',
@@ -58,10 +58,10 @@ describe('rectifyAttachment — image branch (lifts v2.3.18 behavior)', () => {
       path: '/tmp/nope.pdf',
       category: 'pdf',
     };
-    expect(rectifyAttachment(att)).toBeNull();
+    expect(await rectifyAttachment(att)).toBeNull();
   });
 
-  it('returns null for missing image file', () => {
+  it('returns null for missing image file', async () => {
     const att: AttachmentInput = {
       fileId: 'f1',
       filename: 'missing.png',
@@ -70,6 +70,6 @@ describe('rectifyAttachment — image branch (lifts v2.3.18 behavior)', () => {
       path: path.join(tmpDir, 'missing.png'),
       category: 'image',
     };
-    expect(rectifyAttachment(att)).toBeNull();
+    expect(await rectifyAttachment(att)).toBeNull();
   });
 });

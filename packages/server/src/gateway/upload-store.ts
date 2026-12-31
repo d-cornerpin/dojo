@@ -60,11 +60,11 @@ export function missingMimeType(category: 'audio' | 'video', filename: string): 
 }
 
 /** A file as stored for the chat: an iPhone photo becomes a JPEG beside it (one that cannot be converted stays an image, so the model is told it could not be processed); anything else is kept as it came. */
-export function storedUpload(filePath: string, filename: string, mimeType: string): Omit<UploadedFile, 'fileId'> {
+export async function storedUpload(filePath: string, filename: string, mimeType: string): Promise<Omit<UploadedFile, 'fileId'>> {
   if (isHeic(mimeType, filename)) {
     const jpg = `${filePath.replace(/\.(heic|heif)$/i, '')}.jpg`;
     try {
-      convertHeicToJpeg(filePath, jpg);
+      await convertHeicToJpeg(filePath, jpg);
       const size = fs.statSync(jpg).size;
       fs.rmSync(filePath, { force: true });
       return { path: jpg, filename: `${filename.replace(/\.(heic|heif)$/i, '')}.jpg`, mimeType: 'image/jpeg', category: 'image', size };
@@ -127,11 +127,11 @@ export function storeUnder(agentId: string, filename: string, write: (dest: stri
 /** Save one incoming file under the agent's folder; null when `agentId` would escape the upload root. */
 export async function saveUpload(agentId: string, filename: string, mimeType: string, bytes: Buffer): Promise<UploadedFile | null> {
   const dest = storeUnder(agentId, filename, (p) => fs.writeFileSync(p, bytes, { flag: 'wx' }));
-  return dest === null ? null : { fileId: uuidv4(), ...storedUpload(dest, filename, mimeType) };
+  return dest === null ? null : { fileId: uuidv4(), ...await storedUpload(dest, filename, mimeType) };
 }
 
 /** Copy one file that is already on disk into the agent's folder, named as `saveUpload` names it; null when `agentId` would escape the upload root. */
-export function copyUpload(agentId: string, srcPath: string, filename: string, mimeType: string): UploadedFile | null {
+export async function copyUpload(agentId: string, srcPath: string, filename: string, mimeType: string): Promise<UploadedFile | null> {
   const dest = storeUnder(agentId, filename, (p) => fs.copyFileSync(srcPath, p, fs.constants.COPYFILE_EXCL));
-  return dest === null ? null : { fileId: uuidv4(), ...storedUpload(dest, filename, mimeType) };
+  return dest === null ? null : { fileId: uuidv4(), ...await storedUpload(dest, filename, mimeType) };
 }

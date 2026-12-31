@@ -39,8 +39,8 @@ afterAll(() => {
 });
 
 describe('an iPhone file is saved by the same writer as an upload', () => {
-  it('stores a picture and a typeless voice memo under the store name, twice over on a second fetch', () => {
-    const first = fetchImessageAttachments(chatDb, 1, AGENT).uploadedFiles;
+  it('stores a picture and a typeless voice memo under the store name, twice over on a second fetch', async () => {
+    const first = (await fetchImessageAttachments(chatDb, 1, AGENT)).uploadedFiles;
     stored.push(...first);
     expect(first).toHaveLength(2);
     for (const file of first) {
@@ -50,7 +50,7 @@ describe('an iPhone file is saved by the same writer as an upload', () => {
     expect(first[0]).toMatchObject({ filename: 'shot.png', category: 'image' });
     expect(first[1]).toMatchObject({ filename: 'memo.caf', category: 'audio', mimeType: 'audio/mpeg' });
 
-    const second = fetchImessageAttachments(chatDb, 1, AGENT).uploadedFiles;
+    const second = (await fetchImessageAttachments(chatDb, 1, AGENT)).uploadedFiles;
     stored.push(...second);
     expect(second).toHaveLength(2);
     for (const file of second) expect(first.map((f) => f.path)).not.toContain(file.path);

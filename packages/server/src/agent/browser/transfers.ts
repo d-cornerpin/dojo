@@ -139,7 +139,7 @@ export class Transfers {
     const spool = await file.path();
     signal.throwIfAborted();
     if (!spool) throw new BrowserFault('The download has ended.');
-    const upload = copyUpload(agentId, spool, e.name, fileType(e.name));
+    const upload = await copyUpload(agentId, spool, e.name, fileType(e.name));
     if (!upload) throw new BrowserFault('Private storage failed.');
     signal.throwIfAborted();
     if (turnContext(agentId) !== turn || turn.address !== address) throw new BrowserFault('Delivery context changed.');

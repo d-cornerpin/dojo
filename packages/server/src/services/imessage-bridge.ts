@@ -309,7 +309,7 @@ async function pollMessages(): Promise<void> {
         const cleanedText = stripAttachmentPlaceholder(words);
 
         // Each attachment is copied to the agent's uploads, or only mentioned when that is not possible.
-        const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
+        const attachmentResult = approved ? await fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
           : { uploadedFiles: [], mentionedAttachments: describeUnreadyAttachments(chatDb, msg.ROWID, flagged, 'not opened: the sender is not on the approved list') };
 
         // A file that is not on this Mac is still told, so the model asks for a resend instead of guessing.
