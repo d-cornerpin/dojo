@@ -29,7 +29,7 @@ import { listMicrosoftAccounts } from '../../microsoft/accounts.js';
 import { microsoftReadToolDefinitions } from '../../microsoft/tools-read.js';
 import { microsoftWriteToolDefinitions } from '../../microsoft/tools-write.js';
 import { officeCreateToolDefinitions, officeWordEditToolDefinitions, officeExcelEditToolDefinitions, officeEditToolDefinitions } from '../../microsoft/tools-office.js';
-import { getAgentMicrosoftAccessLevel, isAnyMicrosoftAccountConnected, isMsServiceEnabledForKind, getMsServiceFlagsForKind } from '../../microsoft/auth.js';
+import { getAgentMicrosoftAccessLevel, isAnyMicrosoftAccountConnected, getMsServiceFlagsForKind } from '../../microsoft/auth.js';
 import { plaudReadToolDefinitions } from '../../plaud/tools-read.js';
 import { isPlaudConnected } from '../../plaud/auth.js';
 import { credentialsToolDefinitions } from '../../credentials/tools.js';
@@ -325,7 +325,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
     if (!(kind === 'user' ? userSlotMsConnected : agentSlotMsConnected)) return false;
     if (!isPrimary && !levelAllows(msLevels[kind], t)) return false;
     const service = serviceOfTool('microsoft', t.name);
-    return service ? msServiceFlags[kind][service as Parameters<typeof isMsServiceEnabledForKind>[1]] : true;
+    return service ? msServiceFlags[kind][service as keyof typeof msServiceFlags.agent] : true;
   }
 
   if (msAccess !== 'none') {

@@ -10,7 +10,6 @@ import { writeToolReceipt } from '../receipts/store.js';
 import { graphSendHeaders, recordPlatformSend } from '../services/platform-sends.js';
 import { toRfc3339WithOffset } from '../services/rfc3339-offset.js';
 import { sendMarkedDraft, draftRecipientsNote, draftRecipientsForReceipt } from './send-as-draft.js';
-import { getPrimaryAgentName } from '../config/platform.js';
 import { safeAttachmentName, saveReceivedAttachment } from '../services/safe-attachment-name.js';
 import {
   type LocalAttachment,
@@ -963,14 +962,6 @@ export async function executeMicrosoftWriteTool(
       };
       if (args.cc) message.ccRecipients = parseRecipients(args.cc as string);
       if (prepared.inline.length > 0) message.attachments = prepared.inline;
-
-      // Set display name from primary agent
-      const displayName = getPrimaryAgentName();
-      if (displayName) {
-        // Graph API doesn't let you override the From display name on send,
-        // but we can set it in the message object for clients that honor it
-        message.from = { emailAddress: { name: displayName, address: '' } };
-      }
 
       const sentFrom = Date.now();
       const result = await msGraphWrite('POST', 'me/sendMail', { message }, agentId, agentName, 'outlook_send', {

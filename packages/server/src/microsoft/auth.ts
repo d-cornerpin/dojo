@@ -137,13 +137,6 @@ export function isAnyMicrosoftAccountConnected(slot: AccountSlot): boolean {
   return listMicrosoftAccounts(slot).some(a => a.connected);
 }
 
-export function isMsServiceEnabledForKind(
-  slot: AccountSlot,
-  service: keyof MicrosoftWorkspaceConfig['enabledServices'],
-): boolean {
-  return listMicrosoftAccounts(slot).some(a => a.connected && parseServices(a.enabledServices)[service]);
-}
-
 /**
  * Every service-enabled flag for a kind from ONE account-list read (mirrors getGoogleServiceFlagsForKind),
  * so getFilteredTools does not scan the account list once per tool.

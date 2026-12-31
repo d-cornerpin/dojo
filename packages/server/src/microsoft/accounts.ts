@@ -32,7 +32,6 @@ export interface MicrosoftAccount {
   accessToken: string | null;
   refreshToken: string | null;
   tokenExpiresAt: number | null;
-  grantedScopes: string | null;
   enabledServices: string | null;
   watchEmail: boolean;
   sendEmail: boolean;
@@ -52,7 +51,6 @@ interface MicrosoftAccountRow {
   access_token: string | null;
   refresh_token: string | null;
   token_expires_at: number | null;
-  granted_scopes: string | null;
   enabled_services: string | null;
   watch_email: number;
   send_email: number;
@@ -74,7 +72,6 @@ function rowToAccount(r: MicrosoftAccountRow): MicrosoftAccount {
     accessToken: openSecretColumn(r.access_token, 'microsoft_accounts.access_token'),
     refreshToken: openSecretColumn(r.refresh_token, 'microsoft_accounts.refresh_token'),
     tokenExpiresAt: r.token_expires_at,
-    grantedScopes: r.granted_scopes,
     enabledServices: r.enabled_services,
     watchEmail: r.watch_email === 1,
     sendEmail: r.send_email === 1,
@@ -196,7 +193,6 @@ export interface NewMicrosoftAccount {
   accessToken?: string | null;
   refreshToken?: string | null;
   tokenExpiresAt?: number | null;
-  grantedScopes?: string | null;
   enabledServices?: string | null;
   watchEmail?: boolean;
   sendEmail?: boolean;
@@ -215,8 +211,8 @@ export function insertMicrosoftAccount(acc: NewMicrosoftAccount): MicrosoftAccou
   db.prepare(`
     INSERT INTO microsoft_accounts
       (id, kind, position, email, account_type, enabled, connected, access_token, refresh_token,
-       token_expires_at, granted_scopes, enabled_services, watch_email, send_email, last_verified_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       token_expires_at, enabled_services, watch_email, send_email, last_verified_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id, acc.kind, position, acc.email ?? null, acc.accountType ?? null,
     acc.enabled === false ? 0 : 1,
@@ -224,7 +220,7 @@ export function insertMicrosoftAccount(acc: NewMicrosoftAccount): MicrosoftAccou
     // Encode point 1 of 2 (the other is ENCODE): the INSERT column list.
     sealSecretColumn(acc.accessToken ?? null), sealSecretColumn(acc.refreshToken ?? null),
     acc.tokenExpiresAt ?? null,
-    acc.grantedScopes ?? null, acc.enabledServices ?? null,
+    acc.enabledServices ?? null,
     acc.watchEmail ? 1 : 0, acc.sendEmail ? 1 : 0, acc.lastVerifiedAt ?? null,
   );
   bumpToolConfigGeneration(); // connect/add widens the tool surface
@@ -241,7 +237,7 @@ function nextPosition(kind: MicrosoftAccountKind): number {
 const COLUMN: Record<string, string> = {
   email: 'email', accountType: 'account_type', enabled: 'enabled', connected: 'connected',
   accessToken: 'access_token', refreshToken: 'refresh_token',
-  tokenExpiresAt: 'token_expires_at', grantedScopes: 'granted_scopes',
+  tokenExpiresAt: 'token_expires_at',
   enabledServices: 'enabled_services', watchEmail: 'watch_email',
   sendEmail: 'send_email', lastVerifiedAt: 'last_verified_at',
   graphUserId: 'graph_user_id', tenantId: 'tenant_id',
@@ -254,7 +250,7 @@ const ENCODE: Record<string, (v: unknown) => unknown> = {
   // Encode point 2 of 2: the partial-update map (no `?? null`, see above).
   accessToken: v => sealSecretColumn(v as string | null),
   refreshToken: v => sealSecretColumn(v as string | null),
-  tokenExpiresAt: v => v, grantedScopes: v => v,
+  tokenExpiresAt: v => v,
   enabledServices: v => v, watchEmail: v => (v ? 1 : 0),
   sendEmail: v => (v ? 1 : 0), lastVerifiedAt: v => v,
   graphUserId: v => v, tenantId: v => v,
@@ -312,7 +308,6 @@ export function seedMicrosoftAccountsFromConfig(): void {
       accessToken,
       refreshToken,
       tokenExpiresAt: expRaw ? parseInt(expRaw, 10) : null,
-      grantedScopes: getConfigValue(`${p}granted_scopes`),
       enabledServices: getConfigValue(`${p}enabled_services`),
       watchEmail: watchRaw !== null ? watchRaw === 'true' : kind === 'agent',
       sendEmail: sendRaw !== null ? sendRaw === 'true' : kind === 'agent',
