@@ -21,7 +21,7 @@ import { turnStamp } from '../agent/turn-context.js';
 import type { WorkEventKind } from './event-kinds.js';
 import { noSuchWorkDetail, noteUnsettled } from './outcome.js';
 import { retireObligationMemory } from './obligation-memory.js';
-import { notifyPieceEnded, notifyRequestAnswered, notifyTaskEnded } from './task-ended.js';
+import { notifyCalledOff, notifyPieceEnded, notifyRequestAnswered, notifyTaskEnded } from './task-ended.js';
 import { TERMINAL_STATES, isTerminal } from './terminal-states.js';
 import type { TransitionApplied, WorkOutcome } from './outcome.js';
 import { heldByOwnerSql, taskScope } from './tracker-view.js';
@@ -262,11 +262,8 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     }
     // Called off (not given up by the engine, which keeps the late road): the work under it stops with it.
     const calledOff = ends && input.to === 'abandoned' && input.by !== 'scheduler';
-    if (calledOff && (row.kind === 'ask' || row.root_kind === 'a2a_thread')) {
-      afterCommit(() => void import('../agent/a2a-transport.js')
-        .then((m) => m.endTheWorkUnder(workId, input.by === 'owner', actorId))
-        .catch((err: unknown) => logger.warn('the work under an ended request was not ended', { workId, error: String(err) })));
-    }
+    // Told before the row moves: who is working on it is read while its turn's marks and the row itself still stand.
+    if (calledOff && (row.kind === 'ask' || (row.kind === 'task' && row.root_kind !== OWNER_TASK))) notifyCalledOff(workId, input.by === 'owner', actorId);
 
     db.prepare(
       `UPDATE work SET

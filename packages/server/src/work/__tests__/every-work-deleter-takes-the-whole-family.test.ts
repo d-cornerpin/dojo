@@ -16,12 +16,7 @@
 //   a technique on the row  a technique whose `build_project_id` names the doomed row
 //   a technique on a child  the same, naming one of the doomed row's children
 //
-// The grandchild shape was known and patched AT ONE CALLER: `gateway/routes/tracker.ts`'s
-// project route calls `deleteOccurrencesOf` first, and its own comment says the deleter is
-// broken and logs it as a defect. A hole plugged at one of five callers is still a hole, and
-// the technique shape is plugged at NONE of them — which matters because a technique is
-// built BY a project, so the reference is the normal case for that table rather than an
-// exotic one.
+// A technique is built BY a project, so that reference is the normal case for its table.
 //
 // ── WHY THE FIX IS THE SHARED LIST, NOT THREE MORE STATEMENTS ──
 // `work/work-refs.ts` already exists for exactly this, and its header already records that
@@ -123,7 +118,6 @@ vi.mock('../../logger.js', () => {
 import { runMigrations } from '../../db/migrations.js';
 import { deleteTrackerRow } from '../call-off.js';
 import { deleteAllWorkForAgent } from '../purge-sweep.js';
-import { deleteOccurrencesOf } from '../occurrences.js';
 import { OCCURRENCE_KIND } from '../event-kinds.js';
 
 const db = (): Database.Database => mockDb.current!;
@@ -158,7 +152,6 @@ function referencesIntoWork(): WorkRef[] {
 
 /** Every deleter file, and the function this file drives to prove it. */
 const DRIVERS: Record<string, string> = {
-  'work/occurrences.ts': 'deleteOccurrencesOf',
   'work/purge-sweep.ts': 'deleteAllWorkForAgent',
   'work/call-off.ts': 'deleteTrackerRow',
 };
@@ -306,7 +299,6 @@ describe('every path that deletes a work row is driven', () => {
     const drive: Record<string, () => void> = {
       'work/call-off.ts': () => { deleteTrackerRow('proj'); },
       'work/purge-sweep.ts': () => { deleteAllWorkForAgent('a-doomed'); },
-      'work/occurrences.ts': () => { deleteOccurrencesOf(['task']); },
     };
     // Equality with DRIVERS, so a driver added to the table above cannot be left unrun.
     expect(Object.keys(drive).sort()).toEqual(Object.keys(DRIVERS).sort());

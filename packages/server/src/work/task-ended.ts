@@ -10,6 +10,10 @@ let helperHook: PieceEnded | null = null;
 export function onHelperEnded(fn: PieceEnded): void { helperHook = fn; }
 export function notifyHelperEnded(agentId: string, byOwner: boolean): void { helperHook?.(agentId, byOwner); }
 export function notifyPieceEnded(pieceId: string, byOwner: boolean): void { pieceHook?.(pieceId, byOwner); }
+type CalledOff = (workId: string, byOwner: boolean, actorId: string) => void;
+let calledOffHook: CalledOff | null = null;
+export function onCalledOff(fn: CalledOff): void { calledOffHook = fn; }
+export function notifyCalledOff(workId: string, byOwner: boolean, actorId: string): void { calledOffHook?.(workId, byOwner, actorId); }
 let answeredHook: ((askId: string) => void) | null = null;
 export function onRequestAnswered(fn: (askId: string) => void): void { answeredHook = fn; }
 export function notifyRequestAnswered(askId: string): void { answeredHook?.(askId); }

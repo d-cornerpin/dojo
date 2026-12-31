@@ -23,7 +23,6 @@
 //   * close-once: RC-17's `.changes === 1` token, so a lost race cannot double-advance
 //   * the two orphan sweeps (parent-not-running; assigned agent terminated)
 //   * the fallen path's skipped-run COUNT, which the owner heads-up quotes
-//   * deleting a schedule takes its runs with it
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -47,7 +46,7 @@ import { createWorkTable, seedTrackerTask } from './work-fixture.js';
 import {
   claimOccurrence, settleOccurrence, inFlightOccurrence,
   skipOpenOccurrences, assignOccurrence,
-  sweepOrphanedOccurrences, sweepTerminatedAgentOccurrences, deleteOccurrencesOf,
+  sweepOrphanedOccurrences, sweepTerminatedAgentOccurrences,
 } from '../occurrences.js';
 import { OCCURRENCE_KIND } from '../event-kinds.js';
 import { listOccurrenceRuns, occurrenceRunStatus } from '../occurrence-runs.js';
@@ -337,32 +336,5 @@ describe('requirement preserved: a run status by its run id', () => {
     expect(occurrenceRunStatus('no-such-run')).toBeNull();
     // a SCHEDULE id is not a run id, and must not read as one
     expect(occurrenceRunStatus(W)).toBeNull();
-  });
-});
-
-// ════════════════════════════════════════════════════════════════════════════════
-describe('requirement preserved: deleting a schedule takes its runs with it', () => {
-  it('removes the occurrence rows and their events', () => {
-    seedSchedule(T0);
-    settleOccurrence(fire(1), 'complete', 'del-1', null);
-    fire(2);
-    expect(deleteOccurrencesOf([W])).toBe(2);
-
-    const left = mockDb.current!.prepare(
-      `SELECT COUNT(*) AS n FROM work WHERE kind = ? AND parent_id = ?`,
-    ).get(OCCURRENCE_KIND, W) as { n: number };
-    expect(left.n).toBe(0);
-    const events = mockDb.current!.prepare(
-      `SELECT COUNT(*) AS n FROM work_events WHERE work_id NOT IN (SELECT id FROM work)`,
-    ).get() as { n: number };
-    expect(events.n).toBe(0);
-  });
-
-  it('the schedule itself then deletes without an FK orphan', () => {
-    seedSchedule(T0);
-    fire(1);
-    deleteOccurrencesOf([W]);
-    mockDb.current!.prepare('DELETE FROM work_events WHERE work_id = ?').run(W);
-    expect(() => mockDb.current!.prepare('DELETE FROM work WHERE id = ?').run(W)).not.toThrow();
   });
 });

@@ -9,7 +9,6 @@ import { runItemsLeft, recordRunRemainder, RUN_STATUS_INCOMPLETE, countOf } from
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
-import { clearReferencesToWork } from './work-refs.js';
 import { createLogger } from '../logger.js';
 import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from './event-kinds.js';
 // The fire-time advance and its restore live in `work/next-run.ts` and run inside this file's units.
@@ -289,23 +288,6 @@ export function sweepTerminatedAgentOccurrences(): RunReadyToClose[] {
   return rows.filter((r) => !runServedByOpenTurn(r.occurrence_id)).map((r) => ({
     occurrenceId: r.occurrence_id, taskId: r.task_id, deliveryId: owedRunDelivery(r.occurrence_id), handedIn: false,
   }));
-}
-
-/** Delete the occurrence rows of these schedules and their events (`parent_id` has no cascade). */
-export function deleteOccurrencesOf(workIds: string[]): number {
-  if (workIds.length === 0) return 0;
-  const db = getDb();
-  const ph = workIds.map(() => '?').join(',');
-  let removed = 0;
-  withUnit(() => {
-    const doomed = (db.prepare(`SELECT id FROM work WHERE kind = ? AND parent_id IN (${ph})`)
-      .all(OCCURRENCE_KIND, ...workIds) as Array<{ id: string }>).map(r => r.id);
-    clearReferencesToWork(doomed);
-    removed = db.prepare(
-      `DELETE FROM work WHERE kind = ? AND parent_id IN (${ph})`,
-    ).run(OCCURRENCE_KIND, ...workIds).changes;
-  });
-  return removed;
 }
 
 /** The occurrence this schedule has in flight, if any: a crashed fire leaves exactly this row behind. */
