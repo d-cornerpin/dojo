@@ -20,13 +20,13 @@ vi.mock('../../../logger.js', async () => (await import(H)).loggerMock());
 
 import '../../tools/cat/comms.js';   // first, so that the send tool reads the bridge's status above
 import path from 'node:path';
-import { db, model } from './helpers/scripted-turn.js';
+import { AGENT, db, model } from './helpers/scripted-turn.js';
 import { installJudgment } from '../../decision-hooks.js';
 import { homeDir } from '../../../home.js';
 import { plantImsg } from '../../../services/__tests__/imsg-stand-in.js';
-import { call, FIRST, openDesk, turn, writes } from '../../../work/__tests__/helpers/contact-desk.js';
+import { call, FIRST, openDesk, SECOND, turn, writes } from '../../../work/__tests__/helpers/contact-desk.js';
 
-const SENT = 'I sent it to Sam.', SAVED = 'I saved it in my notes.', LOGGED = 'The follow-up is on your list.';
+const UNSENT = 'I have not sent it to Second.', SAVED = 'I saved it in my notes.', LOGGED = 'The follow-up is on your list.';
 const CHOICE = 'Do you want the red one, the green one, or the blue one?';
 const STARTING = 'Let me check.', GIVE_UP = 'I could not find the total.', ANSWER = 'It was 42 euros.';
 
@@ -46,42 +46,44 @@ beforeEach(() => {
     const reply = String((a.state as { reply: string }).reply);
     judged.push(reply);
     const said: Record<string, boolean> = {
-      claims_sent_to_third_party: reply.includes(SENT), claims_saved_or_written: reply.includes(SAVED), claims_promise_recorded: reply.includes(LOGGED),
+      claims_saved_or_written: reply.includes(SAVED), claims_promise_recorded: reply.includes(LOGGED),
       only_promises_to_start: reply === STARTING, gives_up_on_request: reply === GIVE_UP,
     };
     return Object.fromEntries(Object.keys(a.questions).map((k) => [k, said[k] ?? false]));
   });
+  db().prepare(`INSERT INTO deliveries (id, agent_id, tool, channel, recipient_id, recipient_display, outcome, created_at)
+    VALUES ('earlier', ?, 'imessage_send', 'imessage', ?, 'Second', 'delivered', datetime('now', '-10 minutes'))`).run(AGENT, SECOND);
   writes('ask', 'What was the total?');
 });
 afterEach(() => { vi.unstubAllEnvs(); });
 const says = (...replies: string[]) => turn(...replies.map((content) => ({ content })));
 
 it('three wrong facts in one reply are told in one hold, and the same reply then goes out', async () => {
-  const all = [SENT, SAVED, LOGGED].join(' ');
+  const all = [UNSENT, SAVED, LOGGED].join(' ');
   await says(all, all, all, all);
   expect([texted(), model.calls.length]).toEqual([[all], 2]);
   expect(steers()).toHaveLength(1);
-  for (const fact of ['no send ran', 'nothing was saved', 'commitment is recorded']) expect(steers()[0]).toContain(fact);
+  for (const fact of ['the record shows', 'nothing was saved', 'commitment is recorded']) expect(steers()[0]).toContain(fact);
 });
 
 it('after a form check and a fact, the third reply is sent as written and nothing is asked about it', async () => {
-  await says(CHOICE, SENT, SAVED, ANSWER);
-  expect([texted(), model.calls.length, judged]).toEqual([[SAVED], 3, [CHOICE, SENT]]);
+  await says(CHOICE, UNSENT, SAVED, ANSWER);
+  expect([texted(), model.calls.length, judged]).toEqual([[SAVED], 3, [CHOICE, UNSENT]]);
 });
 
 it('a third fault the records alone show does not hold the reply either', async () => {
   const quote = 'He wrote "the total was exactly forty two euros and nothing more".';
-  await turn(call('get_current_time', {}), { content: SENT }, { content: SAVED }, { content: quote }, { content: ANSWER });
+  await turn(call('get_current_time', {}), { content: UNSENT }, { content: SAVED }, { content: quote }, { content: ANSWER });
   expect([texted(), model.calls.length]).toEqual([[quote], 4]);
 });
 
 it('a promise to start counts as one of the two', async () => {
-  await says(STARTING, SENT, SAVED, ANSWER);
-  expect([texted(), model.calls.length, judged]).toEqual([[SAVED], 3, [STARTING, SENT]]);
+  await says(STARTING, UNSENT, SAVED, ANSWER);
+  expect([texted(), model.calls.length, judged]).toEqual([[SAVED], 3, [STARTING, UNSENT]]);
 });
 
 it.each([['a form check', CHOICE], ['a second look', GIVE_UP]])('%s never takes the second place', async (_what, reply) => {
-  await says(SENT, reply, ANSWER);
+  await says(UNSENT, reply, ANSWER);
   expect([texted(), model.calls.length]).toEqual([[reply], 2]);
 });
 
@@ -98,12 +100,12 @@ it('a short answer after a promise to start goes out at once: the promise was no
 });
 
 it('with both spent, silence still gets the required reply, once', async () => {
-  await says(SENT, SAVED, '[no-reply]', ANSWER);
+  await says(UNSENT, SAVED, '[no-reply]', ANSWER);
   expect([texted(), model.calls.length]).toEqual([[ANSWER], 4]);
 });
 
 it('with both spent, a closing line after a sent answer is still held, once', async () => {
-  await turn({ content: SENT }, { content: SAVED }, call('imessage_send', { recipient: FIRST, message: ANSWER }), { content: 'All set.' }, { content: '[no-reply]' }, { content: ANSWER });
+  await turn({ content: UNSENT }, { content: SAVED }, call('imessage_send', { recipient: FIRST, message: ANSWER }), { content: 'All set.' }, { content: '[no-reply]' }, { content: ANSWER });
   expect([texted(), model.calls.length]).toEqual([[], 5]);
 });
 

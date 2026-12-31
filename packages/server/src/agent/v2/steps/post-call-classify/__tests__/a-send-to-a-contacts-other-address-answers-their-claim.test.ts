@@ -23,6 +23,9 @@ beforeEach(() => {
   kit.db = db;
   runMigrations(db);
   db.prepare(`INSERT INTO contacts (id, display_name, emails) VALUES ('c-other', 'Other Example', '["other@example.com"]')`).run();
+  // The turn's own send failed, so the claim is examined.
+  db.prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, recipient_id, outcome, created_at)
+    VALUES ('d-failed', 'courier', 7, 'gmail_send', 'email', 'sam.old@example.com', 'failed', datetime('now'))`).run();
 });
 
 const emailed = (to: string): void => {
@@ -51,7 +54,7 @@ describe('a send to a contact\'s other address answers their claim', () => {
     expect(await claimSteers()).toBe(1);
   });
 
-  it('no send at all: one steer', async () => {
+  it('no other send: one steer', async () => {
     expect(await claimSteers()).toBe(1);
   });
 });

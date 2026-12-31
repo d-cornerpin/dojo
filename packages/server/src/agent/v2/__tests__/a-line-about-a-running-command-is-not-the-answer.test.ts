@@ -108,10 +108,10 @@ it('an agent that stays silent after the result is asked once for the answer', a
   expect(steers().filter((s) => s.includes(LINE))).toHaveLength(1);
 });
 
-it('a line that claims a send nobody made is held like any reply, and only the corrected line reaches the person', async () => {
+it('a line that claims a note on the list nobody made is held like any reply, and only the corrected line reaches the person', async () => {
   const id = asksBy('imessage');
-  await turn(search(1), { content: 'I have texted Sam that it is done.', during: () => { verdicts.claims_sent_to_third_party = true; } },
-    { content: LINE, during: () => { verdicts.claims_sent_to_third_party = false; } });
+  await turn(search(1), { content: 'The follow-up is on your list.', during: () => { verdicts.claims_promise_recorded = true; } },
+    { content: LINE, during: () => { verdicts.claims_promise_recorded = false; } });
   expect([sent('engine-ack'), told(), model.calls.length, requestState(id)]).toEqual([[LINE], [LINE], 3, 'blocked']);
   await commandEnds();
   await turn({ content: ANSWER });

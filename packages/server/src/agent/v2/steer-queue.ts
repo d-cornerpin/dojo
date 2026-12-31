@@ -26,7 +26,7 @@ export interface SteerFloorSpec {
 /** Bands: 10s truth guards, 20s silence floors (a human is waiting), 40s loop health, 60s continuity,
  *  70s bookkeeping, 90s advice (never blocks). */
 export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
-  { id: 'ungrounded-claim',      priority: 10, hold: 'fact', why: 'reply claims a delivery no send tool made' },
+  { id: 'ungrounded-claim',      priority: 10, hold: 'fact', why: 'reply claims a send, and a send of this turn did not land' },
   { id: 'delivery-denial',       priority: 11, hold: 'fact', why: 'reply denies a send the receipt ledger recorded' },
   { id: 'failed-save-claim',     priority: 12, hold: 'fact', why: 'reply may claim a save or a file write that failed this turn' },
   { id: 'uncommitted-promise',   priority: 13, hold: 'fact', why: 'reply says the promise is recorded and the work ledger holds nothing' },

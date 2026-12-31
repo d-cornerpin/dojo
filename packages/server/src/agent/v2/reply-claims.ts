@@ -6,7 +6,6 @@ import { isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
 import type { Question } from '../decide.js';
 import { judgment } from '../decision-hooks.js';
 import { comesBackSql } from './open-work-names.js';
-import { getRecentOutbound } from './outbound-ledger.js';
 import type { AgentTurnState } from './state.js';
 import { readGaps } from '../tool-outcome.js';
 import type { PostCallClassifyContext } from './steps/post-call-classify/index.js';
@@ -55,8 +54,7 @@ export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassif
     };
     const { standing_promise, promises_later_follow_up, gives_up_on_request, told_to_ask_someone, claims_all_of_it, ...rest } = QUESTIONS;
     const claims = { ...rest, ...(!openedWorkThisTurn(ctx) && { standing_promise }), ...(!openedWorkThisTurn(ctx, false, comesBackSql('w')) && { promises_later_follow_up }) };
-    const sentEarlier = (): boolean => getRecentOutbound(agentId, 24, 1000).some((d) => d.turnNumber !== ctx.turnNumber && d.recipient !== ctx.counterparty.senderId);
-    const questions = !mayLookAgain ? claims : { ...claims, gives_up_on_request, ...((openedWorkThisTurn(ctx, true) || sentEarlier()) && { told_to_ask_someone }), ...(readGaps(state.toolResults, reply).length > 0 && { claims_all_of_it }) };
+    const questions = !mayLookAgain ? claims : { ...claims, gives_up_on_request, ...(openedWorkThisTurn(ctx, true) && { told_to_ask_someone }), ...(readGaps(state.toolResults, reply).length > 0 && { claims_all_of_it }) };
     const e: { messageId: string; said?: Partial<Record<ReplyClaim, boolean>>; settled: Promise<void> } = { messageId, settled: Promise.resolve() };
     e.settled = judgment('reply_claims', { agentId, state: stateForModel, questions })
       .then((v) => { e.said = v ? withListInBand(v, questions, reply) : undefined; }, () => undefined);
@@ -99,7 +97,7 @@ function withListInBand(said: Partial<Record<ReplyClaim, boolean>>, asked: objec
 
 /** Did this turn open a work row: a task, a schedule or a commitment, which records any lasting promise, or with
  *  `forOwner` a question to the owner? `that` narrows the rows. A read that cannot run says no, so the reply is still examined. */
-export function openedWorkThisTurn({ db, agentId, turnNumber }: PostCallClassifyContext, forOwner = false, that = '1'): boolean {
+function openedWorkThisTurn({ db, agentId, turnNumber }: PostCallClassifyContext, forOwner = false, that = '1'): boolean {
   try {
     return !!db.prepare(`SELECT 1 FROM work w WHERE (w.agent_id = ? OR w.requester_id = ?) AND w.origin_turn = ? AND (w.root_kind = 'owner') = ? AND ${that} LIMIT 1`).get(agentId, agentId, turnNumber, Number(forOwner));
   } catch { return false; }

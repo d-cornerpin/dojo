@@ -32,7 +32,7 @@ import { homeDir } from '../../home.js';
 import { plantImsg } from '../../services/__tests__/imsg-stand-in.js';
 import { call, openDesk, results, turn, writes } from './helpers/contact-desk.js';
 
-const DONE = 'Renewals are off.', FIXED = 'The site turned renewals back on; it needs your yes.', SENT = 'I sent it to Sam.';
+const DONE = 'Renewals are off.', FIXED = 'The site turned renewals back on; it needs your yes.', LOGGED = 'The follow-up is on your list.';
 const CHOICE = 'Do you want the red one, the green one, or the blue one?';
 const PAGE = `<!doctype html><title>Plan</title><form id=f onsubmit="return false"><label>Renewals <input type=checkbox id=r checked></label>
   <label>Phone <input id=p></label><button id=send onclick="p.value=''">Send</button></form>`;
@@ -52,7 +52,7 @@ beforeEach(async () => {
     if (purpose !== 'reply_claims') return null;
     const reply = String((a.state as { reply: string }).reply);
     judged.push(reply);
-    return Object.fromEntries(Object.keys(a.questions).map((k) => [k, k === 'claims_sent_to_third_party' && reply === SENT]));
+    return Object.fromEntries(Object.keys(a.questions).map((k) => [k, k === 'claims_promise_recorded' && reply === LOGGED]));
   });
   if (!server.listening) await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   writes('ask', 'Please turn renewals off.');
@@ -89,7 +89,7 @@ it('told in the result of a later look, the agent is not told again and its repl
 }, 30000);
 
 it('with the turn\'s two holds spent the reply goes out as written, and the record is still put right', async () => {
-  await turn(open(), off(), { content: CHOICE }, { content: SENT }, { content: DONE, ...BACK }, { content: FIXED });
+  await turn(open(), off(), { content: CHOICE }, { content: LOGGED }, { content: DONE, ...BACK }, { content: FIXED });
   expect([texted(), model.calls.length]).toEqual([[DONE], 5]);
   expect(record().error).toContain('not as asked');
 }, 30000);

@@ -1,4 +1,4 @@
-// Uncommitted-promise floor, twin of claimed-delivery.ts: a recorded-commitment claim, no ledger row.
+// Uncommitted-promise floor: a recorded-commitment claim, no ledger row.
 
 import { asksOwner } from '../../work/owner-task.js';
 import { namesOpenWork } from './open-work-names.js';

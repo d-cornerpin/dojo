@@ -21,6 +21,9 @@ beforeEach(() => {
   kit.db = db;
   runMigrations(db);
   db.prepare("INSERT INTO agents (id, name) VALUES ('courier', 'Courier')").run();
+  // The turn's own send failed, so the claim is examined.
+  db.prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, recipient_id, outcome, created_at)
+    VALUES ('d-failed', 'courier', 7, 'gmail_send', 'email', NULL, 'failed', datetime('now'))`).run();
 });
 
 const event = (guests: string | null, tool = 'calendar_create'): void => {

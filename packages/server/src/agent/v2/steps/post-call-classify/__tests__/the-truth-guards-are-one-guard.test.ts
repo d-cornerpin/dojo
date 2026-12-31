@@ -31,7 +31,7 @@ import { TRUTH_GUARDS } from '../reply-floors.js';
 describe('§2 the declared predicates, ordered by the declared table', () => {
   it('the set is exactly the truth guards, in the truth band', () => {
     expect(TRUTH_GUARDS.map((g) => g.floor)).toEqual([
-      'ungrounded-claim',     // 10 — a delivery no send tool made
+      'ungrounded-claim',     // 10: a claimed send whose send of this turn failed
       'delivery-denial',      // 11 — a denial the receipt ledger contradicts
       'failed-save-claim',    // 12 — a save every vault call rejected
       'uncommitted-promise',  // 13 — a recorded commitment the work ledger does not hold
