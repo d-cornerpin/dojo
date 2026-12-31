@@ -24,6 +24,9 @@ beforeEach(() => {
   kit.db = db;
   runMigrations(db);
   db.prepare("INSERT INTO google_accounts (id, kind, position, email, connected) VALUES ('g-user', 'user', 0, 'owner@example.com', 1)").run();
+  // The turn's own send failed, so the claim is examined.
+  db.prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, recipient_id, outcome, created_at)
+    VALUES ('d-failed', 'courier', 7, 'gmail_send', 'email', 'sam@example.com', 'failed', datetime('now'))`).run();
 });
 
 const emailed = (to: string): void => {
@@ -40,7 +43,7 @@ describe('an email to the owner answers "I emailed you"', () => {
     expect(await claimSteers(fromOwner)).toBe(0);
   });
 
-  it('the owner on iMessage and no send: one steer', async () => {
+  it('the owner on iMessage and no other send: one steer', async () => {
     modelSays({ claims_sent_to_counterparty: true });
     expect(await claimSteers(fromOwner)).toBe(1);
   });

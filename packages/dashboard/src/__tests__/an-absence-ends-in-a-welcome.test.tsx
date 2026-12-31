@@ -1,4 +1,4 @@
-import { fireEvent, type RenderResult } from '@testing-library/react';
+import { fireEvent, waitFor, type RenderResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 
@@ -30,7 +30,7 @@ it('comes at the first sign after ten minutes without one, and not before', asyn
   expect(welcome()).toBeNull();
   later(10);
   await sign();
-  expect(welcome()).toBeTruthy();
+  await waitFor(() => expect(welcome()).toBeTruthy());
 });
 
 it('stays away from a draft, and what came is greeted another time', async () => {

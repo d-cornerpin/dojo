@@ -11,7 +11,7 @@ import { thinkTagSplitter, type Split } from './think-tags.js';
 import { isContextOverflowError } from './context-overflow.js';
 import { AgentError } from './errors.js';
 import { apiRootIsBareHost, contractForModel, contractForModelId, type ModelContract } from './model-contract.js';
-import { getModelCapabilities } from '../services/capabilities.js';
+import { getModelCapabilities, lacksCapability } from '../services/capabilities.js';
 import { classifyProviderError, classifyProviderErrorText, isRetryableProviderClass } from './provider-error.js';
 import {
   resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, doomGuardApplies,
@@ -36,7 +36,7 @@ import { recordProviderSuccess } from '../gateway/routes/services.js';
 import { settleFailedCall, recordCutCallCost, recordFailedCall } from './failed-call.js';
 import { broadcast } from '../gateway/ws.js';
 // The abort registry's two doors. shared-state.ts imports nothing but the logger: leaf edge, no cycle.
-import { isStopFenced, registerAbortable, releaseAbortable, type AbortScope } from './shared-state.js';
+import { abortInFlight, activeAbortControllers, isStopFenced, registerAbortable, releaseAbortable, type AbortScope } from './shared-state.js';
 // The turn's bag: the door records which model the turn's own call really dialled.
 import { turnContext } from './turn-context.js';
 import { redirectToAFreeModel } from './budget-redirect.js';
@@ -241,6 +241,8 @@ const REPLY_TOOL = {
 export interface ModelCallResult {
   content: string;
   toolCalls: ToolCall[];
+  /** How many calls the answer asked for, when `toolCalls` was cut to what one answer may hold. */
+  callsAsked?: number;
   inputTokens: number;
   outputTokens: number;
   stopReason: string | null;
@@ -721,7 +723,7 @@ export async function buildNativeOllamaMessages(
 
 /** The tools a request carries: two-phase loading sends only always-loaded and session-loaded tools. A model whose
  *  known abilities lack tools reads them in its instructions (`toolsByText`); else they travel as function tools. */
-async function requestTools(agentId: string, tools: boolean, capabilities: string[]): Promise<{
+async function requestTools(agentId: string, tools: boolean, modelId: string): Promise<{
   filtered: ToolDefinition[];
   toolsByText: boolean;
   wireTools: Array<{ type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }> | undefined;
@@ -731,7 +733,7 @@ async function requestTools(agentId: string, tools: boolean, capabilities: strin
     const { filterToolsForApiCall, getAgentAlwaysLoadedTools } = await import('../tools/tool-docs.js');
     filtered = filterToolsForApiCall(agentId, getFilteredTools(agentId), getAgentAlwaysLoadedTools(agentId));
   }
-  const toolsByText = tools && capabilities.length > 0 && !capabilities.includes('tools');
+  const toolsByText = tools && lacksCapability(modelId, 'tools');
   const wireTools = !toolsByText && filtered.length > 0
     ? filtered.map(t => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.input_schema as Record<string, unknown> } }))
     : undefined;
@@ -746,7 +748,7 @@ async function callOllamaModel(
   const baseUrl = (modelInfo.providerBaseUrl ?? 'http://localhost:11434').replace(/\/+$/, '');
   const ollamaModelName = modelInfo.apiModelId;
 
-  const { filtered, toolsByText, wireTools: nativeTools } = await requestTools(agentId, tools, modelInfo.capabilities);
+  const { filtered, toolsByText, wireTools: nativeTools } = await requestTools(agentId, tools, modelId);
   const nativeMessages = await buildNativeOllamaMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId);
 
   // One resolver, `resolveNumCtx`, shared by the wire and the engine's context budget; see its doc.
@@ -784,7 +786,9 @@ async function callOllamaModel(
   const dialOutputCap = dial ? Math.max(utilityOutputCap(dial, params.utilityTargetTokens), Math.min(params.outputRoomAsk ?? 0, dialRoom)) : null;
   const dialNumCtxInput = dial ? { ...dialShown, outputTokens: dialOutputCap ?? dial.maxOutputTokens } : null;
   // The resident writer keeps one window, the room set aside for it, so a call of another length does not reload it.
-  const writerRoom = pinned && modelId === standardModelRowId('writer') ? await (await import('../services/dojo-working-memory.js')).writerReservedWindowTokens(effectiveNumCtx ?? null) : 0;
+  const writer = pinned && modelId === standardModelRowId('writer') ? await import('../services/dojo-working-memory.js') : null;
+  const assigned = writer?.writerAssignedSummaries();
+  const writerRoom = writer ? await writer.writerReservedWindowTokens(effectiveNumCtx ?? null, assigned) : 0;
   const dialNumCtx = dialNumCtxInput ? Math.max(utilityNumCtx(dialNumCtxInput), writerRoom) : null;
 
   const requestBody: Record<string, unknown> = {
@@ -794,8 +798,8 @@ async function callOllamaModel(
     // `think` follows the per-model toggle, only for a model that can think: Ollama refuses it for any other.
     // A UTILITY DIAL NEVER THINKS: inherited, the agent-turn toggle can eat the whole output budget.
     think: !dial && modelInfo.thinkingEnabled && modelInfo.capabilities.includes('thinking'),
-    // An engine job on the Dojo's own resident writer stays loaded and takes no lock slot.
-    ...(pinned ? { keep_alive: -1 } : {}),
+    // The pinned lock path is independent of how long Ollama keeps the model.
+    ...(pinned ? { keep_alive: writer?.writerKeepAlive(assigned) ?? -1 } : {}),
   };
   if (nativeTools && nativeTools.length > 0) {
     requestBody.tools = nativeTools;
@@ -862,10 +866,7 @@ async function callOllamaModel(
   // THE WAIT BOUND IS THE NUMBER THE OCCUPANT IS ENTITLED TO: the lock gets the identical number
   // the watchdog arms below, so a queued call is never rejected at 90s while the holder gets 300s.
   await refuseUncheckedAtFirstLoad(modelId);   // a model picked while it could not be sized is judged now
-  // In the line for the model, a person's turn goes before background work; a condense or an ask title is that too.
-  const person = typeof turnContext(agentId)?.convKey === 'string' && params.abortScope !== 'background'
-    && params.purpose !== 'memory_summarize' && params.purpose !== 'ask_title';
-  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned, params.abortSignal, person);
+  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned, params.abortSignal, aPersonWaits(params));
 
   const startTime = Date.now();
 
@@ -1456,7 +1457,7 @@ async function callOpenAIModel(
   // Which knobs a provider needs is the contract's business, not a name check.
   const contract = contractForModel(modelInfo);
 
-  const { filtered, toolsByText, wireTools: openaiTools } = await requestTools(agentId, tools, modelInfo.capabilities);
+  const { filtered, toolsByText, wireTools: openaiTools } = await requestTools(agentId, tools, modelId);
   const openaiMessages = await buildOpenAIMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId, contract, params.stableUntil);
 
   // No front-trimmer: NEVER EXCEED THE PROVIDER'S WINDOW; upstream (allocator + assembly) enforces it.
@@ -1861,7 +1862,7 @@ async function callAnthropicSdkModel(
 
   const { callAnthropicViaSdk, AgentSdkVisionUnsupportedError, AgentSdkPatienceExceededError } = await import('../providers/anthropic-sdk.js');
 
-  const { filtered: toolDefs } = await requestTools(agentId, tools, modelInfo.capabilities);
+  const { filtered: toolDefs } = await requestTools(agentId, tools, modelId);
 
   // All transports obey `resolveStreamPatience`; a hung call must not hold the compaction lock.
   // `query()` yields a message per chunk, so both bounds apply as inter-read gaps.
@@ -2073,6 +2074,10 @@ function wellFormed<T>(value: T): T {
   return { ...value, ...Object.fromEntries(Object.entries(value).map(([key, v]) => [key, wellFormed(v)])) };
 }
 
+/** A person's turn goes before background work; a condense or an ask title is that too. */
+const aPersonWaits = (p: ModelCallParams): boolean => typeof turnContext(p.agentId)?.convKey === 'string'
+  && (p.abortScope ?? 'turn') === 'turn' && p.purpose !== 'memory_summarize' && p.purpose !== 'ask_title';
+
 async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   const { agentId, modelId, tools = true, onChunk, routerTier, purpose } = params;
   let { messages, systemPrompt } = params;
@@ -2139,6 +2144,10 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       code: 'BUDGET_EXCEEDED',
       retryable: false,
     });
+  }
+
+  if (aPersonWaits(params) && doomGuardApplies(modelInfo)) {
+    for (const id of [...activeAbortControllers.keys()]) abortInFlight(id, 'a person waits', { scope: 'spare' });
   }
 
   if (modelInfo.providerType === 'ollama') {

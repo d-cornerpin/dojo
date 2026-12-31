@@ -1,8 +1,8 @@
 // Refreshes Anthropic / OpenAI / DeepSeek model pricing from LiteLLM's community price index (those providers'
-// APIs expose none): fetches `model_prices_and_context_window.json` on boot, matches DB rows by api_model_id and
+// APIs expose none): fetches `model_prices_and_context_window.json`, matches DB rows by api_model_id and
 // COALESCE-updates pricing in place. Per-token costs are multiplied by 1e6 to land in $/M-tokens.
-// Run status is persisted to the config table for the Costs page; boot fires this in the background and
-// users can also trigger it on demand.
+// Run status is persisted to the config table for the Costs page; the server runs it at start and daily
+// and users can also trigger it on demand.
 
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';

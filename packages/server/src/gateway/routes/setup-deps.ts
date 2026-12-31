@@ -24,6 +24,7 @@ import { getOllamaModelInfo } from '../../services/ollama.js';
 import { refuseAgentModel, refuseNonChatModel, refuseSmallMainModel } from '../../agent/main-model-floor.js';
 import { localModelFit } from '../../agent/local-model-fit.js';
 import { setAgentModel } from '../../agent/model-switch.js';
+import { macPermission } from '../../agent/mac/helper.js';
 // A create/rename name must not mint a second agent the case-insensitive lookup cannot tell apart.
 import { caseVariantClash, caseVariantClashMessage } from '../../agent/tool-helpers.js';
 
@@ -59,12 +60,13 @@ function cmdOutput(cmd: string, timeout = 5000): string {
 
 // Dependencies
 
+const OLLAMA_SILENT = 'Ollama did not answer. Start Ollama on this Mac, then try again.';
+
 // GET /deps/check: check all dependencies
 setupDepsRouter.get('/deps/check', async (c) => {
   const nodeVersion = cmdOutput('node --version');
   const hasBrew = cmdExists('brew');
   const hasOllama = cmdExists('ollama');
-  const hasCli = cmdExists('cliclick');
 
   // Check Ollama running
   let ollamaRunning = false;
@@ -95,7 +97,6 @@ setupDepsRouter.get('/deps/check', async (c) => {
       node: { installed: true, version: nodeVersion },
       brew: { installed: hasBrew },
       ollama: { installed: hasOllama, running: ollamaRunning },
-      cliclick: { installed: hasCli },
       playwright: { installed: hasPlaywright },
       nomic: { installed: hasNomic },
     },
@@ -131,11 +132,6 @@ setupDepsRouter.post('/deps/install/:dep', async (c) => {
           return c.json({ ok: true, data: { running: false, message: 'Starting...' } });
         }
       }
-      case 'cliclick': {
-        if (!cmdExists('brew')) return c.json({ ok: false, error: 'Homebrew required' }, 400);
-        await installIdleBounded('brew install cliclick');
-        return c.json({ ok: true, data: { installed: true } });
-      }
       case 'cloudflared': {
         if (!cmdExists('brew')) return c.json({ ok: false, error: 'Homebrew required' }, 400);
         await installIdleBounded('brew install cloudflare/cloudflare/cloudflared');
@@ -154,9 +150,7 @@ setupDepsRouter.post('/deps/install/:dep', async (c) => {
         return c.json({ ok: false, error: `Unknown dependency: ${dep}` }, 400);
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error(`Failed to install ${dep}`, { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'That could not be installed. Check the internet connection, then try again.' });
   }
 });
 
@@ -170,7 +164,7 @@ setupDepsRouter.get('/ollama/models', async (c) => {
     const data = await resp.json() as { models?: Array<{ name: string; size: number; details?: { parameter_size?: string } }> };
     return c.json({ ok: true, data: (data.models ?? []).filter((m) => m.name !== STANDARD_DECISION_MODEL.windowTag).map((m) => ({ ...m, protected: isStandardTag(m.name) })) });   // no Remove for the Dojo's own window tag
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 502, message: 'Cannot connect to Ollama' });
+    return routeFailure(c, logger, err, { status: 502, message: OLLAMA_SILENT });
   }
 });
 
@@ -225,11 +219,10 @@ setupDepsRouter.post('/ollama/pull', async (c) => {
       currentPullProgress = null;
       return c.json({ ok: true, data: { model, pulled: true, status: outcome.status } });
     }
-    if (outcome.stalled) return routeFailure(c, logger, new Error(outcome.error), { status: 500 });
     logger.warn('Manual model pull failed', { model, error: outcome.error });
     return c.json({ ok: false, error: plainPullError(outcome.error, current?.line) }, 500);
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: OLLAMA_SILENT });
   }
 });
 
@@ -246,7 +239,7 @@ setupDepsRouter.delete('/ollama/models/:name', async (c) => {
     if (!resp.ok) return c.json({ ok: false, error: 'Failed to delete model' }, 500);
     return c.json({ ok: true, data: { deleted: name } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: OLLAMA_SILENT });
   }
 });
 
@@ -329,16 +322,6 @@ setupDepsRouter.get('/permissions/check', async (c) => {
             return 'denied';
           }
         }
-        case 'accessibility': {
-          // Try cliclick; if installed and works, accessibility is granted
-          if (!cmdExists('cliclick')) return 'unknown';
-          try {
-            execSync('cliclick p:.', { timeout: 3000, env: execEnv });
-            return 'granted';
-          } catch {
-            return 'denied';
-          }
-        }
         case 'full-disk-access':
           return messagesReadable() ? 'granted' : 'denied';
         default:
@@ -353,7 +336,7 @@ setupDepsRouter.get('/permissions/check', async (c) => {
     ok: true,
     data: {
       screen_recording: checkPermission('screen'),
-      accessibility: checkPermission('accessibility'),
+      accessibility: await macPermission(),
       full_disk: checkPermission('full-disk-access'),
       // Not in `checkPermission` because it drives Messages for real: macOS may show a consent dialog and
       // the answer arrives when the user clicks. Mechanism and clocks: ./automation-probe.ts.
@@ -364,7 +347,7 @@ setupDepsRouter.get('/permissions/check', async (c) => {
 });
 
 // POST /permissions/request/:perm: open system settings for a permission
-setupDepsRouter.post('/permissions/request/:perm', (c) => {
+setupDepsRouter.post('/permissions/request/:perm', async (c) => {
   const perm = c.req.param('perm');
 
   try {
@@ -373,6 +356,7 @@ setupDepsRouter.post('/permissions/request/:perm', (c) => {
         execSync('open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"', { timeout: 5000 });
         break;
       case 'accessibility':
+        await macPermission(true);   // macOS puts the program that runs the Dojo on its list
         execSync('open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"', { timeout: 5000 });
         break;
       case 'full-disk-access': {
@@ -393,7 +377,7 @@ setupDepsRouter.post('/permissions/request/:perm', (c) => {
     }
     return c.json({ ok: true });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The settings window could not be opened. Open System Settings, Privacy & Security, yourself.' });
   }
 });
 

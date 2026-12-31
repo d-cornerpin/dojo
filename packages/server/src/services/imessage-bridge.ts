@@ -8,6 +8,8 @@ import { createLogger } from '../logger.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { dojoVoice, tellAgentOwnerAlertSent, type ToldSendOutcome } from '../agent/dojo-voice.js';
 import { getAgentRuntime } from '../agent/runtime.js';
+import { untilUserStop } from '../agent/stop-waiters.js';
+import { beforeTitles } from '../work/title-order.js';
 import { turnContext } from '../agent/turn-context.js';
 import { v4 as uuidv4 } from 'uuid';
 import Database from 'better-sqlite3';
@@ -29,7 +31,7 @@ import { maybeSendBusyAck } from './imessage-busy-line.js';
 import { processInboundIMessage } from './imessage-inbound.js';
 
 // Attachment-readiness race: the file can land seconds after its chat.db row, so before advancing past a message
-// that claims attachments every file must be on disk; else retry next poll, up to MAX_ATTACHMENT_RETRIES (~60 s).
+// that claims attachments every file must be on disk; else it alone waits, up to MAX_ATTACHMENT_RETRIES (~60 s).
 
 const MAX_ATTACHMENT_RETRIES = 12;
 const deferredAttachmentRetries = new Map<number, number>();
@@ -144,12 +146,14 @@ async function pollMessages(): Promise<void> {
   const sendersThisPoll = approvedSenders;
   if (pollInFlight) return;
   pollInFlight = true;
+  let resume: (() => void) | undefined;
 
   try {
     // Open the Messages database read-only
     const chatDb = new Database(CHAT_DB_PATH, { readonly: true, fileMustExist: true });
     noteMessagesRead(true);
 
+    resume = beforeTitles(getPrimaryAgentId());
     let woke = false;
     // Per sender: the conversation and every text owed a busy line; sent after the pass, before the wake that may start a new turn.
     const busyLines = new Map<string, { conversationId: string | null; texts: string[] }>();
@@ -174,7 +178,7 @@ async function pollMessages(): Promise<void> {
         WHERE m.ROWID > ?
           AND m.is_from_me = 0
         ORDER BY m.ROWID ASC
-        LIMIT 10
+        LIMIT ${RECENT_GUID_LIMIT}
       `).all(lastSeenRowId) as Array<{
         ROWID: number;
         text: string | null;
@@ -203,7 +207,11 @@ async function pollMessages(): Promise<void> {
       // (b) the persist path, inside the SAME SQLite transaction as the message INSERT. A crash before the commit
       // leaves no row and an unmoved cursor (re-read); a crash after it leaves both durable and the boot re-drain
       // serves the waiting row, so the cursor is never past an unpersisted message.
+      // While a row waits for its file, the rows after it are handled, but the cursor stays before the waiting row and
+      // the guid ring passes over the handled ones on the next read (so a read is never longer than the ring).
+      let fileAwaited = false;
       const advancePastRow = (rowId: number): void => {
+        if (fileAwaited) return;
         lastSeenRowId = rowId;
         saveLastSeenRowId(rowId);
         deferredAttachmentRetries.delete(rowId);
@@ -251,7 +259,7 @@ async function pollMessages(): Promise<void> {
         // Sync-re-insert dedup: an iCloud re-insert of an already forwarded message (fresh ROWID, same guid) is skipped and
         // the cursor advances. Before the attachment gate so a long-gone attachment file cannot wedge it.
         if (msg.guid && recentGuidSet.has(msg.guid)) {
-          logger.info('iMessage skipped, guid already processed (likely iCloud sync re-insert, advancing cursor past it)', {
+          logger.debug('iMessage skipped, guid already processed (likely iCloud sync re-insert, advancing cursor past it)', {
             rowid: msg.ROWID,
             guid: msg.guid,
           });
@@ -267,8 +275,8 @@ async function pollMessages(): Promise<void> {
           continue;
         }
 
-        // Attachment-readiness gate: if chat.db claims attachments that are not there yet, break out of this poll WITHOUT
-        // advancing lastSeenRowId so the next poll retries, bounded by MAX_ATTACHMENT_RETRIES.
+        // Attachment-readiness gate: if chat.db claims attachments that are not there yet, leave this row for the next
+        // poll to retry, bounded by MAX_ATTACHMENT_RETRIES.
         const flagged = msg.cache_has_attachments === 1;
         if (approved && flagged) {
           const readiness = isMessageAttachmentReady(chatDb, msg.ROWID);
@@ -282,7 +290,8 @@ async function pollMessages(): Promise<void> {
                 maxRetries: MAX_ATTACHMENT_RETRIES,
                 reason: readiness.reason,
               });
-              break; // stop processing this cycle, do NOT advance lastSeenRowId
+              fileAwaited = true;
+              continue;
             }
             // Give up: process the message without attachments so a broken download cannot wedge the bridge.
             logger.warn('iMessage attachment never became ready, processing without it', {
@@ -300,7 +309,7 @@ async function pollMessages(): Promise<void> {
         const cleanedText = stripAttachmentPlaceholder(words);
 
         // Each attachment is copied to the agent's uploads, or only mentioned when that is not possible.
-        const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
+        const attachmentResult = approved ? await fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
           : { uploadedFiles: [], mentionedAttachments: describeUnreadyAttachments(chatDb, msg.ROWID, flagged, 'not opened: the sender is not on the approved list') };
 
         // A file that is not on this Mac is still told, so the model asks for a resend instead of guessing.
@@ -333,12 +342,13 @@ async function pollMessages(): Promise<void> {
             sender,
             cleanedText,
             attachmentResult,
-            advanceRowId: msg.ROWID,
+            advanceRowId: fileAwaited ? null : msg.ROWID,
             // A stale reconnect replay is ingested as a note, never a turn.
             wakeAgent: !isStaleReplay,
             externalMessageId: (msg as { guid?: string | null }).guid ?? null,
             staleSentAtIso: isStaleReplay && sentAtMs !== null ? new Date(sentAtMs).toISOString() : null,
             sentAtMs,
+            overtaken: messages.some(m => m.ROWID > msg.ROWID && m.chat_identifier === sender && m.guid !== null && recentGuidSet.has(m.guid)),
           });
         } catch (err) {
           // Persist failed: the message is NOT stored and the cursor was NOT advanced (rolled back). Retry this row next
@@ -372,7 +382,7 @@ async function pollMessages(): Promise<void> {
 
         // Dispatched: the processor already advanced imessage_last_rowid atomically; sync the in-memory cursor.
         rememberProcessedGuid(msg.guid); // dedup a later iCloud re-insert
-        lastSeenRowId = msg.ROWID;
+        if (!fileAwaited) lastSeenRowId = msg.ROWID;
         deferredAttachmentRetries.delete(msg.ROWID);
         persistRetries.delete(msg.ROWID);
         woke ||= inboundOutcome.wakes;
@@ -408,6 +418,7 @@ async function pollMessages(): Promise<void> {
     const msg = err instanceof Error ? err.message : String(err);
     (err as { code?: string }).code === 'SQLITE_CANTOPEN' ? noteMessagesRead(false, msg) : logger.error('iMessage polling error', { error: msg });
   } finally {
+    resume?.();
     pollInFlight = false;
   }
 }
@@ -734,7 +745,8 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
   }
 }
 
-/** What a text with files came to; `fileWhy` is why a file that is not held did not go, `textWhy` why the words did not,
+/** What a text with files came to; `fileWhy` is why a file that is not held did not go, `textWhy` why the words did not
+ *  (the whole send, when the owner's Stop dropped it before its turn),
  *  `textTimedOut` that the text's helper stopped answering, so the text may already have gone and was not sent a second way;
  *  `heldFiles` those of `failedFiles` that Messages is still uploading. */
 export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; heldFiles: string[]; textSent: boolean; textTimedOut: boolean; fileWhy: string | null; textWhy: string | null }
@@ -746,9 +758,18 @@ export function sendIMessageWithAttachments(
   filePaths: readonly string[],
   opts: SendOpts = {},
 ): Promise<AttachmentsSent> {
+  // The Stop is watched from the ask, not from the send's turn: a run can end and lower its flag while the send waits.
+  const wait = opts.agentId ? untilUserStop(opts.agentId) : null;
+  let halted = wait?.already ?? false;
+  void wait?.stopped.then(() => { halted = true; });
   return oneAtATime(() => withOutboundAsyncIfAbsent(
     { agentId: PLATFORM_SENDER, tool: 'imessage-attachment-door', channel: 'imessage', recipientId: recipient },
     async () => {
+      if (halted) {
+        const why = STOP_DETAIL['not-started'];
+        recordedId(recordAtDoor({ outcome: 'failed', channel: 'imessage', tool: 'imessage-attachment-door', recipientId: recipient, detail: why }), 'imessage: send dropped by Stop', { to: recipientKind(recipient) });
+        return { ok: false, sentFiles: [], failedFiles: [...filePaths], heldFiles: [], textSent: false, textTimedOut: false, fileWhy: null, textWhy: why };
+      }
       const adopted = { id: uuidv4(), agentId: opts.agentId ?? PLATFORM_SENDER, channel: 'imessage' as const };
       // The text's own result, read apart from the send's one verdict: a helper that stopped answering may already
       // have handed the text to Messages, and the caller must be told that rather than "nothing went out".
@@ -761,7 +782,7 @@ export function sendIMessageWithAttachments(
         textWhy = came.result === 'failed' ? came.why ?? null : null;
         return { ok: came.result === 'sent' };
       } : null;
-      const sent = await (await import('../agent/v2/channel-sender.js')).sendWordsThenFiles(adopted, recipient, filePaths, words, opts);
+      const sent = await (await import('../agent/v2/channel-sender.js')).sendWordsThenFiles(adopted, recipient, filePaths, words, { ...opts, stopped: () => halted });
       const failedFiles = sent.words?.delivered === false ? [...filePaths] : sent.missed.map((m) => m.file);
       recordedId(recordAtDoor({
         outcome: sent.delivered ? 'delivered' : 'failed', channel: 'imessage', tool: 'imessage-attachment-door', recipientId: recipient,
@@ -773,7 +794,7 @@ export function sendIMessageWithAttachments(
         textSent: sent.words?.delivered === true, textTimedOut, fileWhy: sent.missed.filter((m) => m.why !== STILL_UPLOADING).at(-1)?.why ?? null, textWhy,
       };
     },
-  ));
+  )).finally(() => wait?.dispose());
 }
 
 

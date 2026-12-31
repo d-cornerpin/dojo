@@ -466,10 +466,10 @@ const TOOL_OVERRIDES: Readonly<Record<string, ToolDisplayClass>> = {
   spawn_agent: 'bookkeeping',
   kill_agent: 'bookkeeping',
   transcribe_audio: 'bookkeeping',
-  // effectful but the verb token is not in the list (exec, raise, and the two that type and click on the screen).
+  // effectful but the verb token is not in the list (exec, raise, and the three that type and click on the screen).
   exec: 'effectful-action',
   raise: 'effectful-action',
-  keyboard_type: 'effectful-action', mouse_click: 'effectful-action',
+  mac_control: 'effectful-action', keyboard_type: 'effectful-action', mouse_click: 'effectful-action',
   // `shell` is `exec`'s other half.
   shell: 'effectful-action',
   // effectful, but the 'list' token in these two names would misfire past 'add'/'create'.

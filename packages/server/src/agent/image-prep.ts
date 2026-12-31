@@ -4,14 +4,17 @@
 // Probe with `sips -g`, resize only when a bound is overshot, cache the variant in the
 // Dojo's own folder; a known type falls back to raw bytes where `sips` is missing, an unknown type is never sent raw.
 
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { dojoDir } from '../home.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('image-prep');
+// `sips` runs beside the server, so only the work that needs the picture waits for it.
+const run = promisify(execFile);
 
 // Anthropic caps the base64 payload at 5 MB and base64 inflates ~33%, so the raw budget
 // is ~3.93 MB; 3.7 MB leaves headroom for the JSON envelope.
@@ -46,17 +49,17 @@ export interface PreparedImage {
 export function isHeic(mimeType: string, filename: string): boolean { return /^image\/hei[cf]$/i.test(mimeType) || /\.hei[cf]$/i.test(filename); }
 
 /** HEIC to JPEG (vision models reject HEIC). Argument array, no shell: the file name comes from outside. */
-export function convertHeicToJpeg(srcPath: string, destPath: string): void {
-  execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', srcPath, '--out', destPath], { stdio: 'pipe', timeout: 30_000 });
+export async function convertHeicToJpeg(srcPath: string, destPath: string): Promise<void> {
+  await run('/usr/bin/sips', ['-s', 'format', 'jpeg', srcPath, '--out', destPath], { timeout: 30_000 });
 }
 
 /** Read an image and return a model-safe variant under the 5 MB base64 cap; null if the
  *  file can't be read or sips fails irrecoverably. The resized variant is cached under
  *  the source's path in `~/.dojo/tmp/model-pictures`, never beside it; any later change to the source outdates it. */
-export function prepareImageForModel(
+export async function prepareImageForModel(
   filePath: string,
   mediaType: string,
-): PreparedImage | null {
+): Promise<PreparedImage | null> {
   let stat: fs.Stats;
   try {
     stat = fs.statSync(filePath);
@@ -71,7 +74,7 @@ export function prepareImageForModel(
   const declaredType = normalizeMediaType(mediaType);
 
   // Within both bounds: passthrough, no work. A probe failure skips the dimension check.
-  const dims = probeImageDimensions(filePath);
+  const dims = await probeImageDimensions(filePath);
   const longSidePx = dims ? Math.max(dims.width, dims.height) : null;
   const needsResizeForBytes = originalSize > SAFE_RAW_BYTES;
   const needsResizeForDims = longSidePx !== null && longSidePx > VISION_LONG_SIDE;
@@ -113,32 +116,38 @@ export function prepareImageForModel(
     { longSide: LAST_RESORT_LONG_SIDE, quality: LAST_RESORT_QUALITY },
   ];
 
-  for (const attempt of attempts) {
-    if (!runSips(filePath, cachePath, attempt.longSide, attempt.quality)) {
-      // sips errored: abort the loop, no point retrying.
-      break;
+  // Each attempt is written under a name of its own and renamed whole, so no other turn reads half a picture.
+  const draft = `${cachePath}.${randomUUID()}.jpg`;
+  try {
+    for (const attempt of attempts) {
+      if (!await runSips(filePath, draft, attempt.longSide, attempt.quality)) {
+        // sips errored: abort the loop, no point retrying.
+        break;
+      }
+      let resizedStat: fs.Stats;
+      try { resizedStat = fs.statSync(draft); } catch { continue; }
+      if (resizedStat.size <= SAFE_RAW_BYTES) {
+        let data: Buffer;
+        try { data = fs.readFileSync(draft); fs.renameSync(draft, cachePath); }
+        catch { return null; }
+        logger.info('image-prep: image resized to fit model limit', {
+          filePath,
+          originalSize,
+          finalSize: resizedStat.size,
+          longSide: attempt.longSide,
+          quality: attempt.quality,
+        });
+        return {
+          data,
+          mediaType: 'image/jpeg',
+          freshlyResized: true,
+          originalSize,
+          finalSize: resizedStat.size,
+        };
+      }
     }
-    let resizedStat: fs.Stats;
-    try { resizedStat = fs.statSync(cachePath); } catch { continue; }
-    if (resizedStat.size <= SAFE_RAW_BYTES) {
-      let data: Buffer;
-      try { data = fs.readFileSync(cachePath); }
-      catch { return null; }
-      logger.info('image-prep: image resized to fit model limit', {
-        filePath,
-        originalSize,
-        finalSize: resizedStat.size,
-        longSide: attempt.longSide,
-        quality: attempt.quality,
-      });
-      return {
-        data,
-        mediaType: 'image/jpeg',
-        freshlyResized: true,
-        originalSize,
-        finalSize: resizedStat.size,
-      };
-    }
+  } finally {
+    fs.rmSync(draft, { force: true });
   }
 
   // Still over budget: hand back the raw bytes. The API rejects and the user sees the
@@ -161,12 +170,12 @@ export function prepareImageForModel(
 
 /** Pixel dimensions via sips; null on failure (non-macOS, broken file, bad format).
  *  Cheap, so it is probed once per source path per turn. */
-function probeImageDimensions(src: string): { width: number; height: number } | null {
+async function probeImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
   try {
-    const out = execFileSync(
+    const { stdout: out } = await run(
       '/usr/bin/sips',
       ['-g', 'pixelWidth', '-g', 'pixelHeight', src],
-      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 },
+      { encoding: 'utf-8', timeout: 10_000 },
     );
     const wMatch = out.match(/pixelWidth:\s*(\d+)/);
     const hMatch = out.match(/pixelHeight:\s*(\d+)/);
@@ -181,10 +190,10 @@ function probeImageDimensions(src: string): { width: number; height: number } | 
 // minutes; the probe reads two fields, so its own short bound is not a flat timer.
 const SIPS_CONVERT_CEILING_MS = 2 * 60_000;
 
-function runSips(src: string, dest: string, longSide: number, quality: number): boolean {
+async function runSips(src: string, dest: string, longSide: number, quality: number): Promise<boolean> {
   try {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    execFileSync(
+    await run(
       '/usr/bin/sips',
       [
         '-s', 'format', 'jpeg',
@@ -195,7 +204,7 @@ function runSips(src: string, dest: string, longSide: number, quality: number): 
       ],
       // `sips` prints nothing until it is done: no progress to re-arm on, so a slow run is
       // invisible; the work is idempotent, so a generous ceiling costs a retry, not damage.
-      { encoding: 'utf-8', stdio: 'pipe', timeout: SIPS_CONVERT_CEILING_MS },
+      { timeout: SIPS_CONVERT_CEILING_MS },
     );
     return true;
   } catch (err) {

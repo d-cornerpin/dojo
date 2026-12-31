@@ -5,6 +5,7 @@ import { WebSocketProvider } from '../hooks/useWebSocket';
 import { ToastProvider } from '../hooks/useToast';
 import { SystemRestartOverlay } from '../App';
 import { FakeSocket } from './helpers/fake-socket';
+import { getVersion } from '../lib/api';
 
 const server = vi.hoisted(() => ({ version: '1.0.0' }));
 vi.mock('../lib/api', async () => ({
@@ -19,7 +20,11 @@ const comeBack = async () => {
   act(() => FakeSocket.last().drop());
   await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
   await act(async () => { FakeSocket.last().open(); });
+  await answered();
 };
+
+/** Every version question asked so far has its answer on the page. */
+const answered = () => act(async () => { await Promise.all(vi.mocked(getVersion).mock.results.map((r) => r.value)); });
 
 describe('a reconnect', () => {
   it('reloads the page only when the server is another version', async () => {
@@ -29,6 +34,7 @@ describe('a reconnect', () => {
     vi.stubGlobal('location', { protocol: 'http:', host: 'dojo.example.com', reload });
     render(<WebSocketProvider><ToastProvider><SystemRestartOverlay /></ToastProvider></WebSocketProvider>);
     await act(async () => { FakeSocket.last().open(); });
+    await answered();
     await comeBack();
     expect(reload).not.toHaveBeenCalled();
     server.version = '1.1.0';

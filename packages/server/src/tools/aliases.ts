@@ -36,7 +36,12 @@ export const TOOL_ALIASES: Record<string, AliasEntry> = {
   show_canvas: { to: 'canvas_render' },
   // view_canvas's path/url/html args are dropped: canvas_read reads only the current canvas.
   view_canvas: { to: 'canvas_read' },
-  screen_read: { to: 'screen_screenshot' },
+  // Saved techniques, routines and helpers' grants still name the four tools that mac_control replaced.
+  screen_screenshot: { to: 'mac_control', transform: (a) => ({ ...a, action: 'display' }) },
+  screen_read: { to: 'mac_control', transform: (a) => ({ ...a, action: 'display' }) },
+  mouse_click: { to: 'mac_control', transform: ({ click_type, ...a }) => ({ ...a, action: 'click', button: click_type }) },
+  mouse_move: { to: 'mac_control', transform: (a) => ({ ...a, action: 'hover' }) },
+  keyboard_type: { to: 'mac_control', transform: ({ key_combo, ...a }) => ({ ...a, action: a.text ? 'type' : 'press', key: key_combo }) },
   screen_share: { to: 'screen_broadcast' },
   open_page: { to: 'dashboard_navigate' },
   contact_describe: { to: 'contacts_overview' },
@@ -88,8 +93,12 @@ export interface ResolvedAlias {
   tombstone?: string;
 }
 
+/** A name a small model wrote twice over (`exec.exec`) is the one name. */
+export const singleToolName = (name: string): string => name.replace(/^(\w+)\.\1$/, '$1');
+
 /** Resolve a possibly-aliased name: a rename applies its arg transform and note, a tombstone sets `tombstone`. */
-export function resolveToolAlias(name: string, args: Record<string, unknown>): ResolvedAlias {
+export function resolveToolAlias(written: string, args: Record<string, unknown>): ResolvedAlias {
+  const name = singleToolName(written);
   const entry = Object.hasOwn(TOOL_ALIASES, name) ? TOOL_ALIASES[name] : undefined;
   if (!entry) return { name, args };
   if (isTombstone(entry)) {

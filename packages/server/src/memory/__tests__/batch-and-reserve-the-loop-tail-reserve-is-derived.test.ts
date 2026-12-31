@@ -1,14 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// t211 (t207 hand-up 2) — THE LOOP-TAIL RESERVE IS DERIVED FROM WHAT THE LOOP WILL APPEND.
-//
-// t207 removed the other-threads lane's declared maximum (3 rows) because it named people and threads by a
-// constant. The loop still appends that block inside `lane.loop-tail`, whose reserve is a literal measured when
-// the block held at most three rows. A box with many people waiting then appends a block far larger than the
-// room the assembler set aside, on a conversation that already fills the budget, and the whole array exceeds
-// the budget the provider boundary enforces (the repair then drops summaries and, in the limit, live turns).
-//
-// The wanted shape: the reserve for the block follows the block this turn would actually render.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// The loop appends the other-threads block behind the assembled array. However many people wait, the block fits the
+// fixed room the loop tail's reserve holds for it: the whole array stays in the budget and the reserve never moves.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -39,7 +30,6 @@ import { insertMessage } from '../message-store.js';
 import { assembleContext } from '../assembler.js';
 import { buildOtherThreadsInjection } from '../other-threads-lane.js';
 import { contextWindowPolicy, estimateTokens } from '../budget.js';
-import { otherThreadsRoomTokens } from '../other-threads-room.js';
 import { assemblyTokens } from '../assembly-validation.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 
@@ -101,11 +91,7 @@ describe('t211 hand-up 2 — many waiting people do not overflow the reserve', (
       ctx.activeTasksLane, ctx.scratchpadLane, ctx.eventsLane, ctx.integrationStatusLane]) {
       if (block) whole.push({ role: 'user', content: block });
     }
-    const policy0 = contextWindowPolicy(WINDOW, { toolPayloadTokens: 1000, maxOutputTokens: 2048 });
-    expect(estimateTokens(buildOtherThreadsInjection(AGENT, SERVED)!), 'the premise: the whole list is far larger than the old three-row block').toBeGreaterThan(8000);
-    // tracker #24: the loop appends the block laid out in its room, exactly as the injection site builds it.
-    const block = buildOtherThreadsInjection(AGENT, SERVED,
-      otherThreadsRoomTokens(policy0.assemblyBudgetTokens, ctx.systemPrompt));
+    const block = buildOtherThreadsInjection(AGENT, SERVED);
     expect(block, 'the premise: the lane fires').toBeTruthy();
     whole.push({ role: 'user', content: block! });
     // The rest of the loop's tail at a typical turn (the measured p90 is 536 tokens; the old figure for the
@@ -122,25 +108,14 @@ describe('t211 hand-up 2 — many waiting people do not overflow the reserve', (
   });
 });
 
-describe('t211 hand-up 2 — a box with a small block sets aside what it always did', () => {
-  it('three people waiting: the reserve taken off the top is the same as with nobody waiting', async () => {
+describe('the reserve is the same however many people wait', () => {
+  it('four hundred people waiting: the reserve taken off the top is the same as with nobody waiting', async () => {
     seed();
     const bag = openTurnContext(AGENT);
     bag.conversationId = SERVED;
     const none = (await assembleContext(AGENT, MODEL)).allocation!.offTheTopTokens;
-    waitingPeople(3);
-    const three = (await assembleContext(AGENT, MODEL)).allocation!.offTheTopTokens;
-    expect(three).toBe(none);
-  });
-
-  it('the extra is the size of the block beyond what the literal covers, and it grows with the block', async () => {
-    seed();
-    const bag = openTurnContext(AGENT);
-    bag.conversationId = SERVED;
-    const base = (await assembleContext(AGENT, MODEL)).allocation!.offTheTopTokens;
-    waitingPeople(100);
-    const hundred = (await assembleContext(AGENT, MODEL)).allocation!;
-    expect(hundred.loopTailExtraTokens).toBeGreaterThan(1000);
-    expect(hundred.offTheTopTokens - base).toBe(hundred.loopTailExtraTokens);
+    waitingPeople(400);
+    const many = (await assembleContext(AGENT, MODEL)).allocation!.offTheTopTokens;
+    expect(many).toBe(none);
   });
 });

@@ -8,8 +8,11 @@ import { broadcast } from '../../../../gateway/ws.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { classifyToolResult, isEmptySearch } from '../../../tool-outcome.js';
 import { resolveAgentRef } from '../../../tool-helpers.js';
+import { NO_OUTPUT } from '../../../tools/process-run.js';
 import { executeTool, toolResultOf } from '../../../tools/index.js';
-import { LIFT_TOOL, callToRun, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
+import { changesSomething } from '../../../tools/registry.js';
+import { COMMANDS, LIFT_TOOL, callToRun, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
+import { argsForPeople } from '../../../../credentials/secret-fields.js';
 import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
 import { isTrackerFamilyCall } from '../../../../tools/work-verbs.js';
 import { createLogger } from '../../../../logger.js';
@@ -97,13 +100,15 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
     }
   }
   let toolResult;
+  const seen = tc.name === 'web_browse' ? await import('../../../browser/live.js') : tc.name === 'mac_control' ? await import('../../../mac/control.js') : undefined;
+  const counted = seen ? seen.countedArgs(agentId, tc.arguments ?? {}) : tc.arguments;
   // Repeat rule, pre-execution half: a stopped call is not run again until the agent lifts the stop.
   // The main agent can lift even a stop that ended the tool phase: its lift runs and the phase reopens.
   if (turnCtx.toolPhaseEndedByRepeats && tc.name === LIFT_TOOL && isPrimaryAgent(agentId)) turnCtx.toolPhaseEndedByRepeats = false;
   const refusal = turnCtx.toolPhaseEndedByRepeats
     ? '[Engine: the tool phase for this turn ended after an identical call was refused repeatedly. No further tools will run this turn. Answer in text with what you have.]'
     : wordsStepRefusal(turnCtx, tc.name)
-      ?? (answersCounterparty ? null : repeatStopRefusal(agentId, turnCtx, tc.name, tc.arguments));
+      ?? (answersCounterparty ? null : repeatStopRefusal(agentId, turnCtx, tc.name, counted));
   try {
     if (refusal) {
       // Only the repeat rule's terminal arm is marked TIMEOUT; the per-signature arm is unmarked on purpose.
@@ -113,13 +118,13 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       }));
       if (!turnCtx.toolPhaseEndedByRepeats) {
         logger.warn('v2: repeat rule refused re-execution', {
-          agentId, tool: tc.name, sig: callSig.slice(0, 120),
+          agentId, sig: identicalCallSignature(tc.name, argsForPeople(tc.name, tc.arguments)).slice(0, 120),
         }, agentId);
-        if (isSignatureTerminal(agentId, turnCtx, tc.name, tc.arguments)) {
+        if (isSignatureTerminal(agentId, turnCtx, tc.name, counted)) {
           // Resubmitted unchanged past the terminal count: nothing real is blocked, stop paying for it.
           turnCtx.toolPhaseEndedByRepeats = true;
           logger.warn('v2: repeat rule ended the tool phase for this turn (identical refused call resubmitted repeatedly)', {
-            agentId, tool: tc.name, sig: callSig.slice(0, 200),
+            agentId, tool: tc.name,
           }, agentId);
         }
       }
@@ -127,6 +132,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       const raced = await runUnlessStopped(agentId, tc, () => executeTool(agentId, tc));
       if (raced.stopped) return done(raced.result); // the owner's Stop cut it (`stop-race.ts`)
       toolResult = toolResultOf(raced.outcome);
+      if (raced.outcome.kind !== 'refused') turnCtx.callsHeldForLine = null;   // a call ran: the held work went on
       // Only sends that succeeded mark the turn as sent, or end it (`index.ts`).
       if ((tc.name === 'send_to_agent' || tc.name === 'broadcast_to_group') && toolResult.isError !== true) {
         sc.sentToAgent = true;
@@ -145,7 +151,10 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       const work = !toolResult.isError && tc.name !== LIFT_TOOL && !isTrackerFamilyCall(tc.name, tc.arguments);
       // The whole, not the view: a view names this call's own id, fresh every time, and would never match.
       const shown = (toolResult as PendingToolResult).keptWhole ?? toolResult.content;
-      const repeatNotice = noteRepeatResult(agentId, turnCtx, tc.name, tc.arguments, fingerprint(shown, blocks), work);
+      // A command counts as a read by what came back, never by its words: one that printed nothing was run for its effect.
+      const read = COMMANDS.has(tc.name) ? shown !== NO_OUTPUT : !changesSomething(tc.name, tc.arguments);
+      const result = seen && !read ? shown + seen.pageLeft(agentId) : shown;
+      const repeatNotice = noteRepeatResult(agentId, turnCtx, tc.name, counted, fingerprint(result, blocks, tc.name), work, read);
       if (repeatNotice && typeof toolResult.content === 'string') {
         toolResult = { ...toolResult, content: toolResult.content + repeatNotice };
         markToolsLoaded(agentId, [LIFT_TOOL]);

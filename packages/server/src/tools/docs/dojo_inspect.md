@@ -6,7 +6,7 @@ The main agent can use the shell on the Dojo's platform log and database like an
 
 Who holds it: the main agent and the Healer. The owner, or the main agent, can give it to another agent by naming `dojo_inspect` in that agent's tools; an agent that was given it cannot pass it on.
 
-A long answer is kept whole: you see its start, its end and a note, and `tool_result_read` reads or searches the rest. Nothing is cut.
+A long answer is kept whole: you see its start, its end and a note, and `tool_result_read` reads or searches the rest. Nothing is cut. `timeline` and `conversation` answer 200 rows at a time, oldest first: when more follow, the last line gives the `since` for the next page; make the same call with it.
 
 ## The eight views
 

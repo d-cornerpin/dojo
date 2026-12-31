@@ -31,7 +31,7 @@ const mount = () => render(
 beforeEach(() => {
   getSetting.mockReset();
   setSetting.mockReset();
-  setSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: 'v' } });
+  setSetting.mockImplementation(async (key: string, value: string) => ({ ok: true, data: { key, value } }));
 });
 
 describe('a safe-sender list that could not be loaded', () => {

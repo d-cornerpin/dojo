@@ -46,6 +46,7 @@ import { getDepthPrompt } from '../summarize.js';
 import { refuseWhatTheWriterCannotHold } from '../writer.js';
 import { STANDARD_WRITER_MODEL } from '../../services/local-standard.js';
 import { estimateTokens } from '../budget.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-t269-cut';
 const MODEL = 'model-t269-cut';
@@ -134,19 +135,21 @@ describe('t269 cause 4 — the target follows the input, and a summary is never 
 
   it('a summary longer than its input is written again from the source, and the shorter one is kept', async () => {
     const tiny = 'The owner asked to move the call to 3pm on 2026-10-02. The agent moved it.';
-    const padded = `${tiny} ${'The agent remains committed to helping with any further requests. '.repeat(10)}`;
+    const source = longTalk(tiny);
+    const padded = `${tiny} ${'The agent remains committed to helping with any further requests. '.repeat(60)}`;
     script.push({ content: padded, stopReason: 'end_turn' }, { content: tiny, stopReason: 'end_turn' });
-    const out = await write(tiny);
+    const out = await write(source);
     expect(out.ok && out.text).toBe(tiny);
-    expect(seen[1].content).toBe(tiny);
+    expect(seen[1].content).toBe(source);
     expect(seen[1].systemPrompt).toMatch(/longer than/i);
   });
 
   it('…and if the rewrite is still longer than its input, nothing is kept', async () => {
     const tiny = 'The owner asked to move the call to 3pm on 2026-10-02. The agent moved it.';
-    const padded = `${tiny} ${'The agent remains committed to helping with any further requests. '.repeat(10)}`;
+    const source = longTalk(tiny);
+    const padded = `${tiny} ${'The agent remains committed to helping with any further requests. '.repeat(60)}`;
     script.push({ content: padded, stopReason: 'end_turn' }, { content: padded, stopReason: 'end_turn' });
-    const out = await write(tiny);
+    const out = await write(source);
     expect(out.ok).toBe(false);
     expect(!out.ok && out.reason).toMatch(/longer than its input/i);
   });

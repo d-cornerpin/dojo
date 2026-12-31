@@ -71,6 +71,7 @@ import { insertMessage } from '../message-store.js';
 import { runMigrations } from '../../db/migrations.js';
 import { generateSummary } from '../summarize.js';
 import { runLeafCompaction, buildLeafSummaryInput, NO_CONVERSATION_PLACEHOLDER } from '../compaction.js';
+import { longTalk } from './helpers/long-talk.js';
 import type { Message } from '@dojo/shared';
 
 const AGENT = 'agent-t24';
@@ -122,7 +123,7 @@ describe('an empty summariser result never reclaims the rows it did not read', (
   it('RED: generateSummary refuses empty model output instead of returning it as ok', async () => {
     modelStub.reply = '';
     const result = await generateSummary({
-      content: '[USER · the owner] Can you text my phone?\n\n---\n\n[ASSISTANT] Yes — I can text your phone via SMS right now.',
+      content: longTalk('[USER · the owner] Can you text my phone?\n\n---\n\n[ASSISTANT] Yes, I can text your phone via SMS right now.'),
       depth: 0, targetTokens: 5000, agentId: AGENT, modelId: MODEL,
     });
     expect(result.ok).toBe(false);
@@ -132,7 +133,7 @@ describe('an empty summariser result never reclaims the rows it did not read', (
   it('RED: whitespace-only output is the same refusal (an aborted stream emits one token)', async () => {
     modelStub.reply = '\n \n';
     const result = await generateSummary({
-      content: 'a real span of conversation',
+      content: longTalk('a real span of conversation'),
       depth: 0, targetTokens: 5000, agentId: AGENT, modelId: MODEL,
     });
     expect(result.ok).toBe(false);
@@ -143,7 +144,7 @@ describe('an empty summariser result never reclaims the rows it did not read', (
     ac.abort();
     modelStub.reply = 'half a summ';
     const result = await generateSummary({
-      content: 'a real span of conversation',
+      content: longTalk('a real span of conversation'),
       depth: 0, targetTokens: 5000, agentId: AGENT, modelId: MODEL, abortSignal: ac.signal,
     });
     expect(result.ok).toBe(false);
@@ -154,7 +155,7 @@ describe('an empty summariser result never reclaims the rows it did not read', (
     modelStub.reply = 'The owner asked about SMS; the agent confirmed SMS is live.';
     // t269: the span is longer than its summary (a summary longer than its input is never kept).
     const result = await generateSummary({
-      content: `a real span: ${'the owner asked whether SMS works and the agent checked and confirmed it is live. '.repeat(3)}`, depth: 0, targetTokens: 5000, agentId: AGENT, modelId: MODEL,
+      content: `a real span: ${'the owner asked whether SMS works and the agent checked and confirmed it is live. '.repeat(24)}`, depth: 0, targetTokens: 5000, agentId: AGENT, modelId: MODEL,
     });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.text).toBe('The owner asked about SMS; the agent confirmed SMS is live.');
@@ -165,7 +166,7 @@ describe('an empty summariser result never reclaims the rows it did not read', (
       agentId: AGENT, role: 'user', lane: 'owner', content: 'Can you text my phone? If not, what ways CAN you reach me right now?',
     });
     const answer = insertMessage({
-      agentId: AGENT, role: 'assistant', lane: 'owner', content: 'Yes — I can text your phone via SMS right now (that channel is live).',
+      agentId: AGENT, role: 'assistant', lane: 'owner', content: longTalk('Yes, I can text your phone via SMS right now (that channel is live).'),
     });
     stampAnswer(ask.id, answer.id);
     padFreshTail();
@@ -182,7 +183,7 @@ describe('an empty summariser result never reclaims the rows it did not read', (
 
   it('control: a healthy summariser still compacts the same span exactly as before', async () => {
     const ask = insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', content: 'Can you text my phone?' });
-    const answer = insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: 'Yes — SMS is live.' });
+    const answer = insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: longTalk('Yes, SMS is live.') });
     stampAnswer(ask.id, answer.id);
     padFreshTail();
 

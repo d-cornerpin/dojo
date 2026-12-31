@@ -4,20 +4,24 @@
 
 import { settingsPath } from '@dojo/shared';
 import path from 'node:path';
-import { decodeToWav16kMono, extractAudioFromVideo } from '../agent/effects/transcode.js';
+import { spoolRecording, decodeToWav16kMono, extractAudioFromVideo } from '../agent/effects/transcode.js';
 import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
+import { isStopFenced } from '../agent/shared-state.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
 import { getEffectiveTranscriptionModel, type LocalTranscriptionEngine, type TranscriptionModelChoice } from './transcription-model.js';
-import { transcribeBuffer as localTranscribe, isWhisperBinaryAvailable } from '../voice/stt-service.js';
+import { ensureSttReady, transcribeBuffer as localTranscribe, isWhisperBinaryAvailable } from '../voice/stt-service.js';
 import { DEFAULT_WHISPER } from '../voice/model-manager.js';
-import { phasedTransferDeadline } from './transfer-deadline.js';
+import { failureReason, phasedTransferDeadline } from './transfer-deadline.js';
+import { uploadFromDisk } from './upload-from-disk.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
 
 // Local clips longer than this (seconds of 16 kHz mono PCM) fall back from Moonshine, which loops on
 // long-form audio, to Whisper, which chunks internally.
 const MOONSHINE_MAX_SECONDS = 30;
+// What this Mac may spend on a conversion, and on the words beyond the recording's own length.
+const LOCAL_LIMIT_MS = 10 * 60_000;
 
 const logger = createLogger('transcription');
 
@@ -28,8 +32,11 @@ const FETCH_BODY_BASE_TIMEOUT_MS = 60_000;
 const FETCH_BODY_CEILING_MS = 30 * 60_000;
 const FETCH_TIMEOUT_MS = 30_000;
 
+/** A recording on disk: ffmpeg takes its path, an upload its Blob. */
+export interface RecordingFile { path: string; blob: Blob }
+
 export interface TranscribeAudioRequest {
-  audio: Buffer;
+  audio: RecordingFile;
   mimeType: string;
   filename: string;
   language?: string;
@@ -61,8 +68,8 @@ export type TranscribeAudioResult = TranscribeAudioSuccess | TranscribeAudioErro
 // Re-exported from attachment-resolve.ts so the executor's gate loop and this handler share one resolution point.
 export { resolveAttachmentPath } from './attachment-resolve.js';
 
-// Fetch an https URL into a buffer with a hard byte cap and timeout; non-https URLs are rejected.
-export async function fetchAudioUrl(agentId: string, url: string): Promise<{ buffer: Buffer; mimeType: string; filename: string } | { error: string; stopped?: true }> {
+// Fetch an https URL into a private file with a hard byte cap and timeout; non-https URLs are rejected.
+export async function fetchAudioUrl(agentId: string, url: string): Promise<{ path: string; blob: Blob; dispose: () => Promise<void>; mimeType: string; filename: string } | { error: string; stopped?: true }> {
   // The 'turn' scope: the executor holds the turn open on this synchronous call, so the turn ending cuts it.
   const slot = openAgentCall(agentId, 'turn');
   try {
@@ -73,7 +80,7 @@ export async function fetchAudioUrl(agentId: string, url: string): Promise<{ buf
   }
 }
 
-async function dialAudioUrl(slot: AgentCallSlot, url: string): Promise<{ buffer: Buffer; mimeType: string; filename: string } | { error: string; stopped?: true }> {
+async function dialAudioUrl(slot: AgentCallSlot, url: string): Promise<{ path: string; blob: Blob; dispose: () => Promise<void>; mimeType: string; filename: string } | { error: string; stopped?: true }> {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:') {
@@ -110,9 +117,10 @@ async function dialAudioUrl(slot: AgentCallSlot, url: string): Promise<{ buffer:
     }
     // Headers are in and the size is inside the cap: the body gets time proportional to it.
     deadline.armBody(contentLength || null);
-    let ab: ArrayBuffer;
+    let recording: Awaited<ReturnType<typeof spoolRecording>>;
     try {
-      ab = await response.arrayBuffer();
+      if (!response.body) throw Error('No recording in response');
+      recording = await spoolRecording(response.body, FETCH_MAX_BYTES);
     } catch (err) {
       const stalled = deadline.firedPhase() === 'body';
       const granted = deadline.grantedBodyMs();
@@ -124,17 +132,13 @@ async function dialAudioUrl(slot: AgentCallSlot, url: string): Promise<{ buffer:
       throw err;
     }
     deadline.done();
-    if (ab.byteLength > FETCH_MAX_BYTES) {
-      return { error: `Audio file is too large after download (${(ab.byteLength / 1024 / 1024).toFixed(1)} MB).` };
-    }
     const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim() || 'audio/mpeg';
     const urlFilename = parsed.pathname.split('/').pop() ?? '';
     const filename = urlFilename || `download-${Date.now()}.mp3`;
-    return { buffer: Buffer.from(ab), mimeType, filename };
+    return { ...recording, mimeType, filename };
   } catch (err) {
     if (slot.cutByStop()) return { error: STOPPED_BY_USER, stopped: true };
-    const msg = err instanceof Error ? err.message : String(err);
-    return { error: `Failed to fetch URL: ${msg}` };
+    return { error: `Failed to fetch URL: ${failureReason(err)}` };
   }
 }
 
@@ -167,13 +171,17 @@ function isPcmWav(bytes: Buffer): boolean {
   return false;
 }
 
-// The engines' own format; ffmpeg converts anything that is not already one.
-async function asPcmWav(audio: Buffer, filename: string): Promise<Buffer> {
-  return isPcmWav(audio) ? audio : decodeToWav16kMono(audio, path.extname(filename || '').toLowerCase() || '.bin');
+const isReady = async (audio: RecordingFile) => isPcmWav(Buffer.from(await audio.blob.slice(0, 65536).arrayBuffer()));
+
+async function clipSeconds(audio: RecordingFile): Promise<number> {
+  if (await isReady(audio)) return wavSeconds(audio.blob.size);
+  const wav = await decodeToWav16kMono(audio.path);
+  try { return wavSeconds(wav.blob.size); }
+  finally { await wav.dispose(); }
 }
 
 // Clip length of such a WAV: 16 kHz mono 16-bit is 32_000 bytes per second, after a 44-byte header.
-const wavSeconds = (wav: Buffer): number => Math.max(0, (wav.length - 44) / 32_000);
+const wavSeconds = (bytes: number): number => Math.max(0, (bytes - 44) / 32_000);
 
 // What a phone records and the cloud services do not take.
 const CLOUD_UNREADABLE_EXTENSIONS = new Set(['.caf', '.amr', '.aac']);
@@ -186,14 +194,22 @@ function isVideoInput(mimeType: string, filename: string): boolean {
   return VIDEO_EXTENSIONS.has(ext);
 }
 
+/** What `work` gives, or the signal's reason as soon as it is cut: an engine deep in one piece must not hold the agent. */
+const untilCut = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => Promise.race([work,
+  new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))]);
+
 async function transcribeLocal(
   engine: LocalTranscriptionEngine,
   req: TranscribeAudioRequest,
 ): Promise<TranscribeAudioResult> {
   const start = Date.now();
+  const { audio } = req;
+  const estimatedSeconds = wavSeconds(audio.blob.size);
+  const limitMs = LOCAL_LIMIT_MS + Math.round(estimatedSeconds * 1000);
+  const slot = openAgentCall(req.agentId, 'turn');
+  let limit: AbortSignal | undefined;
   try {
-    const audio = await asPcmWav(req.audio, req.filename);
-    const estimatedSeconds = wavSeconds(audio);
+    if (slot.refused) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
 
     // Long clips swap Moonshine for Whisper; without Whisper installed Moonshine runs anyway.
     let effectiveEngine = engine;
@@ -206,11 +222,12 @@ async function transcribeLocal(
       effectiveEngine = 'whisper';
     }
 
-    const result = await localTranscribe(audio, {
-      modelKey: localEngineToSttModelKey(effectiveEngine),
-      language: req.language,
-      mime: 'audio/wav',
-    });
+    const modelKey = localEngineToSttModelKey(effectiveEngine);
+    await untilCut(ensureSttReady(modelKey), slot.signal);
+    // The clock starts with the engine ready: fetching its model says nothing about the recording.
+    limit = AbortSignal.timeout(limitMs);
+    const signal = AbortSignal.any([slot.signal, limit]);
+    const result = await untilCut(localTranscribe(audio.blob, { modelKey, language: req.language, mime: 'audio/wav', signal }), signal);
     return {
       ok: true,
       text: result.text.trim(),
@@ -221,9 +238,14 @@ async function transcribeLocal(
       costMode: 'local',
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    if (slot.cutByStop()) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
+    const message = limit?.aborted
+      ? `gave up after ${Math.round(limitMs / 60_000)} minutes. Try a shorter recording, or check that the file plays.`
+      : err instanceof Error ? err.message : String(err);
     logger.warn('Local transcription failed', { engine, error: message });
     return { ok: false, error: `Local ${engine} transcription failed: ${message}`, code: 'LOCAL_ENGINE_ERROR' };
+  } finally {
+    slot.release();
   }
 }
 
@@ -267,23 +289,17 @@ async function dialTranscribeCloud(
 
   const start = Date.now();
   try {
-    // The multipart body is built from the buffer in memory; the cloud path never touches the filesystem.
+    // File-backed blobs stream into the multipart request.
     const form = new FormData();
-    form.append('file', new Blob([req.audio], { type: req.mimeType || 'audio/mpeg' }), req.filename);
+    form.append('file', req.audio.blob.slice(0, req.audio.blob.size, req.mimeType || 'audio/mpeg'), req.filename);
     form.append('model', apiModelId);
     if (req.language) form.append('language', req.language);
     // verbose_json makes the provider return `duration`.
     form.append('response_format', 'verbose_json');
 
-    const send = (): Promise<Response> => fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${credential}`,
-      },
-      body: form,
-      // Composed with the stop signal; 120s ceiling on the upload.
-      signal: AbortSignal.any([slot.signal, AbortSignal.timeout(120_000)]),
-    });
+    // Composed with the stop signal; 120s ceiling on the upload.
+    const send = (): Promise<Response> => uploadFromDisk(endpoint, { Authorization: `Bearer ${credential}` }, form,
+      AbortSignal.any([slot.signal, AbortSignal.timeout(120_000)]));
     let response = await send();
     // Some models refuse verbose_json with a 400: ask once more for plain json, which carries no length.
     if (response.status === 400) {
@@ -312,7 +328,7 @@ async function dialTranscribeCloud(
       text = (await response.text()).trim();
     }
     // An answer with no length is measured from the audio, or a per-minute price would be recorded as $0.
-    duration ??= await asPcmWav(req.audio, req.filename).then(wavSeconds, () => null);
+    duration ??= await clipSeconds(req.audio).catch(() => null);
 
     return {
       ok: true,
@@ -325,8 +341,7 @@ async function dialTranscribeCloud(
     };
   } catch (err) {
     if (slot.cutByStop()) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
-    const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: `Cloud transcription failed: ${message}`, code: 'HTTP_ERROR' };
+    return { ok: false, error: `Cloud transcription failed: ${failureReason(err)}`, code: 'HTTP_ERROR' };
   }
 }
 
@@ -345,9 +360,11 @@ export async function transcribeAudio(req: TranscribeAudioRequest, choice: Trans
   let workingReq = req;
   const ext = path.extname(req.filename || '').toLowerCase();
   const video = isVideoInput(req.mimeType, req.filename);
-  if (video || (choice.kind === 'cloud' && CLOUD_UNREADABLE_EXTENSIONS.has(ext))) {
-    try {
-      const audioWav = await (video ? extractAudioFromVideo : decodeToWav16kMono)(req.audio, ext || '.bin');
+  let dispose: (() => Promise<void>) | undefined;
+  try {
+    if (video || (choice.kind === 'local' && !await isReady(req.audio)) || (choice.kind === 'cloud' && CLOUD_UNREADABLE_EXTENSIONS.has(ext))) {
+      const audioWav = await (video ? extractAudioFromVideo : decodeToWav16kMono)(req.audio.path, AbortSignal.timeout(LOCAL_LIMIT_MS));
+      dispose = audioWav.dispose;
       // The .wav extension keeps the upload sane for cloud providers; the stem keeps the source recognizable.
       const stem = path.basename(req.filename, path.extname(req.filename)) || 'audio';
       workingReq = {
@@ -359,21 +376,19 @@ export async function transcribeAudio(req: TranscribeAudioRequest, choice: Trans
       logger.info('Converted to WAV for transcription', {
         sourceFilename: req.filename,
         sourceMime: req.mimeType,
-        sourceBytes: req.audio.length,
-        audioBytes: audioWav.length,
+        sourceBytes: req.audio.blob.size,
+        audioBytes: audioWav.blob.size,
       });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return {
-        ok: false,
-        code: 'LOCAL_ENGINE_ERROR',
-        error: `Failed to ${video ? 'extract audio from video' : `convert the ${ext} recording`}: ${message}. Make sure the file is a supported ${video ? 'video container' : 'recording'} and ffmpeg is installed.`,
-      };
     }
-  }
-
-  if (choice.kind === 'local') {
-    return transcribeLocal(choice.localEngine, workingReq);
-  }
-  return transcribeCloud(choice.providerId, choice.apiModelId, workingReq);
+    return await (choice.kind === 'local' ? transcribeLocal(choice.localEngine, workingReq)
+      : transcribeCloud(choice.providerId, choice.apiModelId, workingReq));
+  } catch (err) {
+    if (isStopFenced(req.agentId)) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      code: 'LOCAL_ENGINE_ERROR',
+      error: `Failed to ${video ? 'extract audio from video' : `convert the ${ext} recording`}: ${message}. Make sure the file is a supported ${video ? 'video container' : 'recording'} and ffmpeg is installed.`,
+    };
+  } finally { await dispose?.(); }
 }

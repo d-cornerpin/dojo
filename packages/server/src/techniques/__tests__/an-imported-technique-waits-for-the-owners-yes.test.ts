@@ -17,6 +17,8 @@ vi.mock('../../home.js', () => ({ homeDir: () => env.home }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../memory/message-store.js', () => ({ insertMessage: vi.fn() }));
 vi.mock('../../memory/embeddings.js', () => ({ refreshEmbedding: vi.fn() }));
+// An import wakes the Trainer without waiting: a real turn would still be writing in the home while it is removed.
+vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined) }) }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
@@ -68,10 +70,10 @@ function answering(words: string): void {
 }
 
 /** The real gates, then (when they refuse nothing) the real handler: the call's result text. */
-async function publish(agentId: string, args: Record<string, unknown>): Promise<string> {
+async function publish(agentId: string, args: Record<string, unknown>, refusedOnceSigs = new Set<string>()): Promise<string> {
   const tc = { id: 'call-pub', name: 'publish_technique', arguments: args };
   const { refusal } = runRefusalGates(initState({ agentId, turnNumber: 1, lastUserMessageContent: null } as never) as never, tc as never,
-    { agentId, turnNumber: 1, turnCtx: { refusedOnceSigs: new Set<string>() }, counterparty: null, result: { toolCalls: [tc] } } as never);
+    { agentId, turnNumber: 1, turnCtx: { refusedOnceSigs }, counterparty: null, result: { toolCalls: [tc] } } as never);
   return refusal ? refusal.content : (await techniqueHandlers.publish_technique({ agentId, args } as never)).content;
 }
 
@@ -128,6 +130,33 @@ describe('an imported technique waits for the owner\'s yes', () => {
     const id = await importDemo();
     answering(YES);
     await publish(MAIN, { name: id, user_quote: 'Go ahead and publish the demo.' });
+    expect(getTechnique(id)!.state).toBe('published');
+  });
+
+  it('a draft from the nightly learning waits for the same yes, and the main agent holding it publishes', async () => {
+    const id = createTechnique({ name: 'learned', displayName: 'Learned', description: 'd', instructions: '# Learned\n\nSteps.', tags: [], learnedFrom: 'batch-1' }).id;
+    for (const agent of [TRAINER, MAIN]) expect(await publish(agent, { name: id })).toMatch(/^\[Engine: nothing ran\] Not published.* in chat or on the Techniques page/);
+    expect(getTechnique(id)!.state).toBe('draft');
+    answering(YES);
+    await publish(MAIN, { name: id, user_quote: 'Go ahead and publish the demo.' });
+    expect(getTechnique(id)!.state).toBe('published');
+  });
+
+  it.each([
+    ['after the main agent asked, is said once and the same call then publishes', 40, true],
+    ['before the main agent asked, publishes at once', 80, false],
+    ['after the yes, as the owner may have asked, publishes at once', -5, false],
+  ])('a learned draft changed %s', async (_when, secondsAgo, warned) => {
+    const db = env.db as Database.Database;
+    const id = createTechnique({ name: 'learned', displayName: 'Learned', description: 'd', instructions: '# Learned\n\nSteps.', tags: [], learnedFrom: 'batch-1' }).id;
+    db.prepare(`INSERT INTO messages (id, agent_id, role, content, lane, display_kind, display_tier, sent_at)
+      VALUES ('asked', ?, 'assistant', 'Shall I publish Learned?', 'owner', 'agent-text', 'user-visible', ?)`).run(MAIN, Date.now() - 60_000);
+    answering(YES);
+    db.prepare("UPDATE techniques SET created_at = datetime('now', '-1 day'), updated_at = datetime('now', ?) WHERE id = ?").run(`${-secondsAgo} seconds`, id);
+    const call = { name: id, user_quote: 'Go ahead and publish the demo.' }, sameTurn = new Set<string>();
+    if (warned) expect(await publish(MAIN, call, sameTurn)).toMatch(/^\[Engine: nothing ran\] Not published yet.* changed after you last wrote/);
+    expect(getTechnique(id)!.state).toBe('draft');
+    await publish(MAIN, call, sameTurn);
     expect(getTechnique(id)!.state).toBe('published');
   });
 

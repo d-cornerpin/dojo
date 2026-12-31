@@ -2,7 +2,8 @@
 // read; deny is tried before allow. The global deny stays hard-coded in deny.ts, never a rule:
 // a rule comes from a manifest, and a manifest can be edited.
 
-import type { PermissionManifest } from '@dojo/shared';
+import { APPLESCRIPT_GRANTS, type PermissionManifest } from '@dojo/shared';
+import { macOpens } from '../mac/contract.js';
 import { getAgentPermissions } from '../manifest.js';
 import { matchAgentPathGlob, matchAgentGlob } from '../path-resolve.js';
 
@@ -66,7 +67,7 @@ export function projectManifestToRules(manifest: PermissionManifest): GrantRule[
   // rules here; the system_control rules above are unchanged and cover their own categories.
   if (Array.isArray(control)) {
     for (const c of control) {
-      if (c === 'applescript' || c === 'applescript_run') push('applescript', 'allow', c);
+      if (APPLESCRIPT_GRANTS.includes(c)) push('applescript', 'allow', c);
     }
   }
 
@@ -104,6 +105,12 @@ export function evaluateRules(
     if (match(rule.pattern, 'allow')) return { decided: true, allowed: true, pattern: rule.pattern };
   }
   return { decided: false };
+}
+
+/** One Mac tool's rules, named by `*`, its category, its own name or the name of a tool it replaced; AppleScript has a kind of its own. */
+export function evaluateMacControl(grant: Grant, category: string, toolName: string): RuleVerdict {
+  return evaluateRules(grant, category === 'applescript' ? 'applescript' : 'system_control', (pattern) =>
+    pattern === '*' || pattern === category || pattern === toolName || macOpens(pattern, category));
 }
 
 /** Path matching: `*` is every path, anything else a path glob. */

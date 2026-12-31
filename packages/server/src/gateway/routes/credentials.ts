@@ -65,7 +65,7 @@ credentialsRouter.get('/:id/reveal', (c) => {
       },
     });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The saved sign-in could not be read. Enter it again in Settings.' });
   }
 });
 

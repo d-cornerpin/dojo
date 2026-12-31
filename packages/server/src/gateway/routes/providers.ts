@@ -13,6 +13,7 @@ import { forgetModelReferences } from './models.js';
 import { OPENAI_MODELS, seedDeepSeekModels, fetchAnthropicModels, anthropicClient, storeListedModels, unlistedOpenAIModels, type ListedModel } from './provider-catalogs.js';
 import { noteProviderSuccess } from '../../providers/billing-breaker.js';
 import { reassignAffectedAgents, cheapestAgentModel, strandedBy } from '../../agent/main-model-floor.js';
+import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('config-routes');
 
@@ -170,7 +171,6 @@ providersRouter.delete('/providers/:id', async (c) => {
 
     return c.json({ ok: true, data: { message: 'Provider deleted' } });
   } catch (err) {
-    logger.error('Failed to delete provider', { error: err instanceof Error ? err.message : String(err) });
-    return c.json({ ok: false, error: err instanceof Error ? err.message : 'Delete failed' }, 500);
+    return routeFailure(c, logger, err, { message: 'The provider could not be deleted. Try again.' });
   }
 });

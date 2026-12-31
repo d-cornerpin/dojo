@@ -86,7 +86,7 @@ it('a file he was not shown stays out', async () => {
 it('a raise out of a turn that answers someone else brings the documents of that turn', async () => {
   Object.assign(openTurnContext(MAIN), { turnNumber: 1, address: { kind: 'person', isOwner: false, routed: true, deliveryChannel: 'sms', name: 'Contact' } });
   await text(MAIN, 'file_write', { path: at('found.md'), content: '# Found\n' });
-  expect(await text(MAIN, 'raise', { decision: 'tell', channel: 'dashboard', topic: 'The permit', why: 'it ends soon', message: 'The permit ends on Friday' })).not.toMatch(/^Error/);
+  expect(await text(MAIN, 'raise', { decision: 'tell', channel: 'dashboard', topic: 'The permit', why: 'it ends soon', message: 'The permit ends on Friday', needs_reply: false })).not.toMatch(/^Error/);
   endTurnContext(MAIN);
   expect((await list()).items.map((i) => [i.text, i.files.map((f) => f.name)])).toEqual([['The permit ends on Friday', ['found.md']]]);
 });

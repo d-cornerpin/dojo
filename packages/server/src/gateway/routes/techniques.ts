@@ -1,10 +1,13 @@
 // Technique API routes.
 
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '../../logger.js';
-import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, noteTechniqueChanged, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique } from '../../techniques/store.js';
+import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, noteTechniqueChanged, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique, type TechniqueDetail } from '../../techniques/store.js';
+import { sameJob, worthALook } from '../../techniques/evidence.js';
+import { learningItems } from '../../techniques/learning.js';
 import { getVersions, getUsage } from '../../techniques/versioning.js';
 import { techniqueSpendUsd } from '../../costs/spend.js';
 import { exportTechnique } from '../../techniques/share-export.js';
@@ -16,6 +19,11 @@ const logger = createLogger('technique-routes');
 
 const techniquesRouter = new Hono();
 
+/** Names the draft as the owner sees it: a change to its words or its files gives another revision; a use or a pin does not. */
+function reviewRevision(d: TechniqueDetail): string {
+  return createHash('sha256').update(JSON.stringify([d.id, d.version, d.name, d.description, d.tags, d.instructions, d.files])).digest('hex');
+}
+
 // GET /: list techniques
 techniquesRouter.get('/', (c) => {
   const state = c.req.query('state') ?? undefined;
@@ -26,12 +34,16 @@ techniquesRouter.get('/', (c) => {
   return c.json({ ok: true, data: techniques });
 });
 
+// GET /attention: the published techniques the owner may want to look at again, each with the reason
+techniquesRouter.get('/attention', (c) => c.json({ ok: true, data: worthALook() }));
+
 // GET /:id: technique detail
-techniquesRouter.get('/:id', (c) => {
+techniquesRouter.get('/:id', async (c) => {
   const id = c.req.param('id');
   const detail = getTechniqueDetail(id);
   if (!detail) return c.json({ ok: false, error: 'Technique not found' }, 404);
-  return c.json({ ok: true, data: detail });
+  if (detail.state !== 'published') Object.assign(detail, { sameJob: await sameJob(id) });
+  return c.json({ ok: true, data: detail.learnedFrom ? { ...detail, reviewRevision: reviewRevision(detail), learnedItems: learningItems(detail.learnedFrom) } : detail });
 });
 
 // POST /: create technique
@@ -58,7 +70,7 @@ techniquesRouter.post('/', async (c) => {
     });
     return c.json({ ok: true, data: technique }, 201);
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400 });
+    return routeFailure(c, logger, err, { status: 400, message: 'The technique was not saved. Try again.' });
   }
 });
 
@@ -88,7 +100,7 @@ techniquesRouter.put('/:id', async (c) => {
     });
     return c.json({ ok: true, data: updated });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400 });
+    return routeFailure(c, logger, err, { status: 400, message: 'The change to this technique was not saved. Try again.' });
   }
 });
 
@@ -110,11 +122,16 @@ techniquesRouter.put('/:id/instructions', async (c) => {
 // POST /:id/publish: publish a technique
 techniquesRouter.post('/:id/publish', (c) => {
   try {
-    const published = publishTechnique(c.req.param('id'));
+    const id = c.req.param('id');
+    const draft = getTechniqueDetail(id);
+    if (draft?.learnedFrom && draft.state !== 'published' && c.req.header('X-Technique-Review') !== reviewRevision(draft)) {
+      return c.json({ ok: false, error: 'Not published: this draft changed since you opened it. Reload to see it.' }, 409);
+    }
+    const published = publishTechnique(id);
     if (!published) return c.json({ ok: false, error: 'Technique not found' }, 404);
     return c.json({ ok: true, data: published });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400 });
+    return routeFailure(c, logger, err, { status: 400, message: 'The technique could not be published. Try again.' });
   }
 });
 
@@ -209,9 +226,7 @@ techniquesRouter.post('/import', async (c) => {
     const result = await importTechnique(buffer);
     return c.json({ ok: true, data: result }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Technique import failed', { error: msg });
-    return c.json({ ok: false, error: msg }, 400);
+    return routeFailure(c, logger, err, { status: 400, message: 'The technique was not imported. Try the file again.' });
   }
 });
 
@@ -235,9 +250,7 @@ techniquesRouter.post('/:id/export', async (c) => {
     if (leftOut.length > 0) headers['Access-Control-Expose-Headers'] = [...leftOut.map(([name]) => name), 'Content-Disposition'].join(', ');
     return new Response(webStream, { headers });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Technique export failed', { error: msg, id });
-    return c.json({ ok: false, error: msg }, 400);
+    return routeFailure(c, logger, err, { status: 400, message: 'The technique could not be exported. Try again.' });
   }
 });
 

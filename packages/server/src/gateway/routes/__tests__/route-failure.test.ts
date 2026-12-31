@@ -1,12 +1,14 @@
 // route-failure — the one statement a route's catch uses to record a failure in the log and
 // answer the client. A pure test: a fake context and a fake logger, no router, no DB. It pins the
-// status default, the warn/error split, the client-message rules and the unreadable-request path
+// status default, the warn/error split, what the client is told and the unreadable-request path
 // that dozens of route catches answer the dashboard through.
 
 import { describe, it, expect, vi } from 'vitest';
 import { errorMessageOf, routeFailure, noteRouteFailure } from '../route-failure.js';
+import { PlainError } from '../../../plain-error.js';
 
 const POST = { method: 'POST', path: '/api/x' } as const;
+const SAID = { message: 'Something went wrong' };
 
 function makeContext(req: Record<string, unknown> = POST) {
   return { json: vi.fn((body: unknown, status: number) => ({ body, status })), req } as never;
@@ -37,14 +39,14 @@ describe('errorMessageOf — the text the log and the client both start from', (
 
 describe('routeFailure — log it, then answer', () => {
   it('defaults to a 500 error and forwards whatever c.json returned to the caller', () => {
-    const sentinel = { ok: false, error: 'boom' } as { ok: boolean; error: string };
+    const sentinel = { ok: false, error: 'Something went wrong' } as { ok: boolean; error: string };
     const c = { json: vi.fn(() => sentinel), req: POST } as never;
     const logger = makeLogger();
 
-    const out = routeFailure(c, logger, new Error('boom'));
+    const out = routeFailure(c, logger, new Error('boom'), SAID);
 
     expect(c.json).toHaveBeenCalledTimes(1);
-    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'boom' }, 500);
+    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'Something went wrong' }, 500);
     expect(out).toBe(sentinel);
 
     expect(logger.warn).not.toHaveBeenCalled();
@@ -58,21 +60,21 @@ describe('routeFailure — log it, then answer', () => {
     const c = makeContext();
     const logger = makeLogger();
 
-    routeFailure(c, logger, new Error('bad'), { status: 404 });
+    routeFailure(c, logger, new Error('bad'), { ...SAID, status: 404 });
 
-    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'bad' }, 404);
+    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'Something went wrong' }, 404);
     expect(logger.error).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
   it('an explicit level overrides the status-derived one', () => {
     const warnCtx = makeContext(), warnLogger = makeLogger();
-    routeFailure(warnCtx, warnLogger, new Error('x'), { status: 500, level: 'warn' });
+    routeFailure(warnCtx, warnLogger, new Error('x'), { ...SAID, status: 500, level: 'warn' });
     expect(warnLogger.warn).toHaveBeenCalledTimes(1);
     expect(warnLogger.error).not.toHaveBeenCalled();
 
     const errCtx = makeContext(), errLogger = makeLogger();
-    routeFailure(errCtx, errLogger, new Error('x'), { status: 400, level: 'error' });
+    routeFailure(errCtx, errLogger, new Error('x'), { ...SAID, status: 400, level: 'error' });
     expect(errLogger.error).toHaveBeenCalledTimes(1);
     expect(errLogger.warn).not.toHaveBeenCalled();
   });
@@ -87,29 +89,19 @@ describe('routeFailure — log it, then answer', () => {
     expect(lastCall(logger.error)![0]).toBe('POST /api/x failed: boom');
   });
 
-  it('a prefix is joined to the real error for the client', () => {
+  it('an error written for the person is what the client sees', () => {
     const c = makeContext();
-    const logger = makeLogger();
-
-    routeFailure(c, logger, new Error('boom'), { prefix: 'Failed to start auth: ' });
-
-    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'Failed to start auth: boom' }, 500);
-    expect(lastCall(logger.error)![0]).toBe('POST /api/x failed: boom');
-  });
-
-  it('with both set, the message wins over the prefix', () => {
-    const c = makeContext();
-    routeFailure(c, makeLogger(), new Error('boom'), { message: 'Something went wrong', prefix: 'Failed to start auth: ' });
-    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'Something went wrong' }, 500);
+    routeFailure(c, makeLogger(), new PlainError('An import is already running.'), SAID);
+    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'An import is already running.' }, 500);
   });
 
   it('a non-Error input is String()ed and carries no stack', () => {
     const c = makeContext();
     const logger = makeLogger();
 
-    routeFailure(c, logger, 'plain string');
+    routeFailure(c, logger, 'plain string', SAID);
 
-    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'plain string' }, 500);
+    expect(c.json).toHaveBeenCalledWith({ ok: false, error: 'Something went wrong' }, 500);
     const [, meta] = lastCall(logger.error)!;
     expect(meta).toMatchObject({ error: 'plain string' });
     expect((meta as Record<string, unknown>).stack).toBeUndefined();
@@ -121,7 +113,7 @@ describe('routeFailure — log it, then answer', () => {
     const c = makeContext();
     const logger = makeLogger();
 
-    routeFailure(c, logger, err);
+    routeFailure(c, logger, err, SAID);
 
     const [, meta] = lastCall(logger.error)!;
     expect((meta as Record<string, unknown>).stack).toBe('Error: boom | at a | at b | at c');
@@ -157,7 +149,7 @@ describe('a request that cannot be read', () => {
     const c = makeContext({ get method() { throw new Error('boom'); }, path: '/p' });
     const logger = makeLogger();
 
-    expect(() => routeFailure(c, logger, new Error('boom'))).not.toThrow();
+    expect(() => routeFailure(c, logger, new Error('boom'), SAID)).not.toThrow();
 
     const [msg, meta] = lastCall(logger.error)!;
     expect(msg).toBe('? /p failed: boom');
@@ -168,7 +160,7 @@ describe('a request that cannot be read', () => {
     const c = makeContext({ method: 'POST', get path() { throw new Error('boom'); } });
     const logger = makeLogger();
 
-    expect(() => routeFailure(c, logger, new Error('boom'))).not.toThrow();
+    expect(() => routeFailure(c, logger, new Error('boom'), SAID)).not.toThrow();
 
     expect(lastCall(logger.error)![0]).toBe('POST ? failed: boom');
   });

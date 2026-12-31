@@ -11,11 +11,27 @@ import { readAuditTrail } from './audit-trail.js';
 import { pmQuestions } from './done/who-decides.js';
 import { planOfProject } from './plan-store.js';
 import { tsToMs } from './tracker-view.js';
+import { personWords } from '../tracker/owner-words.js';
+import { fenceExternal } from '../tools/external-content.js';
 import { renderInstant } from '../memory/message-stamp.js';
 
 const OWNER_WORDS_EXCERPT_CHARS = 400;   // a display excerpt; history_get returns the whole message
 const EXCHANGE_EXCERPT_CHARS = 500;      // a question or an answer in the file, cut here
 const FRAME_TOKENS = 64;                 // the section headings and the left-out lines
+
+/** A message's words on one line, cut to an excerpt that names where the whole is; `show` wraps the words. */
+function excerptOf(messageId: string | null, words: string, show = (text: string): string => `"${text}"`): string {
+  const flat = words.replace(/\s+/g, ' ').trim();
+  if (flat.length <= OWNER_WORDS_EXCERPT_CHARS) return show(flat);
+  return `${show(`${flat.slice(0, OWNER_WORDS_EXCERPT_CHARS)}…`)} (history_get(id="${messageId}") returns it whole)`;
+}
+
+/** What the person wrote that a task was opened for, fenced since they may be a contact; '' when none is stored. */
+export function requestWords(messageId: string): string {
+  const row = getDb().prepare('SELECT content, channel, inbound_meta FROM messages WHERE id = ?').get(messageId) as Parameters<typeof personWords>[0] | undefined;
+  const words = row ? personWords(row).trim() : '';
+  return words ? `\n  Asked for:\n${excerptOf(messageId, words, (text) => fenceExternal('chat message', 'the request', text))}` : '';
+}
 
 /** The owner's later words the engine recorded against this task or project: what a decision-type close is
  *  judged on. */
@@ -25,11 +41,7 @@ export function ownerWordsLines(workId: string, what = 'task'): string {
   const shown = laters.map((m) => {
     const id = (m.messageId ?? '').slice(0, 8);
     if (m.words === null) return `    message ${id}: no longer stored`;
-    const flat = m.words.replace(/\s+/g, ' ').trim();
-    const cut = flat.length > OWNER_WORDS_EXCERPT_CHARS
-      ? `${flat.slice(0, OWNER_WORDS_EXCERPT_CHARS)}… (history_get(id="${m.messageId}") returns it whole)`
-      : flat;
-    return `    message ${id}: "${cut}"`;
+    return `    message ${id}: ${excerptOf(m.messageId, m.words)}`;
   });
   const why = 'sent while it was open; the turn that answered them touched it';
   return `\n  Owner words recorded on this ${what} (${why}):\n${shown.join('\n')}`;

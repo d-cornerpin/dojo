@@ -6,19 +6,19 @@ import { cachedAssembledEstimate } from './assembled-estimate-cache.js';
 export { forcedCompactionOptions } from './compaction-brakes.js';   // the emergency path's bounds, published where its callers already look
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { getUnsummarisedRows } from './store.js';
+import { getUnsummarisedRows, shownOnlyAsGist } from './store.js';
 import { groupTail, splitIndexAtGroupEdge, rowsLeavingView, rowsStrandedBelowBoundary, type LeavingView } from './tail-horizon.js';
 import { estimateTokens, getFreshTailCount, SystemPromptTooLargeError } from './budget.js';
 import type { PromptTurnContext } from '../prompt/assembler.js';
 import { insertMessageIfAbsent, retireReplayedReasoningBeforeTurn } from './message-store.js';
 // The assembler declares and renders the stub distance, this module decides when it applies: one literal.
-import { V2_STUB_AFTER_TURNS, type ContextView } from './assembler.js';
+import { V2_STUB_AFTER_TURNS, eventGist, type ContextView } from './assembler.js';
 import { summaryWriterCandidates, eligibleSummaryWriters, ownModel, pickWriter, summaryRoom, writerPassedOver, spanWaitsForAWriter, summaryCallStarts,
   markWaiting, waiting, spanKeyOf } from './writer.js';
 import { ownerProgressFrame } from '../healer/owner-notices.js';
 import { supersedeUncondensedPlaceholders } from './uncondensed-head.js';
 import { createLeafSummary } from './dag.js';
-import { generateSummary } from './summarize.js';
+import { generateSummary, keptAsWritten } from './summarize.js';
 import { modelCharsPerToken } from '../services/token-density.js';
 import { LEAF_CHUNK_TOKENS, fullSpanTargetTokens, leafKeepCap, summaryShare, summaryTargetTokens } from './summary-target.js';
 import { authoredInputLines, fitInputToBudget, resultForSummary, resultText } from './summary-authored-text.js';
@@ -27,7 +27,9 @@ import { isSystemServiceAgent } from '../config/platform.js';
 import { chosenView } from './pm-view.js';
 import { lastCompactionDividerAt, isStopFenced } from '../agent/shared-state.js';
 import { summaryPartyTag } from './party-label.js';
-import { groupBySubject, conversationLabels } from './summary-subject.js';
+import { eventAddressee, wasShownWhole } from './row-label.js';
+import { groupBySubject, conversationLabels, LabelFacts } from './summary-subject.js';
+import { replyLine } from './reply-reference.js';
 import { renderInstant } from './message-stamp.js';
 import { writeRealDatesForSummary } from './summary-dates.js';
 import { currentTurnNumber } from '../agent/v2/turn-record.js';
@@ -215,6 +217,7 @@ export interface CheckAndCompactOptions {
   force?: boolean;
   inTurn?: boolean;   // a turn's forced pass never waits on the lock; it is told (`lockBusy`) and parks
   untilItFits?: boolean;   // a boundary refusal's pass: with nothing else to fold, folds the protected part's oldest exchange
+  unsplit?: boolean;   // a turn's own fold: a piece its writer will not take is left whole, for the background to split
   // Optional abort signal: lets the background condense cancel a hung summarizer call.
   abortSignal?: AbortSignal;
   /** The rows the caller measured as leaving the live view; an unpressured call folds ONLY these. Absent, an
@@ -340,7 +343,7 @@ async function runCheckAndCompact(
     const result = { leafCreated, tokensReclaimed: Math.max(tokensReclaimed, 0) };
 
     const waiting = spanWaitsForAWriter(agentId);   // with no writer able to run, the pass is a wait, never a brake
-    const lowYield = result.tokensReclaimed < 2000 && result.leafCreated <= 1;
+    const lowYield = result.tokensReclaimed < 2000;
     if (!isStopFenced(agentId)) notePassOutcome(agentId, Boolean(force), result, {
       budgetTokens: budget, compactableRows: guardUncompactedCount, modelId,
       summaryTokens: after.summaryRawTokens, admittedSummaryTokens: after.summaryTokens, assembledTokens: tokensAfter, tokensBefore, waiting, lowYield,
@@ -413,7 +416,7 @@ export async function leavingViewPass(
   if (!archiveBeforeCovering(agentId, span)) return NO_COMPACTION;
 
   const pass = (writer: string, left?: LeftBehind): Promise<number> => runLeafCompaction(agentId, writer, contextWindow,
-    { abortSignal: options?.abortSignal, throughSeq: leaving.throughSeq, floorRows, left });
+    { abortSignal: options?.abortSignal, throughSeq: leaving.throughSeq, floorRows, left, unsplit: options?.unsplit });
   // The out-of-view door walks the writers itself; every other leaving-view pass hands on.
   const leafCreated = await withCompactionActivity(agentId, async () => outOfView
     ? pass(modelId) : (await eachWriter(agentId, modelId, pass, options?.abortSignal)).leafCreated);
@@ -446,24 +449,26 @@ async function foldOldestProtectedGroup(agentId: string, protectedFromSeq: numbe
   return result;
 }
 
-/** What a leaf pass left behind: a span this writer would not take (more than it holds, or answered empty), and
- *  where the covering of stranded rows starts. */
-interface LeftBehind { notTaken: boolean; fromSeq?: number }
+/** A finished note and the rows it stands for, held until its pass ends. */
+interface LeafNote { rows: Message[]; text: string; tokenCount: number }
+
+/** What a leaf pass hands to the next writer: the notes written so far, whether a span was not taken (more than the
+ *  writer holds, or answered empty), and where the covering of stranded rows starts. */
+interface LeftBehind { notes: LeafNote[]; notTaken: boolean; fromSeq?: number }
 
 /** Run `pass` with `first`, then with each next eligible writer while the last one failed or left a row it could not
- *  hold; after the last, the rows no writer took are covered by placeholder notes. A Stop hands nothing on. */
+ *  hold; after the last, every writer's notes enter the view together (`enterView`). A Stop hands nothing on. */
 async function eachWriter(agentId: string, first: string, pass: (writer: string, left: LeftBehind) => Promise<number>, abortSignal?: AbortSignal): Promise<{ leafCreated: number; writer: string }> {
   const tried = new Set<string>();
-  const left: LeftBehind = { notTaken: false };
+  const left: LeftBehind = { notes: [], notTaken: false };
   let writer = first;
-  let leafCreated = 0;
   for (;;) {
     tried.add(writer);
     left.notTaken = false;
-    leafCreated += await pass(writer, left);
+    await pass(writer, left);
     const next = abortSignal?.aborted || isStopFenced(agentId) || !(left.notTaken || writerPassedOver(writer, agentId)) ? undefined
       : eligibleSummaryWriters(ownModel(agentId), agentId).find((w) => !tried.has(w));
-    if (!next) { await coverRowsStrandedBelowBoundary(agentId, left.fromSeq ?? 0); return { leafCreated, writer }; }
+    if (!next) return { leafCreated: await enterView(agentId, left.notes, left.fromSeq ?? 0), writer };
     logger.info('The summary writer failed or could not hold a row; the next eligible writer takes the span at once', { from: writer, next }, agentId);
     writer = next;
   }
@@ -517,15 +522,23 @@ export function stubOldToolResultsAtBoundary(agentId: string): number {
 
 /** The summarizer's one leaf input builder; `memory/summary-rebuild.ts` replays it, so a second copy would let the
  *  rebuild measure a summariser that does not exist. It filters platform noise, tags each party, and scrubs
- *  technique bodies (`scrubStubFor`); it blanks no secrets itself: whatever stores its output as a summary does. */
+ *  technique bodies (`scrubStubFor`); it blanks no secrets itself: whatever stores its output as a summary does.
+ *  A small stored text is its own note (`keptAsWritten`), so in it a row the agent only ever saw as a notice is that notice. */
 export function buildLeafSummaryInput(messages: Message[], budgetTokens: number = getLeafChunkTokens()): string {
+  const stored = leafInput(messages, budgetTokens, () => false);
+  if (!messages.some(shownOnlyAsGist) || keptAsWritten(stored, messages[0].agentId) === null) return stored;
+  return leafInput(messages, budgetTokens, (m) => shownOnlyAsGist(m) && !wasShownWhole(m.id));
+}
+
+function leafInput(messages: Message[], budgetTokens: number, asNotice: (m: Message) => boolean): string {
   const answered = answeredAskTurns(messages);
   const { one, labelOf } = conversationLabels(messages);
+  const facts = new LabelFacts(messages[0]?.agentId ?? '');
   return fitInputToBudget((keep) => {
     const body = messages
       .filter(m => !isNonConversationForSummary(m.content))
       .map(m => {
-        const party = summaryPartyTag(m);
+        const party = asNotice(m) ? eventAddressee(m) : summaryPartyTag(m);
         const at = renderInstant(m.createdAt);
         // The owner's own row gets a cite (`said:#<its seq>`) in its tag: the model leaves it in a summary and
         // `pasteOwnerWords` grounds it back to the stored words. It holds no `]` (the role-tag stripper).
@@ -534,9 +547,11 @@ export function buildLeafSummaryInput(messages: Message[], budgetTokens: number 
         const base = parts.filter((p): p is string => !!p).join(' · ');
         const servedBy = answered.get(m.id);
         const tag = servedBy == null ? base : `${base} · ${ANSWERED_TAG} in turn ${servedBy}`;
+        if (asNotice(m)) return `[${tag}] ${eventGist(m)}`;
         // A tool result's "tomorrow" is not the message's day, so only a spoken row gets its relative dates resolved.
         const body = condenseToolJsonForSummary(scrubTechniqueContentForSummary(m.content), keep);
-        return `[${tag}] ${m.role === 'user' || m.role === 'assistant' ? writeRealDatesForSummary(body, m.createdAt) : body}`;
+        // The view's own marks: a request that was called off, and the message a reply answers.
+        return `[${tag}${facts.mark(m)}]${replyLine(m.inboundMeta) || ' '}${m.role === 'user' || m.role === 'assistant' ? writeRealDatesForSummary(body, m.createdAt) : body}`;
       })
       .join('\n\n---\n\n');
     return body && one ? `CONVERSATION: ${labelOf.get(messages[0].id)}\n\n${body}` : body;
@@ -587,6 +602,16 @@ function spanHoldsConversation(agentId: string, messageIds: string[]): boolean {
   return false;
 }
 
+/** The pieces `rows` are folded in, one summary each: none more than `writer` holds, nor more than its summary may
+ *  keep in this agent's view. */
+export async function leafPieces(agentId: string, writer: string, contextWindow: number, rows: Message[]): Promise<{ chunks: Message[][]; span: number; viewBudget: number; keepCap: number }> {
+  const own = ownModel(agentId);
+  const viewBudget = own ? await measured(agentId, contextWindow, own).then((m) => m.view.budgetTokens, () => 0) : 0;
+  const keepCap = leafKeepCap(viewBudget, undefined, modelCharsPerToken(writer));   // in the writer's tokens
+  const span = Math.min(getLeafChunkTokens(), summaryRoom(writer), Math.ceil(keepCap / summaryShare()));
+  return { chunks: chunkMessages(rows, span), span, viewBudget, keepCap };
+}
+
 export async function runLeafCompaction(
   agentId: string,
   modelId: string,
@@ -597,25 +622,23 @@ export async function runLeafCompaction(
     throughSeq?: number;
     /** The newest rows this fold may not take; the floor bounds what PRESSURE may fold, not what the trim took. */
     floorRows?: number;
-    /** Set when a row was more than this writer holds, so the fallback can offer it to one that can. */
+    /** Set under the writer fallback: the notes wait here for the last writer, and a row this one cannot hold is told. */
     left?: LeftBehind;
+    unsplit?: boolean;
   },
 ): Promise<number> {
   const cw = contextWindow ?? 200000;
-  const uncompacted = getUnsummarisedRows(agentId, opts?.floorRows ?? getFreshTailCount(cw), { throughSeq: opts?.throughSeq });
+  const notes = opts?.left?.notes ?? [];
+  const noted = new Set(notes.flatMap((n) => n.rows.map((m) => m.id)));
+  const uncompacted = getUnsummarisedRows(agentId, opts?.floorRows ?? getFreshTailCount(cw), { throughSeq: opts?.throughSeq }).filter((m) => !noted.has(m.id));
 
   if (uncompacted.length === 0) {
     logger.debug('No messages to compact', {}, agentId);
     return 0;
   }
 
-  const room = summaryRoom(modelId);
-  if (room <= 0) return 0;
-  const own = ownModel(agentId);
-  const viewBudget = own ? await measured(agentId, cw, own).then((m) => m.view.budgetTokens, () => 0) : 0;
-  const keepCap = leafKeepCap(viewBudget, undefined, modelCharsPerToken(modelId));   // in the writer's tokens
-  const span = Math.min(getLeafChunkTokens(), room, Math.ceil(keepCap / summaryShare()));
-  const chunks = chunkMessages(uncompacted, span);
+  if (summaryRoom(modelId) <= 0) return 0;
+  const { chunks, span, viewBudget, keepCap } = await leafPieces(agentId, modelId, cw, uncompacted);
   const inputBudget = Math.max(0, span - Math.min(getLeafTargetTokens(), keepCap));
   const writerWasAnswering = !writerPassedOver(modelId, agentId);
 
@@ -624,8 +647,6 @@ export async function runLeafCompaction(
     chunkCount: chunks.length,
   }, agentId);
 
-  let summariesCreated = 0;
-
   while (chunks.length > 0) {
     const chunk = chunks.shift()!;
     if (chunk.length === 0) continue;
@@ -633,38 +654,24 @@ export async function runLeafCompaction(
     if (summaryWriterUnavailable(agentId, modelId)) break;   // do not build what cannot be sent
     if (writerWasAnswering && writerPassedOver(modelId, agentId)) break;   // it failed on the chunk before
 
-    const content = buildLeafSummaryInput(chunk, inputBudget);
-
-    const messageIds = chunk.map(m => m.id);
-    const earliestAt = chunk[0].createdAt;
-    const latestAt = chunk[chunk.length - 1].createdAt;
-
     try {
+      const content = buildLeafSummaryInput(chunk, inputBudget);
       if (opts?.abortSignal?.aborted) {
         logger.info('Leaf compaction aborted before chunk started', {
-          messageCount: chunk.length, summariesCreated,
+          messageCount: chunk.length, notesWritten: notes.length,
         }, agentId);
         break;
       }
       // A chunk that was ENTIRELY plumbing has no conversation to summarize: record a minimal placeholder. That is
       // the LEDGER's verdict, not the content filter's: where they disagree the span is LEFT UNCOMPACTED.
       if (content.trim().length === 0) {
-        if (spanHoldsConversation(agentId, messageIds)) {
+        if (spanHoldsConversation(agentId, chunk.map(m => m.id))) {
           logger.warn('COMPACTION_REFUSED filtered-empty chunk holds ledger conversation; left uncompacted', {
-            messageCount: chunk.length, earliestAt, latestAt,
+            messageCount: chunk.length, earliestAt: chunk[0].createdAt, latestAt: chunk[chunk.length - 1].createdAt,
           }, agentId);
           continue;
         }
-        createLeafSummary(
-          agentId,
-          NO_CONVERSATION_PLACEHOLDER,
-          estimateTokens(NO_CONVERSATION_PLACEHOLDER),
-          messageIds,
-          earliestAt,
-          latestAt,
-        );
-        supersedeUncondensedPlaceholders(agentId, messageIds);   // one note per row
-        summariesCreated++;
+        notes.push({ rows: chunk, text: NO_CONVERSATION_PLACEHOLDER, tokenCount: estimateTokens(NO_CONVERSATION_PLACEHOLDER) });
         continue;
       }
 
@@ -677,16 +684,16 @@ export async function runLeafCompaction(
         abortSignal: opts?.abortSignal,
       });
 
-      // A REFUSAL leaves the chunk uncompacted (`createLeafSummary` is what marks rows compacted), so the next
+      // A REFUSAL leaves the chunk uncompacted (only a note marks rows compacted), so the next
       // drain retries it; a placeholder here would be a lie about a span the summariser never read.
       if (!summary.ok) {
         if (summary.tooBig) {   // not dialled, more than it can hold: halved; a single row is left for a writer that can
-          if (chunk.length > 1 && !summary.noRoom) { const at = splitIndexAtGroupEdge(chunk); chunks.unshift(chunk.slice(0, at), chunk.slice(at)); }
+          if (chunk.length > 1 && !summary.noRoom && !opts?.unsplit) { const at = splitIndexAtGroupEdge(chunk); chunks.unshift(chunk.slice(0, at), chunk.slice(at)); }
           else if (opts?.left) opts.left.notTaken = true;
           if (summary.noRoom) break;   // this writer cannot run now; nothing is halved, the rest waits
           continue;
         }
-        if (summary.emptyAnswer) {   // this writer wrote nothing for this span: it is not asked for these rows again
+        if (summary.emptyAnswer) {   // this writer wrote nothing to keep for this span: it is not asked for these rows again
           markWaiting(agentId, modelId, spanKeyOf(chunk), 'cannot-hold');
           if (opts?.left) opts.left.notTaken = true;
           continue;
@@ -698,39 +705,47 @@ export async function runLeafCompaction(
         continue;
       }
 
-      createLeafSummary(
-        agentId,
-        summary.text,
-        summary.tokenCount,
-        messageIds,
-        earliestAt,
-        latestAt,
-      );
-      supersedeUncondensedPlaceholders(agentId, messageIds);   // one note per row
-
-      summariesCreated++;
+      notes.push({ rows: chunk, text: summary.text, tokenCount: summary.tokenCount });
     } catch (err) {
-      logger.error('Failed to create leaf summary for chunk', {
+      logger.error('Failed to write a leaf summary for chunk', {
         messageCount: chunk.length,
         error: err instanceof Error ? err.message : String(err),
       }, agentId);
     }
   }
 
-  // Rows a refused chunk left below a landed one are covered now (placeholder notes), asked on EVERY fold, even
-  // one that landed nothing. Under the writer fallback (`opts.left`) the covering waits for the LAST writer.
-  if (opts?.left) opts.left.fromSeq ??= uncompacted[0].rowid ?? 0;
-  else await coverRowsStrandedBelowBoundary(agentId, uncompacted[0].rowid ?? 0);
-  return summariesCreated;
+  const fromSeq = uncompacted[0].rowid ?? 0;
+  if (!opts?.left) return enterView(agentId, notes, fromSeq);
+  opts.left.fromSeq ??= fromSeq;
+  return notes.length;
 }
 
-/** `tail-horizon.ts` names the rows; the placeholder writer covers them (caller holds the compaction lock). */
-async function coverRowsStrandedBelowBoundary(agentId: string, fromSeq: number): Promise<void> {
-  const { anchor, stranded } = rowsStrandedBelowBoundary(agentId, fromSeq);
-  if (stranded === 0) return;
-  const covered = (await import('./out-of-view.js')).writeUncondensedPlaceholders(agentId, anchor);
-  logger[covered > 0 ? 'warn' : 'error'](covered > 0 ? 'Rows were left below the summarised boundary; placeholder notes now stand in for them'
-    : 'Rows were left below the summarised boundary and could NOT be covered (the vault archive was refused); they stay owed and the next fold retries', { stranded, covered, anchor }, agentId);
+/** One pass's notes enter the agent's view in ONE step, with placeholder notes over the rows no writer took, so no
+ *  row is ever in neither the view nor a note. A pass cut short, by a Stop too, stores what it finished.
+ *  Returns the notes stored; the caller holds the compaction lock. */
+async function enterView(agentId: string, notes: readonly LeafNote[], fromSeq: number): Promise<number> {
+  const { writeUncondensedPlaceholders } = await import('./out-of-view.js');
+  return getDb().transaction(() => {
+    let stored = 0;
+    for (const { rows, text, tokenCount } of notes) {
+      const messageIds = rows.map(m => m.id);
+      try {
+        createLeafSummary(agentId, text, tokenCount, messageIds, rows[0].createdAt, rows[rows.length - 1].createdAt);
+        supersedeUncondensedPlaceholders(agentId, messageIds);   // one note per row
+        stored++;
+      } catch (err) {
+        logger.error('Failed to store a leaf summary', { messageCount: rows.length, error: err instanceof Error ? err.message : String(err) }, agentId);
+      }
+    }
+    // Asked on EVERY fold, even one that landed nothing.
+    const { anchor, stranded } = rowsStrandedBelowBoundary(agentId, fromSeq);
+    if (stranded > 0) {
+      const covered = writeUncondensedPlaceholders(agentId, anchor);
+      logger[covered > 0 ? 'warn' : 'error'](covered > 0 ? 'Rows were left below the summarised boundary; placeholder notes now stand in for them'
+        : 'Rows were left below the summarised boundary and could NOT be covered (the vault archive was refused); they stay owed and the next fold retries', { stranded, covered, anchor }, agentId);
+    }
+    return stored;
+  })();
 }
 
 // Persisted tool rows (and assistant tool_use rows) are raw JSON arrays; the summarizer gets lines that keep WHAT

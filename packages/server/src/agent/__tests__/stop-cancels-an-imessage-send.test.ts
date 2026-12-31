@@ -149,6 +149,21 @@ describe('E19b: Stop cancels an in-flight iMessage send', () => {
     expect(fs.existsSync(OSA), 'no AppleScript file send or caption retry').toBe(false);
   });
 
+  it('a send still waiting behind another one never goes, and its record and the card both say it was not sent', async () => {
+    process.env.E19B_SLEEP = '1';
+    const photo = path.join(SCRATCH, 'waiting.jpg');
+    fs.writeFileSync(photo, 'x');
+    const notice = sendIMessage(OWNER, 'an owner notice');   // its program is the one `sendAndStop` waits for
+    const { raced } = await sendAndStop({ recipient: OWNER, message: 'a photo', attachments: [photo] }, 100);
+    expect(raced.stopped).toBe(true);
+    expect(await notice).toBe(true);
+    const said = 'After you pressed Stop: the iMessage had not gone out yet, and it was not sent.';
+    expect(await until(() => cards.some((c) => c.error === said), 2_000), 'the owner is told it was not sent').toBe(true);
+    expect(cutOffNotices()).toEqual([]);
+    expect(pids(), 'only the notice started').toHaveLength(1);
+    expect(doorRow()).toEqual({ outcome: 'failed', detail: "not sent: the owner's Stop was already standing, so it never started" });
+  });
+
   it('a send that completes before Stop is unaffected', async () => {
     process.env.E19B_SLEEP = '0';
     const { raced } = await sendAndStop({ recipient: OWNER, message: 'done' }, null);

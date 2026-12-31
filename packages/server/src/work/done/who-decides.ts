@@ -7,6 +7,7 @@ import { getDb } from '../../db/connection.js';
 import { getPMAgentId, getPrimaryAgentId } from '../../config/platform.js';
 import { turnContext } from '../../agent/turn-context.js';
 import { repliesSince, type ThreadReply } from '../../memory/message-store.js';
+import { readLaterMessages } from '../../memory/task-list-words.js';
 import { AUDIT_KIND } from '../audit-trail.js';
 import { taskScope, projectScope } from '../tracker-view.js';
 import { workingExpr } from '../terminal-states.js';
@@ -120,6 +121,11 @@ export function decidedBy(agentId: string): string[] {
     const d = whoDecides(id);
     return d?.kind === 'agent' && d.agentId === agentId;
   });
+}
+
+/** Is this message what a hand-in `agentId` decides now is judged on: its request, or the owner's later words on it? */
+export function judgedOn(agentId: string, messageId: string): boolean {
+  return decidedBy(agentId).some((id) => requestOf(id)?.root === messageId || readLaterMessages(id).some((m) => m.messageId === messageId));
 }
 
 /** The hand-in a send is about, from records only: the one its thread, or the thread the turn answers, is tied to;

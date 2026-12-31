@@ -1,7 +1,7 @@
 // Technique agent tools.
 
 import * as effectFs from '../agent/effects/fs.js';
-import { supportingFileTargets } from './technique-folder.js';
+import { insideFolder, supportingFileTargets } from './technique-folder.js';
 import path from 'node:path';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
@@ -21,12 +21,15 @@ import {
   readImportManifest,
   findRemainingPlaceholders,
   noteTechniqueChanged,
+  differsNote,
+  TECHNIQUES_DIR,
 } from './store.js';
 import {
   applyPlaceholderToTechnique,
   finalizeImportedTechnique,
 } from './import-setup.js';
-import { nightlyDraftsOnlyRefusal } from './distillation.js';
+import { learnedNote, learningBatchOf, nightlyDraftsOnlyRefusal } from './learning.js';
+import { slugifyTechniqueName, type TechniqueMetadata } from './technique-dir.js';
 import {
   type DependencyManifest,
   emptyDependencyManifest,
@@ -36,8 +39,9 @@ import {
   formatValidationRefusal,
 } from './dependencies.js';
 import { VERSIONS_SUBDIR } from './versioning.js';
-import { getTrainerAgentId, getTrainerAgentName, isTrainerAgent, isPrimaryAgent } from '../config/platform.js';
+import { getOwnerName, getTrainerAgentId, getTrainerAgentName, isTrainerAgent, isPrimaryAgent } from '../config/platform.js';
 import { mayUseTechnique } from '../agent/access/read.js';
+import { semanticTechniqueMatches } from '../agent/v2/classifiers/technique.js';
 import { tipOnce } from '../healer/owner-notices.js';
 
 const logger = createLogger('technique-tools');
@@ -46,7 +50,8 @@ const logger = createLogger('technique-tools');
 // string. The trainer and the main agent are always allowed; with no live trainer any sensei-class caller is (otherwise every
 // mutation would be refused); everyone else is redirected to the trainer.
 export function authorizeTechniqueMutation(agentId: string, classification: string, verb: string): string | null {
-  if (isTrainerAgent(agentId) || isPrimaryAgent(agentId)) return null;
+  if (isPrimaryAgent(agentId)) return null;
+  if (isTrainerAgent(agentId)) return verb === 'save_technique' ? null : nightlyDraftsOnlyRefusal(agentId, verb);
 
   // No live trainer: allow sensei-class callers so the feature still works on a trainer-less install.
   try {
@@ -83,9 +88,9 @@ import { outsideSpan } from '../tools/external-content.js';
 import { addCredential, getCredentialByService } from '../credentials/store.js';
 import { credentialName } from '../credentials/secret-values.js';
 
-function wrapTechniqueResult(techniqueName: string, body: string): string {
+function wrapTechniqueResult(technique: TechniqueMetadata, body: string): string {
   return (
-    `${TECHNIQUE_FRESH_SENTINEL} ${techniqueName} (${new Date().toISOString()})\n` +
+    `${TECHNIQUE_FRESH_SENTINEL} ${technique.name} (${new Date().toISOString()})${learnedNote(technique.learnedFrom)}${technique.state === 'published' ? '' : differsNote(technique.id)}\n` +
     `${body}`
   );
 }
@@ -97,6 +102,14 @@ function formatValidationError(err: unknown, fallbackPrefix: string): string {
   return `${fallbackPrefix}: ${msg}`;
 }
 
+
+/** The technique that answers today to a new one's display name, or whose own name the new one's id would answer to. */
+function techniqueNamed(name: string, displayName: string): TechniqueMetadata | null {
+  const ref = resolveTechniqueRef(displayName);
+  const plain = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();   // every alphabet's capitals, and stray spaces
+  return (ref.ok ? getTechnique(ref.id) : listTechniques().find((t) =>
+    plain(t.name) === plain(displayName) || slugifyTechniqueName(t.name) === slugifyTechniqueName(name))) ?? null;
+}
 
 export function executeSaveTechnique(agentId: string, agentName: string, classification: string, args: Record<string, unknown>): string {
   const refusal = authorizeTechniqueMutation(agentId, classification, 'save_technique');
@@ -130,6 +143,19 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
     return 'Error: name, display_name, description, and instructions are all required.';
   }
 
+  // A learned draft never answers to another technique's name, and nothing but the main agent copies one that waits for the owner.
+  const learnedFrom = learningBatchOf(agentId);
+  const taken = isPrimaryAgent(agentId) ? null : techniqueNamed(name, displayName);
+  if (taken && (learnedFrom || (taken.learnedFrom && taken.state !== 'published'))) {
+    return `Error: "${displayName}" (${name}) is the name of a technique already here: "${taken.name}" (${taken.id}, ${taken.state}). Read it with technique_read, and choose another name if yours is for another job.`;
+  }
+  if (learnedFrom && files?.some((f) => insideFolder(path.join(TECHNIQUES_DIR, slugifyTechniqueName(name)), f.path) === null)) {
+    return 'Refused: the files of a learned draft stay in its own folder. Give each a plain relative name.';
+  }
+  // A difference that names no saved technique is not kept; the draft is.
+  const said = (learnedFrom ? args.differs_from : null) as { technique?: unknown; how?: unknown } | null | undefined;
+  const other = resolveTechniqueRef(String(said?.technique ?? '')), how = String(said?.how ?? '').trim();
+
   try {
     const technique = createTechnique({
       name,
@@ -142,12 +168,16 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
       publish,
       authorAgentId: agentId,
       authorAgentName: agentName,
+      learnedFrom,
+      differsFrom: other.ok && how ? { technique: other.id, how } : undefined,
     });
     try { tipOnce('technique', displayName); } catch { /* a tip never fails the work */ }
 
     const fileCount = files?.length ?? 0;
     const depCount = dependencies.system_packages.length + dependencies.language_packages.length + dependencies.repos.length + dependencies.models_or_assets.length + dependencies.manual_steps.length;
-    return `Technique "${technique.name}" saved successfully.\nID: ${technique.id}\nState: ${technique.state}\nDirectory: ${technique.directoryPath}\nVersion: ${technique.version}\nFiles: TECHNIQUE.md + ${fileCount} supporting file(s)\nDependencies declared: ${depCount}${publish ? '\nPublished and available to all agents.' : '\nSaved as draft. Call publish_technique to make it available.'}`;
+    const next = learnedFrom ? `Saved as a learned draft. Stop here: ${getOwnerName()} reviews it, on the Techniques page or in chat.`
+      : publish ? 'Published. Which agents can use it still depends on their grants.' : 'Saved as draft. Call publish_technique to make it available.';
+    return `Technique "${technique.name}" saved successfully.\nID: ${technique.id}\nState: ${technique.state}\nDirectory: ${technique.directoryPath}\nVersion: ${technique.version}\nFiles: TECHNIQUE.md + ${fileCount} supporting file(s)\nDependencies declared: ${depCount}\n${next}`;
   } catch (err) {
     if (err instanceof TechniqueValidationError) {
       logger.info('save_technique refused by validator', { agentId }, agentId);
@@ -160,26 +190,38 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
 }
 
 
-export function executeListTechniques(agentId: string, classification: string, args: Record<string, unknown>): string {
+const SEARCH_PAGE = 10;
+
+export async function executeListTechniques(agentId: string, classification: string, args: Record<string, unknown>): Promise<string> {
   const tag = args.tag as string | undefined;
   const includeDrafts = (args.include_drafts as boolean) && classification === 'sensei';
   const verbose = args.verbose as boolean | undefined;
 
   // The browse verb lists what this agent may RUN: the same predicate as `use_technique`, so a list never
   // offers what `use_technique` then refuses.
-  const techniques = listTechniques({
+  const query = typeof args.query === 'string' ? args.query.trim() : '';
+  const visible = (search?: string) => listTechniques({
     tag,
+    search,
     state: includeDrafts ? undefined : 'published',
   }).filter((t) => mayUseTechnique(agentId, t.id) && (t.enabled || isTrainerAgent(agentId) || isPrimaryAgent(agentId)));
 
-  if (techniques.length === 0) {
+  // A search answers by the words, then by the meaning; with no embedding service the words alone answer.
+  const all = visible(), byWords = query ? visible(query) : all;
+  const byMeaning = query ? (await semanticTechniqueMatches(query, all)).slice(0, 5).map((m) => m.technique) : [];
+  const found = [...new Map([...byWords, ...byMeaning].map((t) => [t.id, t])).values()];
+
+  if (query && all.length > 0 && found.length === 0) return `No technique matches "${query}". Do the task without one, or search once more with other words.`;
+  if (all.length === 0) {
     return 'No techniques available.' + (includeDrafts ? '' : ' Try include_drafts=true to see drafts (Sensei only).');
   }
 
+  const start = query && Number.isSafeInteger(args.offset) ? Math.max(0, args.offset as number) : 0;
+  const techniques = query ? found.slice(start, start + SEARCH_PAGE) : found;
   const lines = techniques.map(t => {
     const tags = t.tags.length > 0 ? ` [${t.tags.join(', ')}]` : '';
     const state = t.state !== 'published' ? ` (${t.state})` : '';
-    if (verbose) {
+    if (verbose || query) {   // a search result is chosen from its description
       return `- ${t.name} (${t.id}): ${t.description ?? 'No description'}${tags}${state}, used ${t.usageCount} time(s)`;
     }
     // Compact: name, id, tags and non-default state; description and usage count only matter when choosing
@@ -187,14 +229,18 @@ export function executeListTechniques(agentId: string, classification: string, a
     return `- ${t.name} (${t.id})${tags}${state}`;
   });
 
+  if (query) {
+    const next = start + techniques.length;
+    return `Techniques matching "${query}" (${found.length}), best first:\n${lines.join('\n')}\n\ntechnique_read(name=<id>) opens one.${next < found.length ? ` More: the same query with offset=${next}.` : ' There are no more matches.'}`;
+  }
   const header = `Available techniques (${techniques.length}):\n${lines.join('\n')}`;
   if (verbose) return header;
-  return `${header}\n\n${compactCountNote(techniques.length)}. For full detail on one: use_technique(name=<id>). For all details on every result: re-call list_techniques with verbose=true.`;
+  return `${header}\n\n${compactCountNote(techniques.length)}. To open one: technique_read(name=<id>). For all details on every result: re-call list_techniques with verbose=true.`;
 }
 
 
 export function executePublishTechnique(agentId: string, classification: string, args: Record<string, unknown>): string {
-  const refusal = authorizeTechniqueMutation(agentId, classification, 'publish_technique') ?? nightlyDraftsOnlyRefusal(agentId, 'publish_technique');
+  const refusal = authorizeTechniqueMutation(agentId, classification, 'publish_technique');
   if (refusal) return refusal;
 
   const name = args.name as string;
@@ -215,12 +261,12 @@ export function executePublishTechnique(agentId: string, classification: string,
   }
   if (!published) return `Error: Failed to publish technique "${name}".`;
 
-  return `Technique "${published.name}" is now published and available to all agents in the dojo.`;
+  return `Technique "${published.name}" is now published. Which agents can use it still depends on their grants.${differsNote(published.id)}`;
 }
 
 
 export function executeUpdateTechnique(agentId: string, _agentName: string, classification: string, args: Record<string, unknown>): string {
-  const refusal = authorizeTechniqueMutation(agentId, classification, 'update_technique') ?? nightlyDraftsOnlyRefusal(agentId, 'update_technique');
+  const refusal = authorizeTechniqueMutation(agentId, classification, 'update_technique');
   if (refusal) return refusal;
 
   const name = args.name as string;
@@ -372,7 +418,7 @@ export function executeTechniqueFinalize(agentId: string, classification: string
   if (!result.ok) return `Error: ${result.error}`;
 
   logger.info('Imported technique finalized', { techniqueId: technique.id }, agentId);
-  return `Technique "${technique.name}" is finalized and now in draft state. Use publish_technique to make it available to other agents, or test it first via use_technique.`;
+  return `Technique "${technique.name}" is finalized and now in draft state. Use publish_technique to publish it (which agents can use it still depends on their grants), or test it first via use_technique.`;
 }
 
 
@@ -401,6 +447,7 @@ export function executeSubmitForReview(agentId: string, classification: string, 
 
 const SECTION_SOFT_CAP = 12000;       // chars per single section read
 const READ_FILE_SOFT_CAP = 12000;     // chars per single supporting file read
+const SHOWN_WHOLE_CHARS = 6000;       // steps this short come with the outline, so one read is enough
 const SEARCH_CONTEXT_LINES = 4;       // lines of context around each search hit
 const SEARCH_MAX_HITS = 30;           // total hits returned per search call
 
@@ -495,7 +542,8 @@ function formatOutline(technique: { name: string; directoryPath: string; descrip
     parts.push('Supporting files: none.');
   }
   parts.push('');
-  parts.push('Next: read only the sections you need. For lookups across the whole technique use action="search".');
+  if (totalChars > 0 && totalChars <= SHOWN_WHOLE_CHARS) parts.push('--- TECHNIQUE.md, whole ---', md, '--- END TECHNIQUE.md ---');
+  else parts.push('Next: read only the sections you need. For lookups across the whole technique use action="search".');
   parts.push(`=== End Outline ===`);
   return parts.join('\n');
 }
@@ -721,5 +769,5 @@ export function executeTechniqueRead(
   // A failed read is no technique content: no banner and no use counted, and it still begins with "Error".
   if (body.startsWith('Error')) return outside ? `Error reading an unpublished import. ${outsideSpan(body)}` : body;
   recordTechniqueUse([technique.id], agentId);
-  return wrapTechniqueResult(technique.name, outside ? outsideSpan(body) : body);
+  return wrapTechniqueResult(technique, outside ? outsideSpan(body) : body);
 }

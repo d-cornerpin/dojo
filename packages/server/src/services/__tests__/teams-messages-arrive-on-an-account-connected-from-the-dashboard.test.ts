@@ -41,9 +41,7 @@ vi.mock('../../tools/inbound-fences.js', () => ({
   teamsInboundContent: () => 'x',
 }));
 vi.mock('../../microsoft/auth.js', () => ({
-  isMicrosoftEnabled: () => true,
-  isMicrosoftConnected: () => true,
-  getEnabledMsServices: () => ({ teams: true }),
+  listMicrosoftAccountViews: () => [{ id: '7d3f0c2a-5b1e-4c6d-9a8f-2e4b6c8d0f12', kind: 'agent', enabled: true, connected: true, services: { teams: true } }],
 }));
 vi.mock('../watcher-status.js', () => ({
   pushRecent: (l: unknown[]) => l,
@@ -54,9 +52,6 @@ vi.mock('../watcher-status.js', () => ({
 }));
 vi.mock('../../microsoft/client.js', () => ({
   msGraphRead,
-}));
-vi.mock('../../microsoft/accounts.js', () => ({
-  getPrimaryMicrosoftAccount: () => ({ id: '7d3f0c2a-5b1e-4c6d-9a8f-2e4b6c8d0f12' }),
 }));
 
 import { startTeamsWatcher, stopTeamsWatcher } from '../teams-watcher.js';

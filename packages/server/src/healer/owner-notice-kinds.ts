@@ -3,6 +3,7 @@
 // action notices whose check passes; a told notice whose check fails leaves the list as it is read.
 
 import { getDb } from '../db/connection.js';
+import { trippedSql } from '../agent/error-loop-state.js';
 import { scrubTechnicalDetail } from '../agent/v2/error-format.js';
 import { heldOllamaVersion } from '../services/ollama-version.js';
 import { latestToldAt, windowOf } from '../costs/budget-cards.js';
@@ -43,12 +44,11 @@ const KINDS: Record<string, Kind> = {
     return !!r && latestToldAt(r) > 0 && Math.floor(Date.now() / 1000) - latestToldAt(r) < windowOf(r.period).seconds;
   }),
   balance: action((latchKey) => !!one('SELECT 1 FROM config WHERE key = ?', latchKey)),
-  paused: action((id) => !!one(`SELECT 1 FROM error_loop_state e JOIN agents a ON a.id = e.agent_id WHERE e.agent_id = ? AND e.kind = 'paused'
-    AND a.status = 'paused' AND e.owner_card_closed_at IS NULL`, id)),
+  paused: action((id) => !!one(`SELECT 1 FROM agents a WHERE a.id = ? AND ${trippedSql('a')}`, id)),
   broken: action(agentNotice('broken_notice', "status != 'terminated'")),
   silent: action(agentNotice('silent_notice', "status != 'terminated'")),
   undelivered: action(() => true),
-  'memory-low': action(() => !!one("SELECT 1 FROM config WHERE key = 'owner_notice_memory_low'"), { critical: true }),
+  'memory-low': action(() => true, { critical: true }),
   signin: action((id) => {
     const [table, account] = id.split(/:(.*)/s);
     return !!one(table === 'microsoft'

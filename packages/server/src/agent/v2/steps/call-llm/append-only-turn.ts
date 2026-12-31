@@ -5,6 +5,7 @@
 
 import type { ModelCallParams } from '../../../model.js';
 import { messageLaneOf, tagMessageLane } from '../../../../memory/message-lane-tag.js';
+import { isTechniqueShown, textOf } from '../assemble/technique-hints.js';
 
 type ModelMessage = ModelCallParams['messages'][number];
 
@@ -14,7 +15,7 @@ export const UPDATE_LABEL = '[update · this replaces the earlier copy of this s
 export const EMPTIED_LABEL = '[update · the section that starts with the line below was shown earlier in this turn and is now empty; that earlier copy no longer applies]';
 
 interface TurnArray {
-  /** The previous call's conversation region (`[0, volatileFrom)` of its fresh array), serialised. */
+  /** The previous call's conversation region (`[0, volatileFrom)` of its fresh array, less the technique message), serialised. */
   history: string[];
   sent: ModelMessage[];
   /** Per block occurrence: the newest text the sent array shows for it ('' = shown as emptied). */
@@ -51,8 +52,6 @@ export interface AppendOutput {
   readonly appended: boolean;
 }
 
-const textOf = (m: ModelMessage): string => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content));
-
 /** Each block's key is its lane id plus its occurrence, so a lane that emits two messages keeps both. */
 function keyed(blocks: ModelMessage[]): Array<{ m: ModelMessage; key: string | null; id: string | null }> {
   const seen = new Map<string, number>();
@@ -72,7 +71,8 @@ function labelled(label: string, body: string, id: string | null, role: ModelMes
 
 export async function appendOnlyTurn(input: AppendInput): Promise<AppendOutput> {
   const { turn, fresh, volatileFrom, blocksFrom, modelId } = input;
-  const history = fresh.slice(0, volatileFrom).map((m) => JSON.stringify(m));
+  const rows = fresh.slice(0, volatileFrom).filter((m) => !isTechniqueShown(m));   // put back behind the ask, it is no new row
+  const history = rows.map((m) => JSON.stringify(m));
   const blocks = keyed(fresh.slice(blocksFrom));
   const goFresh = (): AppendOutput => {
     const shown = new Map(blocks.flatMap((b) => (b.key ? [[b.key, textOf(b.m)] as const] : [])));
@@ -83,7 +83,7 @@ export async function appendOnlyTurn(input: AppendInput): Promise<AppendOutput> 
   const prev = input.loopCount > 1 ? turns.get(turn) : undefined;
   if (!prev || prev.modelId !== modelId || history.length < prev.history.length || prev.history.some((h, i) => h !== history[i])) return goFresh();
 
-  const out = [...prev.sent, ...fresh.slice(prev.history.length, volatileFrom), ...fresh.slice(volatileFrom, blocksFrom)];
+  const out = [...prev.sent, ...rows.slice(prev.history.length), ...fresh.slice(volatileFrom, blocksFrom)];
   const shown = new Map(prev.shown);
   const present = new Set(blocks.map((b) => b.key));
   const flushEmptied = () => {

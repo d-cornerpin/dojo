@@ -9,7 +9,6 @@ import { runItemsLeft, recordRunRemainder, RUN_STATUS_INCOMPLETE, countOf } from
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
-import { clearReferencesToWork } from './work-refs.js';
 import { createLogger } from '../logger.js';
 import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from './event-kinds.js';
 // The fire-time advance and its restore live in `work/next-run.ts` and run inside this file's units.
@@ -118,10 +117,6 @@ export function runsReadyToCloseOnDelivery(): RunReadyToClose[] {
   `).all(OCCURRENCE_KIND) as Array<{ occurrence_id: string; task_id: string; kind: string; handed: number }>;
   return rows.filter((row) => !runServedByOpenTurn(row.occurrence_id)).flatMap((row) => {
     const deliveryId = owedRunDelivery(row.occurrence_id);
-    // A request to sign in is a delivery, but never the result of the run.
-    if(deliveryId&&getDb().prepare(`SELECT 1 FROM messages m JOIN deliveries d ON d.id=?
-        WHERE m.run_id=? AND m.origin_intent='browser_return' AND m.swept_at IS NULL
-        AND (m.served_by_turn IS NULL OR d.turn_number<m.served_by_turn)`).get(deliveryId,row.occurrence_id))return [];
     if (!deliveryId && runHasCall(row.occurrence_id, 'pending')) return [];   // nobody knows yet whether it reached anyone
     // A reminder is never handed in, so a call that ended without proof leaves nothing else to close it.
     return deliveryId || row.handed || (row.kind === 'reminder' && runHasCall(row.occurrence_id, 'over')) ? [{ occurrenceId: row.occurrence_id, taskId: row.task_id, deliveryId, handedIn: !!row.handed }] : [];
@@ -280,39 +275,19 @@ export function sweepOrphanedOccurrences(nowMs = Date.now()): number {
   return swept;
 }
 
-/** Open occurrences whose assigned agent is terminated or gone. Reported, not closed: the caller
- *  runs them through the full run-complete flow, since closing without advancing stalls the cadence. */
-export function sweepTerminatedAgentOccurrences(): Array<{
-  occurrenceId: string; taskId: string; assignedTo: string | null;
-}> {
+/** Open occurrences whose assigned agent is terminated or gone, no turn serving them still open, with the message
+ *  they owed when it was delivered. Reported, not closed: the caller runs them through the full run-complete flow,
+ *  since closing without advancing stalls the cadence. */
+export function sweepTerminatedAgentOccurrences(): RunReadyToClose[] {
   const rows = getDb().prepare(
-    `SELECT w.id AS occurrence_id, w.parent_id AS task_id, w.agent_id AS assigned_to
+    `SELECT w.id AS occurrence_id, w.parent_id AS task_id
        FROM work w LEFT JOIN agents a ON a.id = w.agent_id
       WHERE w.kind = ? AND w.state IN ('open','claimed')
         AND (a.id IS NULL OR a.status = 'terminated')`,
-  ).all(OCCURRENCE_KIND) as Array<{
-    occurrence_id: string; task_id: string; assigned_to: string | null;
-  }>;
-  return rows.map(r => ({
-    occurrenceId: r.occurrence_id, taskId: r.task_id, assignedTo: r.assigned_to,
+  ).all(OCCURRENCE_KIND) as Array<{ occurrence_id: string; task_id: string }>;
+  return rows.filter((r) => !runServedByOpenTurn(r.occurrence_id)).map((r) => ({
+    occurrenceId: r.occurrence_id, taskId: r.task_id, deliveryId: owedRunDelivery(r.occurrence_id), handedIn: false,
   }));
-}
-
-/** Delete the occurrence rows of these schedules and their events (`parent_id` has no cascade). */
-export function deleteOccurrencesOf(workIds: string[]): number {
-  if (workIds.length === 0) return 0;
-  const db = getDb();
-  const ph = workIds.map(() => '?').join(',');
-  let removed = 0;
-  withUnit(() => {
-    const doomed = (db.prepare(`SELECT id FROM work WHERE kind = ? AND parent_id IN (${ph})`)
-      .all(OCCURRENCE_KIND, ...workIds) as Array<{ id: string }>).map(r => r.id);
-    clearReferencesToWork(doomed);
-    removed = db.prepare(
-      `DELETE FROM work WHERE kind = ? AND parent_id IN (${ph})`,
-    ).run(OCCURRENCE_KIND, ...workIds).changes;
-  });
-  return removed;
 }
 
 /** The occurrence this schedule has in flight, if any: a crashed fire leaves exactly this row behind. */

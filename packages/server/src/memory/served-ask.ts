@@ -1,11 +1,13 @@
-// The messages a running turn's reply is addressed to: its trigger and the open requests after it in its conversation,
+// The messages a running turn's reply is addressed to: its trigger and the open requests after it in its talk (`answeredWithSql`),
 // up to the turn's pick-up mark (a later arrival waits for its own turn). The assembler re-emits any a fold took out of
 // view (`memory/assembler.ts` `tailRender`). No running turn: `[]`.
 
 import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
+import { OWED_ASK_SHOWN_MARKER } from '../work/delegated-relay-evidence.js';
 import { originOfTasks } from '../work/job-origin.js';
+import { answeredWithSql } from './conversations.js';
 import { getMessagesByIds } from './store.js';
 import { repliedOnThread } from './message-store.js';
 import type { Message } from '@dojo/shared';
@@ -22,7 +24,7 @@ export function servedOwnerMessageIds(agentId: string): string[] {
         `SELECT m.id AS id FROM messages m
           WHERE m.id = @trigger AND m.agent_id = @agentId AND m.role = 'user'
              OR (m.agent_id = @agentId AND m.role = 'user'
-                 AND m.conversation_id = (SELECT conversation_id FROM messages WHERE id = @trigger)
+                 AND m.conversation_id IN ${answeredWithSql('(SELECT conversation_id FROM messages WHERE id = @trigger)')}
                  AND m.seq > (SELECT seq FROM messages WHERE id = @trigger)
                  AND (@pickup IS NULL OR m.seq <= @pickup)
                  AND EXISTS (SELECT 1 FROM work w WHERE w.kind = 'ask' AND w.root_id = m.id AND w.state = 'open'))
@@ -38,20 +40,35 @@ export function servedOwnerMessageIds(agentId: string): string[] {
   }
 }
 
+/** The spoken message `id` while no model has begun to read it and the owner has sent nothing after it: its words so
+ *  far, and the conversation it stands in. */
+export function unreadSpokenMessage(agentId: string, id: string): { content: string; conversationId: string; inboundMeta: string | null } | undefined {
+  const bag = turnContext(agentId);
+  // The mark of a turn still gathering is not final: that turn reads the message whole.
+  const gathering = bag && !bag.readingBegan ? bag.turnNumber ?? null : null;
+  return getDb().prepare(
+    `SELECT m.content, m.conversation_id AS conversationId, m.inbound_meta AS inboundMeta
+       FROM messages m JOIN work w ON w.kind = 'ask' AND w.root_id = m.id AND w.state IN ('open', 'claimed')
+      WHERE m.id = @id AND m.agent_id = @agentId AND m.channel = 'voice'
+        AND NOT EXISTS (SELECT 1 FROM messages n WHERE n.agent_id = @agentId AND n.seq > m.seq AND n.role = 'user' AND n.lane = 'owner' AND n.sender_id = 'owner')
+        AND m.seq > COALESCE((SELECT t.pickup_seq FROM turns t WHERE t.agent_id = @agentId AND t.turn_number IS NOT @gathering ORDER BY t.turn_number DESC LIMIT 1), 0)
+        AND NOT EXISTS (SELECT 1 FROM work_events e WHERE e.work_id = w.id AND json_extract(e.payload, '$.marker') = '${OWED_ASK_SHOWN_MARKER}')`,
+  ).get({ agentId, id, gathering }) as ReturnType<typeof unreadSpokenMessage>;
+}
+
 const spokenByTurn = new WeakMap<object, boolean>();
 
-/** The running turn answers a request spoken in voice mode, so its reply is read aloud. Decided once per turn
- *  from the first owner message it serves: an ask, its continuation, or an engine wake rooted in the ask. */
+/** The running turn answers a request spoken in voice mode, so its reply is read aloud. Decided from the owner
+ *  messages it serves (an ask, its continuation, or an engine wake rooted in the ask), once these are final. */
 export function turnAnswersSpokenRequest(agentId: string): boolean {
   const bag = turnContext(agentId);
   if (!bag) return false;
   let spoken = spokenByTurn.get(bag);
   if (spoken === undefined) {
-    const first = servedOwnerMessageIds(agentId)[0];
     try {
-      spoken = !!first && (getDb().prepare('SELECT channel FROM messages WHERE id = ?').get(first) as { channel: string | null } | undefined)?.channel === 'voice';
+      spoken = getDb().prepare("SELECT 1 FROM messages WHERE id IN (SELECT value FROM json_each(?)) AND channel = 'voice'").get(JSON.stringify(servedOwnerMessageIds(agentId))) !== undefined;
     } catch { spoken = false; }
-    spokenByTurn.set(bag, spoken);
+    if (bag.readingBegan) spokenByTurn.set(bag, spoken);
   }
   return spoken;
 }

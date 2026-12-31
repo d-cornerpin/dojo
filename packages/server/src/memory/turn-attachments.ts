@@ -7,12 +7,18 @@ import { getDb } from '../db/connection.js';
 import { estimateTokens, estimateTokensFromChars } from './budget.js';
 import { messageTokens } from './lanes.js';
 import { mediaNoteText } from './kept-row-view.js';
-import { getModelCapabilities } from '../services/capabilities.js';
+import { lacksCapability } from '../services/capabilities.js';
 import { attachmentFenceOf, attachmentFenceTokens } from '../tools/inbound-fences.js';
 import { recoveryRunStreak } from '../agent/shared-state.js';
 import { servedIds } from './served-ask.js';
 
 type Attachment = { filename: string; mimeType: string; size: number; category: string };
+
+/** What a PDF costs as a document block, from its size alone: the JSON around it and its base64, which needs no escaping. */
+export function pdfBlockTokens(filename: string, bytes: number): number {
+  const envelope = JSON.stringify([{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: '' }, title: filename }]).length;
+  return estimateTokensFromChars(envelope + 4 * Math.ceil(bytes / 3));
+}
 
 /** Cost of one attachment as injected inside `roomTokens`: a PDF by base64 size, an image at the boundary's
  *  ceiling (safe: injection may downscale, never enlarge), 0 without vision; over the room, its note. */
@@ -20,8 +26,7 @@ function attachmentTokens(att: Attachment, vision: boolean, roomTokens: number):
   const bytes = Number(att.size) || 0;
   let tokens: number;
   if (att.category === 'pdf') {
-    const envelope = JSON.stringify([{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: '' }, title: att.filename }]).length;
-    tokens = estimateTokensFromChars(envelope + 4 * Math.ceil(bytes / 3));
+    tokens = pdfBlockTokens(att.filename, bytes);
   } else {
     if (!vision) return 0;
     tokens = messageTokens({ role: 'user', content: [{ type: 'image', source: { type: 'url', url: '' } }] as never });
@@ -42,8 +47,7 @@ export function chargeTurnAttachments(agentId: string, modelId: string, rows: Me
     .all(JSON.stringify(shown)) as Array<{ id: string; attachments: string; inbound_meta: string | null }>;
   if (stored.length === 0) return rows;
   const byId = new Map(stored.map((r) => [r.id, r]));
-  const caps = getModelCapabilities(modelId);
-  const vision = caps.length === 0 || caps.includes('vision');
+  const vision = !lacksCapability(modelId, 'vision');
   return rows.map((m) => {
     const row = byId.get(m.id);
     if (!row) return m;

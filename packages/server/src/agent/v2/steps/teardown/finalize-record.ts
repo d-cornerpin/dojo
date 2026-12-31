@@ -16,6 +16,7 @@ import { queueSelfWake } from '../../../shared-state.js';
 import { handBackCauseOf, turnExitReason } from '../../../../work/exit-attribution.js';
 import { askedAndNotAnswered, inboundAsksNothing } from '../../classifiers/inbound-routing.js';
 import { silenceIsAnAnswer } from '../../forced-reply.js';
+import { startLineHeard } from '../../person-shown-this-turn.js';
 import {
   pauseDriveWorkWaitingOnOwner, stillClaimedWork, terminalDeliveryForTurn,
 } from '../../answered-edge.js';
@@ -79,15 +80,12 @@ export async function finalizeTurnRecord(
     const run = turnCtx.root?.kind === 'occurrence' && exitReason === 'no_reply_intended' && !turnCtx.forceReplyPending && !runHasCall(turnCtx.root.id, 'pending') ? occurrenceOwesDeliverable(turnCtx.root.id) : null;
     if (run?.taskKind === 'reminder' && run.taskId && db.prepare('SELECT 1 FROM messages WHERE agent_id = ? AND turn_number = ? AND content = ?').get(agentId, turnNumber, NO_REPLY_CLOSED_MARKER))
       await (await import('../../../../scheduler/runner.js')).onTaskRunComplete(run.taskId, 'complete', 'its wake was answered with [no-reply]');
-    // Work-classified but nothing effectful: the pause side does not park its work on the owner
-    // (a misclassification only leaves a task unpaused).
-    const startLineOnly = turnCtx.inboundClassifiedAsWork && state.nonIdempotentCallsThisTurn === 0;
     // How the turn ended, as the exit table reads it (`work/exit-attribution.ts`); the asks and the event share it.
     const turnEnd: TurnEnd = {
       retryAt: turnCtx.retryAt, againAtOnce: turnCtx.againAtOnce && exitReason !== 'stop', paidBeforeLimit: turnCtx.retryAt !== null && state.loopCount > 1,
-      parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null,
+      parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null, commandOut: turnCtx.commandOut,
       // The required call returned (a throw or a Stop leaves it pending), nothing cut the turn after it, no answer.
-      forcedEmpty: turnCtx.forcedReplySpent && !turnCtx.startLineWasAnswer && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
+      forcedEmpty: turnCtx.forcedReplySpent && (!turnCtx.startLineWasAnswer || (turnCtx.startLineWasAnswer === 'asked' && startLineHeard(agentId, turnNumber) === null)) && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
       silenceAllowed: silenceIsAnAnswer(turnCtx, ctx.counterpartyIsAgentSender) || turnCtx.startLineWasAnswer === 'yes', peerBox: ctx.counterpartyIsAgentSender,
     };
     const cause = handBackCauseOf(exitReason, turnEnd);
@@ -174,7 +172,9 @@ export async function finalizeTurnRecord(
           conversationId: turnCtx.root?.conversationId ?? null,
           // A delegating turn waits on the delegated pieces, not on the owner.
           delegatedThisTurn,
-          startLineOnly,
+          // Work-classified but nothing effectful: its work is not parked on the owner. Read here, after the asks are
+          // settled, which waits for the judgment: on a spoken turn it may land after the answer.
+          startLineOnly: turnCtx.inboundClassifiedAsWork && state.nonIdempotentCallsThisTurn === 0,
           trackerWriteThisTurn: state.trackerWriteThisTurn,
           servedSourceMessageId: turnCtx.root?.sourceMessageId ?? null,
           queuedOwnContinuation: turnEnd.parkedTask != null,

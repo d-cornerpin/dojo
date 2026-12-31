@@ -61,7 +61,7 @@ describe('the costs page ignores a late answer for an old period', () => {
   it('a slow answer for the old period does not replace the newer period\'s totals', async () => {
     await renderCosts();
 
-    fireEvent.click(screen.getByRole('tab', { name: '7D' }));
+    fireEvent.click(await screen.findByRole('tab', { name: '7D' }));
     await waitFor(() => expect(slow7d).not.toBeNull());
 
     fireEvent.click(screen.getByRole('tab', { name: '30D' }));

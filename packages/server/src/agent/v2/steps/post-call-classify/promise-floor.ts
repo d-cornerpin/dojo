@@ -4,12 +4,15 @@
 import { createLogger } from '../../../../logger.js';
 import { changesSomething } from '../../../tools/registry.js';
 import { CLOSING_WORK_OPS, isWorkVerb, toolOpKey } from '../../../../tools/work-verbs.js';
+import { normalizeTaskStatus } from '../../../../tracker/task-status-words.js';
 import { broadcast } from '../../../../gateway/ws.js';
+import { workGoesOn } from '../../../turn-context.js';
 import { type AgentTurnState } from '../../state.js';
 import { persistEngineSteer } from '../../engine-steer.js';
-import { steerFired } from '../../steer-queue.js';
+import { mayHold } from '../../steer-queue.js';
+import { namesOpenWork, openBoardTitlesBefore } from '../../open-work-names.js';
 import { replyClaim } from '../../reply-claims.js';
-import { linkedTaskOf, joinOutstanding } from '../../../../work/ask-settlement.js';
+import { commandBringsBack, linkedTaskOf, joinOutstanding } from '../../../../work/ask-settlement.js';
 import { standing } from '../../work-lineage.js';
 import { servedBy } from '../../../../work/task-turns.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
@@ -34,6 +37,17 @@ function isBoardContact(name: string): boolean {
   return isWorkVerb(name) || name.startsWith('calendar_');
 }
 
+const GIVES_A_TIME = ['resume_at', 'scheduled_start', 'anchor_time', 'repeat_interval', 'repeat_unit', 'repeat_days_of_week'];
+/** Does this call bring the agent back later, or the calendar its person? A time given to a row, work set going (a blocked
+ *  task is asked about again), or an entry written. Work opened this turn answers by its row (`reply-claims.ts`). */
+function setsLater(name: string, args: Record<string, unknown> = {}): boolean {
+  const op = toolOpKey(name, args);
+  if (op === 'work_schedule:resume' || op === 'work_schedule:run_now') return true;
+  if (op === 'work_update:status' && ['in_progress', 'blocked'].includes(normalizeTaskStatus(args.status) ?? '')) return true;
+  if (['work_update:status', 'work_update:edit', 'work_schedule:pause'].includes(op)) return GIVES_A_TIME.some((k) => !!args[k]);
+  return /^calendar_(create|update)/.test(name) && changesSomething(name, args);
+}
+
 /** The promise floor: a turn that only promised gets one more round to deliver. */
 export function runPromiseFloor(
   state: AgentTurnState,
@@ -45,7 +59,6 @@ export function runPromiseFloor(
   // Four classes share the guards and one steer per turn: a promise to start with no work done, a standing promise
   // with nothing durable written, a claim about live state with no board read, and a later follow-up nothing scheduled.
   // Earlier classes take precedence. Exemptions are receipts (rows, tool results), never the reply's prose.
-  // One-shot: a second promise ending is logged and the turn ends rather than spins.
   const forwardPromise = replyClaim(ctx, 'only_promises_to_start') === true;
   const standingPromise = !forwardPromise && replyClaim(ctx, 'standing_promise') === true;
   const standingStateClaim = !forwardPromise && !standingPromise && replyClaim(ctx, 'asserts_board_state') === true ? persistedContent : null;
@@ -67,8 +80,9 @@ export function runPromiseFloor(
     );
     // A promise to start is not pushed on a request the turn served that waits on helpers, has ended, or whose task the
     // owner holds.
-    const requests = forwardPromise ? servedBy(agentId, turnNumber).filter((s) => s.id.startsWith('ask:') && ['root', 'claimed', 'forwarded'].includes(s.how)) : [];
-    const notThisTurns = requests.some((s) => joinOutstanding(s.id) || !['live', 'answered', null].includes(standing(s.id)));
+    const requests = forwardPromise || laterPromise ? servedBy(agentId, turnNumber).filter((s) => s.id.startsWith('ask:') && ['root', 'claimed', 'forwarded'].includes(s.how)) : [];
+    const helperAnswers = requests.some((s) => joinOutstanding(s.id));
+    const notThisTurns = helperAnswers || (forwardPromise && workGoesOn(ctx.turnCtx)) || requests.some((s) => !['live', 'answered', null].includes(standing(s.id)));
     const ownerHoldsItsTask = requests.some((s) => !!linkedTaskOf(agentId, s.id.slice(4)) && !linkedTaskOf(agentId, s.id.slice(4), { ownerHeldEnds: true }));
     // A promise backed by a row this turn opened with a future fire is the scheduler's to keep;
     // `origin_turn` is stamped on every tracker open, and a failed open leaves no row.
@@ -96,13 +110,14 @@ export function runPromiseFloor(
         (tr) => !tr.isError && !!tr.name && isBoardContact(tr.name),
       );
     }
-    // A later follow-up is kept by the board alone: other work this turn says nothing about it.
-    const laterUnkept = laterPromise && !state.toolResults.some((tr) => !tr.isError && !!tr.name && isBoardContact(tr.name));
+    // A later follow-up is kept only by what comes back: a helper's answer, work that goes on, an earlier request's command, a call this turn that sets it up, or work the reply names.
+    const laterUnkept = laterPromise && !helperAnswers && !workGoesOn(ctx.turnCtx) && !commandBringsBack(agentId, ctx.turnCtx.root?.conversationId ?? null, counterparty.relation === 'owner') && !state.toolResults.some((tr) => !tr.isError && !!tr.name && setsLater(tr.name, tr.arguments))
+      && !namesOpenWork(persistedContent, openBoardTitlesBefore(agentId, Date.now(), true));
     if (laterUnkept || (!laterPromise && !didEffectfulWorkThisTurn && !transitionedATaskThisTurn && !openedFutureScheduledWorkThisTurn
       && !wroteSomethingDurableThisTurn && !readTheBoardThisTurn && !ownerHoldsItsTask && !notThisTurns)) {
       const quoted = persistedContent.replace(/\s+/g, ' ').trim().slice(0, 200);
-      if (steerFired(state.steerQueue, 'promise-floor')) {
-        logger.warn('promise floor: second promise ending, letting the turn end', {
+      if (!mayHold(state.steerQueue, 'promise-floor')) {
+        logger.warn('promise floor: the turn may not be held again, letting it end', {
           agentId, turnNumber, convKey: chosenConvKey,
         }, agentId);
       } else {
@@ -149,7 +164,7 @@ export function runPromiseFloor(
         // user already saw is never deleted.
         state = persistEngineSteer(
           state,
-          { agentId, content: steer, turnNumber, floor: 'promise-floor', atLoop: state.loopCount },
+          { agentId, content: steer, turnNumber, floor: 'promise-floor', atLoop: state.loopCount, key: forwardPromise ? 'start' : undefined },
           { broadcast },
         );
         logger.info('v2 promise floor: the reply cleared none of this class\'s receipts; steering the model', {

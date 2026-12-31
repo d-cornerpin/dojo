@@ -66,6 +66,10 @@ function stripRecallEnvelope(content: string): string {
   return content.replace(/^(\[[^\]]*\]\s*)+/, '');
 }
 
+/** The subject of a row the engine started a turn with: it leads with the task, and the book-keeping paragraphs behind
+ *  it are dropped. */
+export const engineRunSubject = (content: string): string => oneLine(stripRecallEnvelope(content).split(/\n\s*\n/)[0]);
+
 // Memoised on turnBoundary: mid-turn tool iterations push the human row out of the window, so recomputing
 // would pick a different row each iteration and churn the prompt. No boundary outside a turn, so no memo.
 const perTurnRecallQuery = new Map<string, { boundary: number; query: string }>();
@@ -84,13 +88,12 @@ export function buildPerTurnRecallQuery(agentId: string): string {
 // ONE per-turn recall query for summary-relevance and this lane: on a turn the engine started, the row that
 // started it, else the newest human user rows, else the newest substantive row with its envelope stripped.
 function deriveRecallQuery(agentId: string): string {
-  // The engine's own row is the subject of an engine turn: it leads with the task, so its FIRST chars are the
-  // subject and the book-keeping paragraph at its end is what gets dropped.
+  // The engine's own row is the subject of an engine turn.
   const trigger = currentAddress(agentId)?.kind === 'engine' ? turnContext(agentId)?.triggerMessageId : undefined;
   let run = '';
   try {
     const content = trigger ? getMessagesByIds([trigger])[0]?.content : undefined;
-    if (typeof content === 'string') run = oneLine(stripRecallEnvelope(content).split(/\n\s*\n/)[0]);
+    if (typeof content === 'string') run = engineRunSubject(content);
   } catch { /* an unreadable trigger row costs nothing: the owner's words answer instead */ }
   if (run.length > 10) return run.slice(0, laneLimit(RECALL_LANE_ID, 'chars', 'recallTail'));
   // The rows the turn answers are its subject: on a contact's turn that row is the ask the turn is rooted in, on a
@@ -321,6 +324,15 @@ function recalledText(row: RecallRow): string | null {
 const previewRecalled = (text: string): string =>
   fenceRanges(text).length > 0 ? text : oneLine(text).slice(0, askChars());
 
+/** The preview of a note, which can hold an outside text whole: cut to the preview's length before its first fence,
+ *  or inside that fence, whose head and END line stay. */
+const previewNote = (text: string): string => {
+  const [fence] = fenceRanges(text);
+  const before = oneLine(text.slice(0, fence?.headStart)).slice(0, askChars());
+  if (!fence || before.length === askChars()) return before;
+  return `${before}\n${text.slice(fence.headStart, Math.min(fence.bodyEnd, fence.bodyStart + askChars()))}${text.slice(fence.bodyEnd, fence.endEnd)}`;
+};
+
 interface RecallRow {
   id: string; role: string; content: string; created_at: string; agent_id: string;
   conversation_id: string | null; channel: string | null;
@@ -390,7 +402,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
     if (msgCandidates.length >= msgRowCap()) break;
     const s = db.prepare('SELECT content, subject_key, COALESCE(datetime(latest_at), created_at) AS at FROM summaries WHERE id = ? AND agent_id = ?')
       .get(h.sourceId, ctx.agentId) as { content: string; subject_key: string | null; at: string } | undefined;
-    if (s && !elsewhere(s.subject_key?.startsWith('conv:') ? s.subject_key.slice(5) : null)) msgCandidates.push({ at: s.at, line: `- ${recordedInstant(s.at)} summary: ${oneLine(s.content).slice(0, askChars())}` });
+    if (s && !elsewhere(s.subject_key?.startsWith('conv:') ? s.subject_key.slice(5) : null)) msgCandidates.push({ at: s.at, line: `- ${recordedInstant(s.at)} summary: ${previewNote(s.content)}` });
   }
   msgCandidates.sort((a, b) => a.at.localeCompare(b.at));
 
@@ -583,6 +595,7 @@ const EMPTY_BLOCKS: RecallLaneBlocks = { commitments: null, recall: null, vaultI
 // validated by query text, so N tool iterations of one turn run the vector search (and one query embed) at most once.
 // It holds the search's answer, never the render: the snapshot and the lines are read from the database each call.
 type RecallAnswer = Awaited<ReturnType<typeof retrieveByMeaning>>[number];
+const NOTHING_FOUND: RecallAnswer = { msgHits: [], summaryHits: [], vaultHits: [], bridgeLines: [] };
 const recallCache = new Map<string, { at: number; queryText: string; answer: RecallAnswer }>();
 
 // Warn at most once per outage window when the query embed is unavailable and we degrade to FTS.
@@ -625,8 +638,7 @@ export async function retrieveByMeaning(
       mustRelateTo = { vector: await generateEmbedding(sharing.description, { agentId }), line: laneLimit(RECALL_LANE_ID, 'retrieval', 'projectMinSimilarity') };
     } catch { /* nothing can be shown to relate to the project, so nothing is put forward */ }
   }
-  const empty = { msgHits: [], summaryHits: [], vaultHits: [], bridgeLines: [] };
-  if (scoped && !mustRelateTo) return queries.map(() => empty);
+  if (scoped && !mustRelateTo) return queries.map(() => NOTHING_FOUND);
   const { vectorSearchMany } = await import('./vector-search.js');
   const embedded = queries.flatMap((q) => (q.embedding ? [q.embedding] : []));
   const answers = embedded.length > 0
@@ -645,7 +657,7 @@ export async function retrieveByMeaning(
   let next = 0;
   const results = [];
   for (const q of queries) {
-    if (scoped && !q.embedding) { results.push(empty); continue; }
+    if (scoped && !q.embedding) { results.push(NOTHING_FOUND); continue; }
     const answer = q.embedding ? answers[next++] ?? {} : null;
     const msgHits: RecallHit[] = answer
       ? (answer.message ?? []).filter((h) => !opts.excludeIds.has(h.sourceId))
@@ -713,10 +725,8 @@ export async function buildRecallLaneMessage(
   viewFromSeq?: number,
 ): Promise<RecallLaneBlocks> {
   const queryText = buildPerTurnRecallQuery(agentId);
-  // With no usable query there is neither retrieval nor snapshot (the snapshot is built inside this lane), so
-  // the blocks are empty when the newest row is ten characters or fewer.
-  if (queryText.trim().length <= 10) return EMPTY_BLOCKS;
-
+  // Ten characters or fewer is nothing to search by. The commitments snapshot is read from the board all the same.
+  const searchable = queryText.trim().length > 10;
   const { turnSharing } = await import('../services/channel-safe-senders.js');
   const sharing = turnSharing(agentId);
   const projectOnly = sharing?.sharing_level === 'project_only';
@@ -726,7 +736,7 @@ export async function buildRecallLaneMessage(
   const fresh = cached && cached.queryText === queryText && Date.now() - cached.at < RELEVANT_MEMORY_CACHE_MS;
 
   let queryEmbedding: Float32Array | null = null;
-  if (!fresh) try {
+  if (searchable && !fresh) try {
     const { generateEmbedding } = await import('./embeddings.js');
     queryEmbedding = await generateEmbedding(queryText, { agentId });
   } catch (err) {
@@ -749,7 +759,7 @@ export async function buildRecallLaneMessage(
         : [],
     );
 
-    const answer = fresh ? cached.answer : (await retrieveByMeaning(
+    const answer = !searchable ? NOTHING_FOUND : fresh ? cached.answer : (await retrieveByMeaning(
       agentId, [{ text: queryText, embedding: queryEmbedding }], {
         kinds: projectOnly ? ['message'] : ['message', 'summary'], includeVault, includeArchives: includeVault, excludeIds,
         perQuery: {
@@ -758,7 +768,7 @@ export async function buildRecallLaneMessage(
           vault: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultLimit'),
         },
       }))[0];
-    if (!fresh) {
+    if (searchable && !fresh) {
       for (const [key, held] of recallCache) if (Date.now() - held.at >= RELEVANT_MEMORY_CACHE_MS) recallCache.delete(key);
       recallCache.set(cacheKey, { at: Date.now(), queryText, answer });
     }

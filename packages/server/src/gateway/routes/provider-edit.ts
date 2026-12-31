@@ -32,7 +32,7 @@ providerEditRouter.patch('/providers/:id', async (c) => {
   if (identity.length > 0) {
     return c.json({
       ok: false,
-      error: `A provider's ${identity.join(', ')} cannot be edited, a provider that speaks a different API, or authenticates a different way, is a different provider. Delete this one and add it again. This door edits name, baseUrl, behavesLike and credential.`,
+      error: "A provider's kind and way of signing in cannot be changed. Delete this provider and add it again.",
     }, 400);
   }
 
@@ -42,7 +42,7 @@ providerEditRouter.patch('/providers/:id', async (c) => {
   if (patience.length > 0) {
     return c.json({
       ok: false,
-      error: `${patience.join(' and ')} belong to PATCH /providers/:id/response-patience, which is where this provider's streaming bounds are set`,
+      error: "The waiting times for this provider's answers are not saved here. Change them under its response waiting times.",
     }, 400);
   }
 

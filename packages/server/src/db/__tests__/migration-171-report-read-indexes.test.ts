@@ -295,6 +295,9 @@ describe('BODY D — each index is CHOSEN by the reader it was written for', () 
   it('the answered-edge gate stops scanning `dojo_reports`', async () => {
     await runMigrations();
     fillLivedIn();
+    // Enough reports that a seek is worth it: a table of three rows is rightly scanned once it has statistics.
+    const more = db().prepare("INSERT INTO dojo_reports (id, agent_id, status, lane, signature, brief_json) VALUES (?, 'courier', 'posted', 'tool-error', ?, '{}')");
+    for (let i = 0; i < 200; i++) more.run(`r-more-${i}`, `ds1-more-${i}`);
     rewindTo170();
 
     const args = ['herald', 'drafting', 'awaiting_approval', 'approved', 'posted'] as const;

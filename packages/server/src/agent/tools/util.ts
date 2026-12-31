@@ -14,7 +14,7 @@ import { copyForLink } from '../../services/public-share.js';
 import { canvasMayRead } from '../../services/canvas-html.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { turnStamp } from '../turn-context.js';
-import { userWords, currentAddress, replyChannelWords } from '../v2/turn-address.js';
+import { answersAContact, fileHandoverWords, userWords, currentAddress, replyChannelWords } from '../v2/turn-address.js';
 import { redactText } from '../../inspect/redact.js';
 import { broadcast } from '../../gateway/ws.js';
 import { queueCanvasDoc, queueLinkArtifact } from '../pending-attachments.js';
@@ -85,10 +85,12 @@ export function withoutLocalLinks(text: string): string {
   });
 }
 
-/** For a turn whose reply leaves by a channel that carries no files (only iMessage does): what to tell the agent; else null. */
+/** For a turn whose reply takes no shown files (it goes to a contact, or by a channel other than iMessage): what to tell the agent; else null. */
 export function filesNotCarried(agentId: string): string | null {
   const addr = currentAddress(agentId);
-  if (!addr || !['sms', 'email', 'teams'].includes(addr.deliveryChannel)) return null;
+  if (!addr || addr.deliveryChannel === 'dashboard') return null;
+  if (answersAContact(addr)) return `They show to the owner, in the dashboard chat, and do not go to ${addr.name}. If ${addr.name} should have a file, write your words and ${fileHandoverWords(addr).trimEnd()}`;
+  if (!['sms', 'email', 'teams'].includes(addr.deliveryChannel)) return null;
   return `This turn's reply goes by ${replyChannelWords(addr)}, which carries no files: they show only in the dashboard chat, `
     + 'so give the person a link to each file in your reply (share_file makes one and says where it opens).';
 }

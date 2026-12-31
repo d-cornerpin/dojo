@@ -16,6 +16,7 @@ import { friendlyDbError } from '../../tool-helpers.js';
 import { getFreshDiagnosticSnapshot } from '../../../healer/diagnostic.js';
 import { tellOwnerHealerAsks } from '../../../healer/owner-notices.js';
 import { isHealerAgent, isPrimaryAgent } from '../../../config/platform.js';
+import { SHORT_ID_CHARS } from '../../../inspect/scope.js';
 import type { ToolHandlerMap } from '../handler.js';
 
 export const healerHandlers: ToolHandlerMap = {
@@ -113,7 +114,7 @@ export const healerHandlers: ToolHandlerMap = {
   },
 
   async healer_recent_actions({ agentId, args }) {
-    // Returns only (timestamp, category, agent, result), no descriptions, capped: the Healer's
+    // Returns only (timestamp, category, agent, result), no descriptions, at most 50 rows: the Healer's
     // prompt must not grow unbounded.
     if (!isHealerAgent(agentId) && !isPrimaryAgent(agentId)) {
       return { content: 'This tool is only available to the Healer and the main agent.', isError: true };
@@ -141,15 +142,13 @@ export const healerHandlers: ToolHandlerMap = {
           .all(...agentIds) as Array<{ id: string; name: string }>;
         for (const n of nameRows) nameMap.set(n.id, n.name);
       }
-      // Each line ~80 chars; total well under 1500 char cap.
+      // One short line a row and at most 50 rows, so the whole answer is returned.
       const lines = rows.map((r) => {
         const who = r.agent_id ? (nameMap.get(r.agent_id) ?? r.agent_id) : '(no agent)';
-        return `${r.created_at}  ${r.id.slice(0, 8)}  ${r.category.padEnd(20).slice(0, 20)}  ${who.padEnd(12).slice(0, 12)}  ${r.result ?? '?'}`;
+        return `${r.created_at}  ${r.id.slice(0, 8)}  ${r.category.padEnd(20).slice(0, 20)}  ${who.padEnd(12).slice(0, 12)}  ${(r.result ?? '?').slice(0, 20)}`;
       });
       const header = `(${rows.length} actions in last ${sinceHours}h, newest first)`;
-      let body = `${header}\n${lines.join('\n')}`;
-      if (body.length > 1500) body = body.slice(0, 1500) + '\n[truncated]';
-      return { content: body, isError: false };
+      return { content: `${header}\n${lines.join('\n')}`, isError: false };
     } catch (err) {
       return { content: friendlyDbError(err, 'healer_recent_actions'), isError: true };
     }
@@ -210,15 +209,18 @@ export const healerHandlers: ToolHandlerMap = {
     if (!proposalId) {
       return { content: 'Error: proposal_id is required.', isError: true };
     }
+    if (proposalId.length < SHORT_ID_CHARS) {
+      return { content: `"${proposalId}" is too short to name one proposal: give at least the first ${SHORT_ID_CHARS} characters of its ID. Nothing was changed.`, isError: true };
+    }
     const notes = (args.notes as string | undefined)?.slice(0, 500) ?? null;
     try {
       const db = getDb();
-      // Resolve short-prefix match for convenience (mirrors action_detail).
+      // The whole ID or its start, taken literally.
       const row = db.prepare(`
         SELECT id, status, applied_at FROM healer_proposals
-        WHERE id = ? OR id LIKE ?
+        WHERE instr(id, ?) = 1
         LIMIT 1
-      `).get(proposalId, `${proposalId}%`) as
+      `).get(proposalId) as
         | { id: string; status: string; applied_at: string | null }
         | undefined;
       if (!row) {

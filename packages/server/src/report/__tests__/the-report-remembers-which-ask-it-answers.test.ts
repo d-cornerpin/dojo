@@ -363,6 +363,7 @@ describe('§5 the reads 183 adds take their indexes on a grown table', () => {
       }
     });
     many();
+    getDb().exec('ANALYZE dojo_reports');   // the statistics follow the growth, as the daily upkeep keeps them
   }
 
   const plan = (sql: string, params: unknown[]): string =>

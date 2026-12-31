@@ -9,11 +9,11 @@ import { addressesMatch, parseSafeSenders, SHARING_LEVELS, type SafeSender, getS
 import { currentAddress } from '../agent/v2/turn-address.js';
 import { turnContext } from '../agent/turn-context.js';
 import { originOfTasks } from '../work/job-origin.js';
-import { configKeyToChannel, syncSafeSenderToContacts, syncSafeSendersToContacts } from '../contacts/from-safe-senders.js';
+import { syncSafeSenderToContacts } from '../contacts/from-safe-senders.js';
 import { listGoogleAccounts } from '../google/accounts.js';
 import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { isOwnerAddress } from './owner-mailboxes.js';
-import { isOwnerIMessageRecipient } from './safe-senders.js';
+import { findSafeSenderByAddress, isOwnerIMessageRecipient } from './safe-senders.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { PERSON_INBOUND, ROW_COLS, fencedWords, ownerWords, personWords } from '../tracker/owner-words.js';
 import { DISMISSED, ownerConditionCleared, ownerToldOf, tellOwner } from '../healer/owner-notices.js';
@@ -223,7 +223,7 @@ export function getTwilioVoiceSafeCallers(): SafeSender[] {
   return readByKey(TWILIO_VOICE_CONFIG_KEY);
 }
 
-// Append a sender to a channel's list (dedup by address, case-insensitive); returns whether it was new.
+// Append a sender to a channel's list (one entry an address); returns whether it was new.
 export interface AppendChannelSenderResult {
   ok: true;
   added: boolean;
@@ -232,17 +232,19 @@ export interface AppendChannelSenderResult {
 
 function appendToKey(key: string, sender: SafeSender): AppendChannelSenderResult {
   const list = readByKey(key);
-  const target = sender.address.toLowerCase();
-  if (list.some((s) => s.address.toLowerCase() === target)) {
+  if (findSafeSenderByAddress(list, sender.address)) {
     return { ok: true, added: false, totalSenders: list.length };
   }
   const next = [...list, sender];
   setConfigValue(key, JSON.stringify(next));
-  // Mirror the new sender into the contacts store (best-effort) so a trusted
-  // name resolves when the user later asks the agent to reach them.
-  const channel = configKeyToChannel(key);
-  if (channel) syncSafeSenderToContacts(channel, sender, null);
   return { ok: true, added: true, totalSenders: next.length };
+}
+
+// A newly approved sender also gets a contact (best-effort), so the name resolves when the agent is asked to reach them.
+function approve(channel: MailService | 'teams', key: string, sender: SafeSender): AppendChannelSenderResult {
+  const result = appendToKey(key, sender);
+  if (result.added) syncSafeSenderToContacts(channel, sender, null);
+  return result;
 }
 
 function moveList(from: string, to: string): void {
@@ -274,32 +276,8 @@ export function moveSlotListsToMailboxes(): void {
 }
 
 export function appendMailSafeSender(service: MailService, accountId: string, sender: SafeSender): AppendChannelSenderResult {
-  return appendToKey(mailKey(service, accountId), sender);
+  return approve(service, mailKey(service, accountId), sender);
 }
 export function appendTeamsSafeSender(sender: SafeSender): AppendChannelSenderResult {
-  return appendToKey(TEAMS_CONFIG_KEY, sender);
-}
-
-// Boot-time reconcile: mirror every safe-sender list into the contacts store on EVERY startup, so a trusted sender
-// always has a contact the agent can resolve by name. The mirror is additive and one-way (create or augment,
-// never delete), so a contact the user deleted can reappear while its sender stays on the allowlist.
-// It matches on the channel address, so a re-run is a no-op once a sender is on file; the lists are small.
-export function backfillSafeSenderContacts(): { created: number; updated: number; skipped: boolean } {
-  const db = getDb();
-
-  let created = 0;
-  let updated = 0;
-  // Match every safe-sender list by key shape (catches the per-mailbox gmail/outlook keys without listing them).
-  const rows = db
-    .prepare("SELECT key, value FROM config WHERE key LIKE '%approved_senders%' OR key LIKE '%approved_callers%'")
-    .all() as Array<{ key: string; value: string }>;
-  for (const { key, value } of rows) {
-    const channel = configKeyToChannel(key);
-    if (!channel) continue;
-    const r = syncSafeSendersToContacts(channel, parseSafeSenders(value), null);
-    created += r.created;
-    updated += r.updated;
-  }
-
-  return { created, updated, skipped: false };
+  return approve('teams', TEAMS_CONFIG_KEY, sender);
 }

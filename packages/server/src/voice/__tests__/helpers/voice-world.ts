@@ -21,7 +21,7 @@ export const ws = { send: (s: unknown) => { if (typeof s === 'string') sent.push
 
 export const humeEngineMock = () => ({ isHumeConfigured: () => false, HumeStreamSession: class {} });
 export const ttsMock = (orig: object) => ({
-  ...orig, loadPhonon: async () => ({}),
+  ...orig, downloadPhonon: async () => {}, loadPhonon: async () => ({}),
   async* synthesizeClauseStream(queue: AsyncIterable<string>) { for await (const c of queue) { spoken.push(c); yield { text: c, pcm: new Float32Array(4), sampleRate: 24000 }; } },
 });
 export const sttMock = () => ({ transcribeBuffer: async () => ({ text: heard.shift() ?? '', durationMs: 1 }), ensureSttReady: async () => {},

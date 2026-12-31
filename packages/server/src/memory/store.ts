@@ -131,10 +131,13 @@ const pickupOf = (agentId: string): { pickupSeq: number; ask: string | null } =>
 };
 const idSet = (rows: unknown): Set<string> => new Set((rows as { id: string }[]).map((row) => row.id));
 
-/** The rows the assembler shows only as an EVENTS-lane gist: engine notices and unauthorised person inbound.
- *  An engine work order (a dream cycle's batch) is authorized, so it is read whole. */
+/** The engine's notes that are a service agent's own work order, the Healer's report and the Dreamer's batch: shown in
+ *  that agent's chat, and read whole on its later turns too. */
+export const WORK_ORDER_INTENTS: ReadonlySet<string | null> = new Set(['healing_cycle', 'dream_cycle']);
+
+/** The rows the assembler shows only as an EVENTS-lane gist: engine notices and unauthorised person inbound. */
 export function shownOnlyAsGist(m: Message): boolean {
-  return m.role === 'user' && m.origin?.authorized === false;
+  return m.role === 'user' && m.origin?.authorized === false && !(m.origin.kind === 'engine' && WORK_ORDER_INTENTS.has(m.origin.intent));
 }
 
 /** Which rows a view shows: on one kept to a conversation, that conversation's, this turn's own and the message

@@ -17,11 +17,8 @@ import { startTeamsWatcher, stopTeamsWatcher } from '../teams-watcher.js';
 
 const { msGraphRead } = vi.hoisted(() => ({ msGraphRead: vi.fn() }));
 vi.mock('../../microsoft/client.js', () => ({ msGraphRead }));
-vi.mock('../../microsoft/accounts.js', () => ({ getPrimaryMicrosoftAccount: () => ({ id: 'acct-1' }) }));
 vi.mock('../../microsoft/auth.js', () => ({
-  isMicrosoftEnabled: () => true,
-  isMicrosoftConnected: () => true,
-  getEnabledMsServices: () => ({ teams: true }),
+  listMicrosoftAccountViews: () => [{ id: 'acct-1', kind: 'agent', enabled: true, connected: true, services: { teams: true } }],
 }));
 vi.mock('../../db/connection.js', () => ({
   getDb: () => ({

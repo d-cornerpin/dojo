@@ -17,13 +17,13 @@ export interface RectificationResult {
   freshlyApplied: boolean;
 }
 
-export type Rectifier = (att: AttachmentInput) => RectificationResult | null;
+export type Rectifier = (att: AttachmentInput) => Promise<RectificationResult | null>;
 
 
 // A picture that cannot be prepared is dropped, and the turn gets the "could not be processed" note.
-function imageDownscaleRectifier(att: AttachmentInput): RectificationResult | null {
+async function imageDownscaleRectifier(att: AttachmentInput): Promise<RectificationResult | null> {
   if (att.category !== 'image') return null;
-  const prepared: PreparedImage | null = prepareImageForModel(att.path, att.mimeType);
+  const prepared: PreparedImage | null = await prepareImageForModel(att.path, att.mimeType);
   if (!prepared) return null;
   return {
     mediaType: prepared.mediaType,
@@ -40,9 +40,9 @@ const RECTIFIERS: Rectifier[] = [
   imageDownscaleRectifier,
 ];
 
-export function rectifyAttachment(att: AttachmentInput): RectificationResult | null {
+export async function rectifyAttachment(att: AttachmentInput): Promise<RectificationResult | null> {
   for (const fn of RECTIFIERS) {
-    const result = fn(att);
+    const result = await fn(att);
     if (result) return result;
   }
   return null;

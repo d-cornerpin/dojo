@@ -40,8 +40,8 @@ beforeAll(() => {
 afterAll(() => { chatDb.close(); fs.rmSync(SCRATCH, { recursive: true, force: true }); });
 
 describe('707 same-named attachments both survive', () => {
-  it('two entries, two paths, each with its own bytes, both still named image.jpg', () => {
-    const { uploadedFiles } = fetchImessageAttachments(chatDb, 1, 'agent-x');
+  it('two entries, two paths, each with its own bytes, both still named image.jpg', async () => {
+    const { uploadedFiles } = await fetchImessageAttachments(chatDb, 1, 'agent-x');
     expect(uploadedFiles).toHaveLength(2);
     expect(uploadedFiles[0].path).not.toBe(uploadedFiles[1].path);
     expect(fs.readFileSync(uploadedFiles[0].path, 'utf8')).toBe('AAA');
@@ -52,8 +52,8 @@ describe('707 same-named attachments both survive', () => {
 });
 
 describe('707 an agent id that would leave the uploads folder', () => {
-  it('stores no file and lists every attachment as mentioned', () => {
-    const { uploadedFiles, mentionedAttachments } = fetchImessageAttachments(chatDb, 1, '../escape');
+  it('stores no file and lists every attachment as mentioned', async () => {
+    const { uploadedFiles, mentionedAttachments } = await fetchImessageAttachments(chatDb, 1, '../escape');
     expect(uploadedFiles).toHaveLength(0);
     expect(mentionedAttachments.map((m) => m.name)).toEqual(['image.jpg', 'image.jpg']);
     expect(fs.existsSync(path.join(homeDir(), '.dojo', 'escape'))).toBe(false);
@@ -61,20 +61,20 @@ describe('707 an agent id that would leave the uploads folder', () => {
 });
 
 describe('an iPhone photo texted to the agent', () => {
-  it('whose conversion fails stays an image, so the model is told it could not be processed', () => {
-    const { uploadedFiles, mentionedAttachments } = fetchImessageAttachments(chatDb, 2, 'agent-x');
+  it('whose conversion fails stays an image, so the model is told it could not be processed', async () => {
+    const { uploadedFiles, mentionedAttachments } = await fetchImessageAttachments(chatDb, 2, 'agent-x');
     expect(uploadedFiles).toEqual([expect.objectContaining({ filename: 'photo.heic', category: 'image' })]);
     expect(mentionedAttachments).toHaveLength(0);
     fs.rmSync(path.join(homeDir(), '.dojo', 'uploads', 'agent-x'), { recursive: true, force: true });
   });
 
-  it.runIf(process.platform === 'darwin')('is stored as a JPEG picture', () => {
+  it.runIf(process.platform === 'darwin')('is stored as a JPEG picture', async () => {
     const png = path.join(SCRATCH, 'tiny.png');
     fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'));
     execFileSync('/usr/bin/sips', ['-s', 'format', 'heic', png, '--out', path.join(SCRATCH, 'real.heic')], { stdio: 'pipe' });
     chatDb.prepare('INSERT INTO attachment(ROWID, filename, mime_type, transfer_name) VALUES (4, ?, ?, ?)').run(path.join(SCRATCH, 'real.heic'), 'image/heic', 'photo.heic');
     chatDb.prepare('INSERT INTO message_attachment_join VALUES (3, 4)').run();
-    const { uploadedFiles } = fetchImessageAttachments(chatDb, 3, 'agent-x');
+    const { uploadedFiles } = await fetchImessageAttachments(chatDb, 3, 'agent-x');
     expect(uploadedFiles).toHaveLength(1);
     expect(uploadedFiles[0]).toMatchObject({ mimeType: 'image/jpeg', category: 'image' });
     expect(uploadedFiles[0].path.endsWith('.jpg')).toBe(true);
@@ -84,8 +84,8 @@ describe('an iPhone photo texted to the agent', () => {
 });
 
 describe('a PDF texted to the agent', () => {
-  it('is stored as a PDF with its own bytes and name', () => {
-    const { uploadedFiles } = fetchImessageAttachments(chatDb, 4, 'agent-x');
+  it('is stored as a PDF with its own bytes and name', async () => {
+    const { uploadedFiles } = await fetchImessageAttachments(chatDb, 4, 'agent-x');
     expect(uploadedFiles).toHaveLength(1);
     expect(uploadedFiles[0]).toMatchObject({ category: 'pdf', filename: 'doc.pdf' });
     expect(fs.readFileSync(uploadedFiles[0].path, 'utf8')).toBe('%PDF-1.4');

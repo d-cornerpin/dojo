@@ -33,7 +33,7 @@ import {
   MAX_ACCOUNTS_PER_KIND,
 } from '../../google/accounts.js';
 import { queryGoogleActivity, getTodayActivityCounts, getLastActivityTimestamp } from '../../google/activity-log.js';
-import { routeFailure } from './route-failure.js';
+import { routeFailure, SETTING_NOT_SAVED } from './route-failure.js';
 import { escapeHtml } from '../../services/escape-html.js';
 
 const logger = createLogger('google-routes');
@@ -138,7 +138,7 @@ googleRouter.post('/connect', (c) => {
     logger.info('Google OAuth flow started', { target, redirectUri });
     return c.json({ ok: true, data: { authUrl, kind: target.kind, accountId: target.accountId ?? null } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500, prefix: 'Failed to start auth: ' });
+    return routeFailure(c, logger, err, { message: 'Google sign-in could not be started. Check the Google settings, then try again.' });
   }
 });
 
@@ -219,7 +219,7 @@ googleRouter.put('/services', async (c) => {
     logger.info('Google Workspace services updated', { slot, ...body });
     return c.json({ ok: true, data: { slot } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400, message: 'Invalid request body' });
+    return routeFailure(c, logger, err, { status: 400, message: SETTING_NOT_SAVED });
   }
 });
 
@@ -259,7 +259,7 @@ googleRouter.put('/watch-email', async (c) => {
 
     return c.json({ ok: true, data: { accountId: accountId ?? null, slot, enabled: body.enabled } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400, message: 'Invalid request body' });
+    return routeFailure(c, logger, err, { status: 400, message: SETTING_NOT_SAVED });
   }
 });
 
@@ -283,7 +283,7 @@ googleRouter.put('/send-email', async (c) => {
     logger.info('Gmail email-sending toggled', { accountId: accountId ?? slot, enabled: body.enabled });
     return c.json({ ok: true, data: { accountId: accountId ?? null, slot, enabled: body.enabled } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400, message: 'Invalid request body' });
+    return routeFailure(c, logger, err, { status: 400, message: SETTING_NOT_SAVED });
   }
 });
 

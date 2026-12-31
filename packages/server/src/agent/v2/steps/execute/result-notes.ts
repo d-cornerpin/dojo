@@ -7,7 +7,7 @@ import { answerReceiptForAsk, substantiveReplySince } from '../../answered-edge.
 
 // Tool results are shown only to the agent, so one carrying a URL or an uploads path gets a neutral note
 // that the person cannot see it (cheaper here than in every system prompt).
-const VISIBILITY_HINT = `\n\n[VISIBILITY: tool results are shown only to you, not to the person you are talking to. The person you are talking to sees only your reply text and any files you attach via show_to_user. If you want them to have a URL or detail from this result, include it inline in your reply, they cannot "see above". If there's nothing here worth surfacing, no action needed.]`;
+const VISIBILITY_HINT = `\n\n[VISIBILITY: tool results are shown only to you, not to the person you are talking to. The person you are talking to sees only your reply text; a file you show with show_to_user goes to the owner. If you want them to have a URL or detail from this result, include it inline in your reply, they cannot "see above". If there's nothing here worth surfacing, no action needed.]`;
 
 const VISIBILITY_TRIGGER_RE = /https?:\/\/\S+|[~/]\.dojo\/uploads\//;
 // After these hand-picked bookkeeping tools, a note puts the [no-reply] escape next to the model's next

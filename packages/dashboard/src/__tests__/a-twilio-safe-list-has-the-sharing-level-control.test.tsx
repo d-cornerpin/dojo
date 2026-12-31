@@ -6,7 +6,7 @@ const lists = vi.hoisted(() => ({
   twilio_sms_approved_senders: JSON.stringify([{ name: 'Plumber', address: '+15550111', sharing_level: 'cautious' }]),
   twilio_voice_approved_callers: JSON.stringify([{ name: 'Florist', address: '+15550122', sharing_level: 'cautious' }]),
 }) as Record<string, string>);
-const setSetting = vi.hoisted(() => vi.fn(async (_key: string, _value: string) => ({ ok: true })));
+const setSetting = vi.hoisted(() => vi.fn(async (key: string, value: string) => ({ ok: true, data: { key, value } })));
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../lib/api');

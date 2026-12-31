@@ -47,7 +47,7 @@ const PERMIT_OTHER = 'The campaign shoot film permit has to be filed';
 const PERMIT_FEE = 'The permit fee has to be paid today';
 const DENTIST = 'Dentist booking moved';
 
-const RECORDED = 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.';
+const RECORDED = 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999. If you need an answer, call work_open(kind="task", assigned_to="user", title="<the question>").';
 const TAIL = 'Raise it again only if something is new; repeat the same call to record it anyway.';
 const RECORDED_NEVER = 'Recorded: you will not raise this again until Owner says otherwise.';
 const NOT_HIS_WORDS = "These are not words Owner wrote to you. Quote a whole sentence of Owner's message in why.";

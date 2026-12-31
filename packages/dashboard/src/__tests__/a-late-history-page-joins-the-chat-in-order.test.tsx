@@ -78,6 +78,14 @@ describe('a history page that comes late', () => {
     shownInOrder('line one', 'line two', 'the second try');
   });
 
+  it('shows a message sent again under its id once, with its new words', async () => {
+    render(chatPage);
+    await (await asked(1)).answer([row('a', 'line one')]);
+    act(() => { live(PRIMARY, 'spoken', 'paint the shed'); live(PRIMARY, 'b', 'line two'); });
+    act(() => { live(PRIMARY, 'spoken', 'paint the shed and then the fence'); });
+    shownInOrder('line one', 'paint the shed', 'and then the fence', 'line two');
+  });
+
   it('stays out of the chat of another agent', async () => {
     render(chatPage);
     const first = await asked(1);

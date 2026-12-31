@@ -1,4 +1,4 @@
-// Async video job worker: polls the provider for each `video_jobs` row, downloads the asset, records cost and
+// Async video job worker: polls the provider for each `video_jobs` row, downloads the asset, restates its cost and
 // hands the mp4 to `deliverMedia`. Open rows resume on boot; `inFlight` allows one loop
 // per job, and WHERE-guarded status transitions honor a cancel landing mid-poll.
 
@@ -7,7 +7,7 @@ import { getDb } from '../db/connection.js';
 import { broadcast } from '../gateway/ws.js';
 import { settleAskOnJobEnded } from '../work/ask-settlement.js';
 import { announceLiveWork } from '../agent/live-work.js';
-import { pollProviderVideo, fetchVideoAsset, cancelProviderVideo } from './video-generation.js';
+import { pollProviderVideo, fetchVideoAsset, cancelProviderVideo, recordVideoCost } from './video-generation.js';
 import { openAgentCall, type AgentCallSlot } from '../agent/abortable-call.js';
 import { TERMINAL_JOB_STATUS_SQL } from './media-job-status.js';
 import {
@@ -132,32 +132,9 @@ function markFailed(jobId: string, error: string): void {
   logger.warn('video job failed', { jobId, error: error.slice(0, 200) });
 }
 
-/** Records what a rendered clip cost, delivered or not: the provider bills the render. */
-async function recordVideoCost(row: VideoJobRow, durationSeconds: number | null): Promise<{ seconds: number; costUsd: number | null }> {
-  // The provider's length, else the length asked for at submit: a paid video is never recorded at $0 for want of one.
-  const reported = typeof durationSeconds === 'number' && durationSeconds > 0 ? durationSeconds : null;
-  const asked = typeof row.duration_seconds === 'number' && row.duration_seconds > 0 ? row.duration_seconds : null;
-  const seconds = reported ?? asked ?? 0;
-  let costUsd: number | null = null;
-  try {
-    const { recordCost, clipCharge } = await import('../costs/tracker.js');
-    const charge = clipCharge(row.model_id, seconds);
-    recordCost({
-      agentId: row.agent_id,
-      modelId: row.model_id,
-      providerId: row.provider_id,
-      inputTokens: 0,
-      outputTokens: 0,
-      latencyMs: 0,
-      requestType: 'video_generation',
-      units: charge.units,
-      outOfTurn: true,
-    });
-    costUsd = charge.costUsd;
-  } catch (err) {
-    logger.warn('video cost record failed (non-fatal)', { jobId: row.id, error: err instanceof Error ? err.message : String(err) });
-  }
-  return { seconds, costUsd };
+/** The provider's length, else the length asked for at submit: a paid video is never recorded at $0 for want of one. */
+function billedSeconds(row: VideoJobRow, reported: number | null): number {
+  return [reported, row.duration_seconds].find((n): n is number => typeof n === 'number' && n > 0) ?? 0;
 }
 
 async function handleSuccess(row: VideoJobRow, durationSeconds: number | null, pastWall: boolean): Promise<'done' | 'again'> {
@@ -169,12 +146,13 @@ async function handleSuccess(row: VideoJobRow, durationSeconds: number | null, p
       logger.warn('video asset download failed, will try again', { jobId: row.id, error: asset.error.slice(0, 200) });
       return 'again';
     }
-    await recordVideoCost(row, durationSeconds);
+    recordVideoCost(row, billedSeconds(row, durationSeconds));
     markFailed(row.id, asset.error);
     return 'done';
   }
 
-  const { seconds, costUsd } = await recordVideoCost(row, durationSeconds);
+  const seconds = billedSeconds(row, durationSeconds);
+  const costUsd = recordVideoCost(row, seconds);
 
   const db = getDb();
   const res = db.prepare(`

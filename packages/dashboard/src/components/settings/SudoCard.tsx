@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
+import { InsecurePageNote } from './InsecurePageNote';
 import { Button, Field, Note, Row, Switch, LoadFailed } from '../ui';
 
 export const SudoCard = () => {
@@ -54,6 +55,7 @@ export const SudoCard = () => {
           )}
           {mac && !editing && check.unchecked && <div className="t-desc">{check.unchecked}</div>}
           {editing && (<>
+            <InsecurePageNote />
             <Field label="Mac password">
               <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>

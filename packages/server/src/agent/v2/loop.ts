@@ -4,7 +4,7 @@
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../../gateway/ws.js';
 // recordError is not called here: handleMessage's catch calls it, and a second count trips the pause early.
-import { openTurnContext, turnContext, endTurnContext, type TurnContext } from '../turn-context.js';
+import { openTurnContext, turnContext, endTurnContext, ENGINE_START_ACK_AFTER_MS, type TurnContext } from '../turn-context.js';
 import { markTurnDied } from './turn-record.js';
 // agent-status.ts owns the agents.status transition; never re-export setAgentStatus from this module.
 import { setAgentStatus } from '../agent-status.js';
@@ -24,15 +24,15 @@ import { runPreflight } from './steps/preflight/index.js';
 import { ensureArtifactDir } from '../artifact-dir.js';
 import { handBackAsk } from '../../work/ask-settlement.js';
 import { forcedReplyDue } from './forced-reply.js';
+import { routeLineNow } from './steps/finalize/route-reply.js';
 import { askIdForMessage } from '../../work/store.js';
+import { withTitleOrder } from '../../work/title-order.js';
 import { isTerminated } from '../ended-mid-run.js';
 import { forgetRepeats } from './repeat-rule.js';
 
 const logger = createLogger('v2-loop');
 
 const STATUS_HEARTBEAT_INTERVAL_MS = 30_000;
-// Start-ack floor on the person's wait: a turn still working after 30s owes an ack; quick lookups stay quiet.
-const ENGINE_START_ACK_AFTER_MS = 30000;
 
 function startStatusHeartbeat(agentId: string): void {
   const existing = statusHeartbeats.get(agentId);
@@ -52,10 +52,14 @@ function startStatusHeartbeat(agentId: string): void {
  *  context (why the clear lives here is written at `endTurnContext`), and the one place every way out of the turn
  *  passes: a turn row its own end did not close (a throw, an abandon) is closed here. */
 export async function runV2Turn(agentId: string): Promise<void> {
+  return withTitleOrder(agentId, ready => driveTurn(agentId, ready));
+}
+
+async function driveTurn(agentId: string, ready: () => void): Promise<void> {
   await ensureArtifactDir(agentId);   // the folder the manifest grants exists before the agent acts
   const turnCtx = openTurnContext(agentId);
   try {
-    await runV2TurnBody(agentId, turnCtx);
+    await runV2TurnBody(agentId, turnCtx, ready);
   } finally {
     if (turnCtx.turnNumber !== undefined) markTurnDied(agentId, turnCtx.turnNumber);
     endTurnContext(agentId);
@@ -64,7 +68,7 @@ export async function runV2Turn(agentId: string): Promise<void> {
   }
 }
 
-async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<void> {
+async function runV2TurnBody(agentId: string, turnCtx: TurnContext, ready: () => void): Promise<void> {
   // Preflight builds the turn's state from `(turnCtx, ctx)`; its only exit is `abandon`, honoured by returning
   // before the main `try`, so neither finalize nor teardown runs. A preflight that throws hands the request it
   // picked back as a crash (counted, so one that always throws stands down) and the throw goes on to the runtime.
@@ -87,7 +91,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
   const {
     db, agent, configuredModelId, isAutoRouted, contextModelId, contextWindow,
     waitingConvs, isHumanContinuation, chosenConvKey, triggerRow, lastUserMessageContent,
-    triggerWorkId, triggerConversationId, revertTriggerStampOnAbort, latestUserSource,
+    triggerWorkId, triggerConversationId, revertTriggerStampOnAbort,
     latestTtsEngine, inboundChannel, unrepliedAssign, mostRecentInbound, mostRecentIsA2A,
     hasUnansweredUser, isA2ATurn, pendingEngineEvent, isEngineTurn, settledContextWakeTurn,
     isNotificationTurn, a2aReplyContext, a2aReplyAssignMessageId, counterparty, turnNumber,
@@ -96,6 +100,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
     startAckArmedAtMs, startAckRepliedNow, fireStartAckIfOwed, finalizeContext,
     teardownContext, preCallGatesContext,
   } = preflight.outputs;
+  let { latestUserSource } = preflight.outputs;
 
 
   try {
@@ -125,9 +130,11 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
           waitingConvs, engineStartAckDeliveredThisTurn: turnCtx.engineStartAckDeliveredThisTurn,
           startAckRepliedNow, isAutoRouted, revertTriggerStampOnAbort,
         });
+        ready(); // Recall and the routing choice for this message are complete.
         turnCtx.state = assembled.state;
         if (assembled.directive === 'exit') break;
         const { assembled: ctx, messages, systemPrompt, volatileFrom, modelContext: mctx, steerAwaitingConfirm, assemblyTurnContext, selection, personSaid } = assembled;
+        latestUserSource = assemblyTurnContext.latestUserSource;
         // Capability gate, retry-fallback and true streaming; the model was chosen in `assemble`. `abandon` leaves
         // the turn: returning skips finalize and only the `finally` runs. Six inputs come from `assemble` this round.
         turnCtx.state = advance(turnCtx.state!, { phase: 'callLLM' });
@@ -167,7 +174,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
           // Closures over driver state, passed as values so they keep the bindings they closed over.
           reArmIfStrandedNoAnswer, noteTerminalAnswer, deliverEngineUserAck, startAckRepliedNow,
         });
-        turnCtx.state = classified.state;
+        turnCtx.state = await routeLineNow(classified.state, finalizeContext());
         if (classified.directive === 'exit') break;
         if (classified.directive === 'continue') continue;
         const {

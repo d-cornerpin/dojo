@@ -26,6 +26,7 @@ import { writeUncondensedPlaceholders, replaceUncondensedPlaceholders, hasUncond
 import { withLock } from '../../db/with-lock.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { __resetSummaryWriterHealthForTests } from '../writer.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-out-of-view';
 const WRITER = 'model-out-of-view';
@@ -43,7 +44,7 @@ beforeEach(() => {
   db().prepare("INSERT INTO agents (id, name, status, model_id, config) VALUES (?, 'Depot Reader', 'idle', ?, '{}')").run(AGENT, WRITER);
   for (let t = 1; t <= 6; t++) {
     const ask = insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', channel: 'dashboard', turnNumber: t, content: `[u${t}] Check the seal on crate 7.` });
-    const reply = insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', turnNumber: t, content: `[a${t}] Seal on crate 7 logged.` });
+    const reply = insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', turnNumber: t, content: longTalk(`[a${t}] Seal on crate 7 logged.`) });
     db().prepare('UPDATE messages SET created_at = ? WHERE seq = ?').run(T0 + t * 120_000, ask.seq);
     db().prepare('UPDATE messages SET created_at = ? WHERE seq = ?').run(T0 + t * 120_000 + 60_000, reply.seq);
   }

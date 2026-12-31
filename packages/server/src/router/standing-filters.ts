@@ -4,7 +4,7 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { mayDialProvider } from '../providers/billing-breaker.js';
 import { isRateLimited } from './rate-limits.js';
-import { getModelCapabilities } from '../services/capabilities.js';
+import { lacksCapability, type Capability } from '../services/capabilities.js';
 import { exceededBudget, costsNothing } from '../costs/spend.js';
 import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js';
 import { passesMainModelFloor } from '../agent/main-model-floor.js';
@@ -23,10 +23,7 @@ export function requestPrice(modelId: string, inTok = 2000, outTok = 1000): numb
 }
 
 /** A model whose abilities are not known is taken to see. */
-export const mayBeAbleToSee = (modelId: string): boolean => {
-  const caps = getModelCapabilities(modelId);
-  return caps.length === 0 || caps.includes('vision');
-};
+export const mayBeAbleToSee = (modelId: string): boolean => !lacksCapability(modelId, 'vision');
 
 export type RoutedSkip = 'provider_down' | 'capability' | 'rate_limit' | 'budget' | 'excluded' | 'too_small';
 
@@ -36,11 +33,10 @@ export function standingSkip(model: TierModelRow, required: string[], agentId?: 
   if (required.includes('tools') && !passesMainModelFloor(model.model_id, agentId)) return 'too_small';   // an agent turn, judged at the agent's own floor
 
   if (required.length > 0) {
-    const caps = getModelCapabilities(model.model_id);
     // A model with no capability data passes: a missing probe must not block selection.
-    if (caps.length > 0 && required.some(req => !caps.includes(req as never))) {
+    if (required.some(req => lacksCapability(model.model_id, req as Capability))) {
       logger.debug('Model lacks required capabilities, skipping', {
-        modelId: model.model_id, required, caps,
+        modelId: model.model_id, required,
       }, agentId);
       return 'capability';
     }

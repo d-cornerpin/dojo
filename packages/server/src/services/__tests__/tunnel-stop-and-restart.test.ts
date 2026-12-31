@@ -173,6 +173,15 @@ describe('stopTunnel escalation and stale-exit handling', () => {
   });
 });
 
+describe('a stop before any tunnel was started', () => {
+  it('keeps the record of a left-over tunnel, which the next start needs to end it', () => {
+    fs.writeFileSync(pidfile(), JSON.stringify({ pid: 4242, port: 3001, startedAt: 1 }));
+    tunnel.stopTunnel();
+    expect(fs.existsSync(pidfile())).toBe(true);
+    fs.rmSync(pidfile());
+  });
+});
+
 describe('a named tunnel that exits', () => {
   it('is started again by itself, further apart each time, then every two minutes', () => {
     expect(tunnel.startTunnel('named').ok).toBe(true);

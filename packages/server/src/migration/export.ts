@@ -6,7 +6,6 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import archiver from 'archiver';
 import { getDb } from '../db/connection.js';
 import { copyTree, PROGRAM_ITEMS } from './fs-copy.js';
 import type { ExportManifest } from '@dojo/shared';
@@ -17,6 +16,7 @@ import { homeDir } from '../home.js';
 import { TOOLBOX_LEDGER_FILE } from '../agent/effects/toolbox-ledger.js';
 import { readableBytes } from '../db/migration-backup.js';
 import { freeBytesAt, treeSize } from '../update/disk-preflight.js';
+import { PlainError } from '../plain-error.js';
 
 const logger = createLogger('migration-export');
 
@@ -94,7 +94,7 @@ export async function createExport(password: string): Promise<{ filePath: string
   const need = 4 * moved.reduce((sum, folder) => sum + treeSize(path.join(DOJO_DIR, folder)), dbBytes);
   const free = freeBytesAt(os.tmpdir());
   if (free !== null && free < need) {
-    throw new Error(`Not enough free disk space to export: it needs about ${readableBytes(need)} and this disk has ${readableBytes(free)} free. Nothing was exported.`);
+    throw new PlainError(`Not enough free disk space to export: it needs about ${readableBytes(need)} and this disk has ${readableBytes(free)} free. Nothing was exported.`);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-export-'));
   const outputPath = exportOutputPath(new Date().toLocaleDateString('en-CA'));
@@ -225,7 +225,8 @@ function listTechniqueNames(): string[] {
   });
 }
 
-export function createZipFromDir(dirPath: string, outputPath: string, exclude: string[] = []): Promise<void> {
+export async function createZipFromDir(dirPath: string, outputPath: string, exclude: string[] = []): Promise<void> {
+  const { default: archiver } = await import('archiver');
   return new Promise((resolve, reject) => {
     const output = fs.createWriteStream(outputPath);
     const archive = archiver('zip', { zlib: { level: 6 } });
@@ -260,7 +261,8 @@ export function createZipFromDir(dirPath: string, outputPath: string, exclude: s
   });
 }
 
-export function createFinalZip(outputPath: string, manifest: ExportManifest, payloadEncPath: string): Promise<void> {
+export async function createFinalZip(outputPath: string, manifest: ExportManifest, payloadEncPath: string): Promise<void> {
+  const { default: archiver } = await import('archiver');
   return new Promise((resolve, reject) => {
     const output = fs.createWriteStream(outputPath);
     const archive = archiver('zip', { zlib: { level: 1 } }); // light compression, payload already compressed

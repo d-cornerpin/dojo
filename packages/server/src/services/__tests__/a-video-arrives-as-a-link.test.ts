@@ -30,7 +30,7 @@ beforeEach(() => {
   insertMessageIfAbsent({ id: 'msg-1', agentId: AGENT, role: 'user', content: 'make me a beach video', inboundMeta: JSON.stringify({ channel: 'imessage', sender: PERSON }) });
   db.prepare("INSERT INTO video_jobs (id, agent_id, model_id, provider_id, provider_job_id, prompt, title, status, attempt_count, source_message_id) VALUES ('vid_beach123', ?, 'model', 'prov', 'job-1', 'a beach', 'Beach Day', 'queued', 0, 'msg-1')").run(AGENT);
   globalThis.fetch = vi.fn(async (input: unknown) => String(input).endsWith('/content')
-    ? new Response(Buffer.from('fake-mp4-bytes'), { status: 200 })
+    ? new Response(Buffer.from('\0\0\0\x18ftypmp42'), { status: 200 })
     : new Response(JSON.stringify({ status: 'completed', duration_seconds: 4 }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof globalThis.fetch;
 });
 

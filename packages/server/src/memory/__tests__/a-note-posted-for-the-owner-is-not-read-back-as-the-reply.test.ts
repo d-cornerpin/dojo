@@ -41,7 +41,7 @@ beforeAll(() => {
 
 it.each(['imessage', 'phone'] as const)('by %s: the note is out of view for the turn that posted it, also when that turn is started again, and in view on the next turn of the owner', async (channel) => {
   const note = `${NOTE} It came by ${channel}.`;
-  const args = { topic: `barbecue by ${channel}`, decision: 'tell', channel: 'dashboard', why: 'they wait for an answer', message: note };
+  const args = { topic: `barbecue by ${channel}`, decision: 'tell', channel: 'dashboard', why: 'they wait for an answer', message: note, needs_reply: false };
   const asked = turn(channel, 'Can you come on Saturday?');
   const live = turnContext(MAIN)!;
   const own = { agentId: MAIN, turnNumber: live.turnNumber, conversationId: live.root!.conversationId };

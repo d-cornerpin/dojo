@@ -202,7 +202,7 @@ export async function startPlaudLogin(): Promise<{ started: boolean; alreadyRunn
       const match = text.match(urlPattern);
       if (match) {
         pendingLoginUrl = match[1];
-        logger.info('Plaud auth URL captured', { url: pendingLoginUrl });
+        logger.info('Plaud auth URL captured');
         broadcast({ type: 'plaud:auth_url', url: pendingLoginUrl });
       }
     }

@@ -5,10 +5,12 @@
 import type { ToolDefinition } from './types.js';
 import { getDb } from '../../db/connection.js';
 import { getAgentPermissions } from '../manifest.js';
+import { evaluateMacControl, grantForManifest } from '../brokers/grants.js';
 import { toolGrantsFor, toolCategoryGranted, alwaysHeld, mayUsePlaud, holdsCredentialGrant, widestIntegrationLevel, mayUseChannel } from '../access/read.js';
 import { channelForTool } from '../access/channels.js';
 import { accountKindForTool, levelAllows, serviceOfTool } from '../access/workspace.js';
-import { PRIMARY_ONLY_TOOLS } from './gates.js';
+import { PRIMARY_ONLY_TOOLS, SYSTEM_CONTROL_GRANTS } from './gates.js';
+import { macWithheld } from '../mac/contract.js';
 import { agentCanSelfComplete } from './util.js';
 import { holdsDojoInspect, DOJO_INSPECT } from '../../inspect/grant.js';
 import { toolDefinitions } from './definitions.js';
@@ -16,6 +18,7 @@ import { isPrimaryAgent, isPMAgent, isHealerAgent } from '../../config/platform.
 import { holdsResetSession, HEALER_REPAIR_TOOLS } from './gate-eval.js';
 import { getToolConfigGeneration } from '../tool-config-generation.js';
 import { pdfToolDefinitions } from '../pdf-tools.js';
+import { authorizeTechniqueMutation } from '../../techniques/tools.js';
 import { googleReadToolDefinitions } from '../../google/tools-read.js';
 import { googleWriteToolDefinitions } from '../../google/tools-write.js';
 import { slidesToolDefinitions } from '../../google/tools-slides.js';
@@ -26,7 +29,7 @@ import { listMicrosoftAccounts } from '../../microsoft/accounts.js';
 import { microsoftReadToolDefinitions } from '../../microsoft/tools-read.js';
 import { microsoftWriteToolDefinitions } from '../../microsoft/tools-write.js';
 import { officeCreateToolDefinitions, officeWordEditToolDefinitions, officeExcelEditToolDefinitions, officeEditToolDefinitions } from '../../microsoft/tools-office.js';
-import { getAgentMicrosoftAccessLevel, isAnyMicrosoftAccountConnected, isMsServiceEnabledForKind, getMsServiceFlagsForKind } from '../../microsoft/auth.js';
+import { getAgentMicrosoftAccessLevel, isAnyMicrosoftAccountConnected, getMsServiceFlagsForKind } from '../../microsoft/auth.js';
 import { plaudReadToolDefinitions } from '../../plaud/tools-read.js';
 import { isPlaudConnected } from '../../plaud/auth.js';
 import { credentialsToolDefinitions } from '../../credentials/tools.js';
@@ -48,6 +51,10 @@ const filteredToolsCache = new Map<string, FilteredToolsCacheEntry>();
 // Bound the map: a long-lived server spawns many ephemeral agents, and each would hold one entry
 // forever. FIFO (Map keeps insertion order); an evicted agent just recomputes on its next call.
 const FILTERED_TOOLS_CACHE_MAX = 512;
+
+/** The door's own answer, asked of a plain save: the write tools are shown only to an agent it lets through. */
+const mayWriteTechniques = (agentId: string, classification: string | null | undefined): boolean =>
+  authorizeTechniqueMutation(agentId, classification ?? 'apprentice', 'save_technique') === null;
 
 /** ONE SELECT of everything AGENT-SPECIFIC getFilteredTools consumes: manifest source, tools
  * policy/group/lifecycle columns and primary/PM identity; any change flips the memo's key. */
@@ -75,6 +82,7 @@ function computeAgentToolFingerprint(agentId: string): string {
     row.tools_policy ?? '',
     row.group_id ?? '',
     row.classification ?? '',
+    mayWriteTechniques(agentId, row.classification),
     row.task_id ?? '',
     alwaysHeld(agentId).join(','),
   ].join('\x00');
@@ -139,7 +147,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   let filtered = [...toolDefinitions, ...pdfToolDefinitions];
 
   if (toolsPolicy.allow.length > 0) {
-    filtered = filtered.filter(t => toolsPolicy.allow.includes(t.name));
+    filtered = filtered.filter(t => toolsPolicy.allow.includes(t.name) || t.name === 'mac_control');   // its own test, by kind of act, is below
   }
 
   // 2b. Squad coordination stays auto-available to any agent with a group_id, even under a curated
@@ -164,7 +172,6 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   const hasShell = (manifest.shell_allow ?? manifest.exec_allow).length > 0; // absent, the shell follows exec_allow, as in brokers/grants.ts
   const hasNetwork = manifest.network_domains !== 'none';
   const sysControl = manifest.system_control ?? [];
-  const hasSysControl = sysControl.includes('*') || sysControl.length > 0;
   const hasWebBrowse = sysControl.includes('*') || sysControl.includes('web_browse');
 
   let removeTools: string[] = [];
@@ -174,7 +181,11 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   if (!hasExec) removeTools.push('exec');
   if (!hasShell) removeTools.push('shell');
   if (!hasNetwork) removeTools.push('web_search', 'web_fetch');
-  if (!hasSysControl) removeTools.push('mouse_click', 'mouse_move', 'keyboard_type', 'screen_screenshot', 'applescript_run');
+  const grant = grantForManifest(agentId, manifest);
+  for (const [tool, categories] of Object.entries(SYSTEM_CONTROL_GRANTS)) {
+    const opens = (c: string) => { const held = evaluateMacControl(grant, c, tool); return held.decided && held.allowed && !(tool === 'mac_control' && macWithheld(toolsPolicy, [c])); };
+    if (!categories.some(opens)) removeTools.push(tool);
+  }
   if (!hasWebBrowse) removeTools.push('web_browse');
   if (!manifest.can_spawn_agents) removeTools.push('spawn_agent', 'kill_agent', 'spawn_timeout_decision');
 
@@ -185,9 +196,8 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   if (!holdsDojoInspect(agentId)) removeTools.push(DOJO_INSPECT);   // the main agent, the Healer, and agents whose grant names it
   if (isHealerAgent(agentId)) removeTools = removeTools.filter((t) => !HEALER_REPAIR_TOOLS.has(t));
 
-  // Technique tools: only Sensei can save/publish/update, everyone can use/list
-  const agentClassification = agentRow?.classification ?? undefined;
-  if (agentClassification !== 'sensei') {
+  // Technique write tools go to whoever may write (the main agent and the Trainer); everyone can use and list.
+  if (!mayWriteTechniques(agentId, agentRow?.classification)) {
     removeTools.push('save_technique', 'publish_technique', 'update_technique', 'submit_technique_for_review', 'delete_technique', 'technique_set_placeholder', 'technique_finalize');
   }
 
@@ -315,7 +325,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
     if (!(kind === 'user' ? userSlotMsConnected : agentSlotMsConnected)) return false;
     if (!isPrimary && !levelAllows(msLevels[kind], t)) return false;
     const service = serviceOfTool('microsoft', t.name);
-    return service ? msServiceFlags[kind][service as Parameters<typeof isMsServiceEnabledForKind>[1]] : true;
+    return service ? msServiceFlags[kind][service as keyof typeof msServiceFlags.agent] : true;
   }
 
   if (msAccess !== 'none') {

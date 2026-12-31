@@ -26,7 +26,7 @@ import { workOperation } from '../../tools/work-verbs.js';
 import { withOutboundAsyncIfAbsent, outboundIntentForTool, triedAtDoor } from '../v2/outbound.js';
 import { firstRefusal } from './call-checks.js';
 import { isPrimaryAgent } from '../../config/platform.js';
-import { fillCredentialNames, redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
+import { argsForPeople, fillCredentialNames } from '../../credentials/secret-fields.js';
 import { redactText } from '../../inspect/redact.js';
 import { validateToolArgs, repairArgTypes } from './validate-args.js';
 import { toolDefinitions, toolDefinitionsByName, isBoundaryValidated, getAllToolDefinitions } from './definitions.js';
@@ -61,7 +61,7 @@ async function executeToolInCallContext(agentId: string, toolCall: ToolCall): Pr
   // Resolve aliases FIRST: every check below sees the CANONICAL name (catches a missed hook).
   const resolved = resolveToolAlias(toolCall.name, (toolCall.arguments ?? {}) as Record<string, unknown>);
   if (resolved.tombstone) {
-    return { toolCallId: toolCall.id, name: toolCall.name, content: resolved.tombstone, isError: true };
+    return { toolCallId: toolCall.id, name: toolCall.name, content: resolved.tombstone, isError: true, errorCode: 'INVALID_ARGS' };
   }
   // ONE SCOPE PER SEND CALL: the transport records what happened; a pre-transport refusal writes none.
   // A send to someone else lands in that person's conversation, so it never settles this turn's request.
@@ -105,7 +105,7 @@ async function dispatchToolCall(agentId:string,toolCall:ToolCall):Promise<ToolRe
   const unread: string[] = [];
   const args = repairArgTypes(toolDefinitionsByName().get(name), toolCall.arguments ?? {}, unread);
 
-  logger.info('Executing tool', { tool: name, args: redactDeclaredSecretArgs(name, args) }, agentId);
+  logger.info('Executing tool', { tool: name, args: argsForPeople(name, args) }, agentId);
 
   let content: string = '';
   let isError = false;
@@ -119,7 +119,7 @@ async function dispatchToolCall(agentId:string,toolCall:ToolCall):Promise<ToolRe
   if (refusal) {
     if (refusal.audit) { auditLog(agentId, refusal.audit.as, refusal.audit.resource, 'denied', refusal.audit.reason); noteRepeatedRefusal(agentId, name, refusal.audit.reason); }
     logger.warn('Tool call refused before it ran', { tool: name, reason: refusal.audit?.reason ?? refusal.content.slice(0, 200) }, agentId);
-    return { toolCallId: id, name, content: refusal.content, isError: true, ...(refusal.errorCode ? { errorCode: refusal.errorCode } : {}) };
+    return { toolCallId: id, name, content: refusal.content, isError: true, errorCode: refusal.errorCode ?? 'INVALID_ARGS' };
   }
   if (unknownArgsWarning) logger.warn('Unknown tool args ignored', { tool: name }, agentId);
 
@@ -163,7 +163,7 @@ async function dispatchToolCall(agentId:string,toolCall:ToolCall):Promise<ToolRe
         isError = true;
         errorCode = 'INVALID_ARGS';
       } else if (recheck) {
-        if (recheck.audit) auditLog(agentId, recheck.audit.as, JSON.stringify(args), 'denied', recheck.audit.reason);
+        if (recheck.audit) auditLog(agentId, recheck.audit.as, JSON.stringify(argsForPeople(name, args)), 'denied', recheck.audit.reason);
         content = recheck.content;
         isError = true;
         errorCode = recheck.errorCode;
@@ -181,6 +181,7 @@ async function dispatchToolCall(agentId:string,toolCall:ToolCall):Promise<ToolRe
       const knownToolNames = new Set(getAllToolDefinitions().map(t => t.name));
       content = describeNameFailure([name], allowedToolNames, knownToolNames);
       isError = true;
+      errorCode = 'INVALID_ARGS';
       auditLog(agentId, 'tool_call', name, 'error', 'Unknown tool');
     }
   } catch (err) {

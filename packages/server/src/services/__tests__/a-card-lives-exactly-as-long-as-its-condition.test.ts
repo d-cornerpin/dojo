@@ -62,6 +62,7 @@ vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage: vi.fn(async 
 vi.mock('node:child_process', async (importOriginal) => {
   const orig = await importOriginal<typeof import('node:child_process')>();
   const record = (...a: unknown[]): string => {
+    if (a[0] === '/usr/sbin/sysctl') return '1\n';
     if (a[0] === 'vm_stat') {
       const usedPages = Math.round(((16384 - memory.freeMb) * 1024 * 1024) / 16384);
       return `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages active: ${usedPages}.\nPages wired down: 0.\nPages occupied by compressor: 0.\n`;

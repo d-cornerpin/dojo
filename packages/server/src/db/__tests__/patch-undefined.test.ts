@@ -229,7 +229,7 @@ describe('M7 — updateMicrosoftAccount (P527)', () => {
   const seed = (): string => insertMicrosoftAccount({
     kind: 'user', email: 'owner@example.com', accountType: 'entra',
     enabled: true, connected: true, accessToken: 'at', refreshToken: 'rt',
-    tokenExpiresAt: null, grantedScopes: 'scope-a', enabledServices: null,
+    tokenExpiresAt: null, enabledServices: null,
     watchEmail: true, sendEmail: true, lastVerifiedAt: null,
   }).id;
 

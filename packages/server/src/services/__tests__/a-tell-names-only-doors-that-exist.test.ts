@@ -113,7 +113,8 @@ const ownerWrite = (words: string): string => {
 
 /** The words for the owner, and the sentences a dashboard tell answers with. */
 const FOR_OWNER = 'Firm wants the shoot moved up to 12 March.';
-const asReply = (): string => `Recorded. Write it to ${getOwnerName()} as your reply on this turn.`;
+const guidance = 'If you need an answer, call work_open(kind="task", assigned_to="user", title="<the question>").';
+const asReply = (): string => `Recorded. Write it to ${getOwnerName()} as your reply on this turn. ${guidance}`;
 const posted = (): string => `Posted on ${getOwnerName()}'s dashboard.`;
 const nothingElse = (): string => `Nothing else reaches ${getOwnerName()} on this box.`;
 const SAY_SO = 'If this could not wait, say so once in your message and name the channel that would have reached them'
@@ -161,7 +162,7 @@ describe('a tell names only doors that exist', () => {
     openTurn(4);
     const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
     expect(answer).toEqual({
-      content: 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.',
+      content: 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.' + ' ' + guidance,
       isError: false,
     });
     expect(raiseRows()).toMatchObject([{ agent_id: MAIN, state: 'told', channel: 'imessage', why: 'costly', turn_number: 4 }]);
@@ -171,7 +172,7 @@ describe('a tell names only doors that exist', () => {
     switchOn();
     openTurn(2);
     const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'costly' });
-    expect(answer).toEqual({ content: `Recorded. Write it to ${getOwnerName()} as your reply on this turn.`, isError: false });
+    expect(answer).toEqual({ content: `Recorded. Write it to ${getOwnerName()} as your reply on this turn. ${guidance}`, isError: false });
     expect(raiseRows()).toMatchObject([{ state: 'told', channel: 'dashboard' }]);
   });
 
@@ -180,7 +181,7 @@ describe('a tell names only doors that exist', () => {
     openTurn(3);
     const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
     expect(answer).toEqual({
-      content: 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.',
+      content: 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.' + ' ' + guidance,
       isError: false,
     });
     expect(raiseRows()).toMatchObject([{ agent_id: MAIN, state: 'told', channel: 'imessage', why: 'costly', turn_number: 3 }]);
@@ -191,14 +192,14 @@ describe('a tell names only doors that exist', () => {
     iMessageBox();
     openTurn(6);
     expect(await text(MAIN, 'raise', { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' }))
-      .toBe('Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.');
+      .toBe('Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.' + ' ' + guidance);
   });
 
   it('with the owner switch off the door records the tell and leaves the send alone', async () => {
     iMessageBox();
     openTurn(7);
     expect(await text(MAIN, 'raise', { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' })).toBe(
-      'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.',
+      'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.' + ' ' + guidance,
     );
     const sent = await text(MAIN, 'imessage_send', { recipient: '+15550009999', message: 'hello' });
     expect(sent).not.toContain('NOT sent');
@@ -285,12 +286,27 @@ describe('a dashboard tell when the owner is Out', () => {
     expect(raiseRows()).toHaveLength(3);
   });
 
+  it.each(['deliveries', 'work'])('failure writing %s rolls back the whole raise before broadcast', async (table) => {
+    switchOn();
+    iMessageBox();
+    contactTurn(19);
+    const db = getDb();
+    db.exec(`CREATE TEMP TRIGGER break_post BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'injected'); END`);
+    try {
+      await expect(checkRaise(MAIN, { topic: 'New date', decision: 'tell', channel: 'dashboard', why: 'asked', message: FOR_OWNER, needs_reply: true })).rejects.toThrow();
+      expect(raiseRows()).toHaveLength(0);
+      expect(deliveryRows()).toHaveLength(0);
+      expect(db.prepare('SELECT 1 FROM messages WHERE content = ?').get(FOR_OWNER)).toBeUndefined();
+      expect(frames.list.some((f) => f.type === 'chat:message')).toBe(false);
+    } finally { db.exec('DROP TRIGGER break_post'); }
+  });
+
   it('words for the owner are posted on the dashboard without closing her request', async () => {
     switchOn();
     iMessageBox();
     const { askId, conversationId } = contactTurn(14);
     claimAsk(askId, 14);
-    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER, needs_reply: false });
     expect(answer).toEqual({ content: posted(), isError: false });
     const dashboardConversation = conversationFor({ agentId: MAIN, tool: 'raise', channel: 'dashboard', outcome: 'delivered' }) as string;
     expect(dashboardConversation).not.toBe(conversationId);
@@ -310,7 +326,7 @@ describe('a dashboard tell when the owner is Out', () => {
     frames.onFrame = (frame) => { recordDashboardDelivery({ ...frame, row: { lane: 'owner' } } as never); };
     const { askId } = contactTurn(15);
     claimAsk(askId, 15);
-    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER, needs_reply: false });
     expect(answer).toEqual({ content: posted(), isError: false });
     const rows = getDb().prepare(
       `SELECT tool FROM deliveries WHERE message_id = (SELECT id FROM messages WHERE content = ? AND role = 'assistant')`,
@@ -325,7 +341,7 @@ describe('a dashboard tell when the owner is Out', () => {
     const { askId, conversationId } = contactTurn(16);
     claimAsk(askId, 16);
     const since = Date.now() - 1000;
-    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER, needs_reply: false });
     expect(answer).toEqual({ content: posted(), isError: false });
     expect(substantiveReplySince(MAIN, since)).toBe(false);
     const replyId = insertMessage({ agentId: MAIN, role: 'assistant', content: 'I have passed it on to the owner.', turnNumber: 16, conversationId }).id;
@@ -340,7 +356,7 @@ describe('a dashboard tell when the owner is Out', () => {
     switchOn();
     out();
     const { askId } = contactTurn(16);
-    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER, needs_reply: false });
     expect(answer).toEqual({ content: `${posted()} ${nothingElse()} ${SAY_SO}`, isError: false });
     expect(getDb().prepare(`SELECT COUNT(*) AS n FROM messages WHERE content = ? AND role = 'assistant'`).get(FOR_OWNER) as { n: number }).toEqual({ n: 1 });
     expect(deliveryRows()).toMatchObject([{ tool: 'raise', channel: 'dashboard' }]);
@@ -366,7 +382,7 @@ describe('a dashboard tell when the owner is Out', () => {
     out();
     iMessageBox();
     const { askId } = contactTurn(18);
-    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER, needs_reply: false });
     expect(answer).toEqual({ content: posted(), isError: false });
     expect(askState(askId)).not.toBe('done');
   });

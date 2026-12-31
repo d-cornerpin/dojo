@@ -75,3 +75,4 @@ DOJO-AUDIT-*.md
 /voice-helper/toolchain/
 /voice-helper/target/
 /voice-helper/build/
+/screen-helper/build/

@@ -128,7 +128,6 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       setSaving(false);
       return false;
     }
-    const primary = normalized.find(s => s.is_primary);
     // Only a switch moved here is saved: it may have been turned off elsewhere while this page stood open.
     const switchMoved = enabled !== (JSON.parse(cleanSnapshot.current) as { enabled: boolean }).enabled;
 
@@ -141,8 +140,12 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       await load(normalized.filter(s => !baseList.current.some(b => b.address === s.address)), switchMoved);
       return false;
     }
-    baseRaw.current = listText;
-    baseList.current = normalized.map(s => ({ ...s }));
+    // As the server wrote it: a phone number is saved in one form.
+    baseRaw.current = listResult.data.value;
+    const saved = parseSenders(baseRaw.current) ?? normalized;
+    const primary = saved.find(s => s.is_primary);
+    baseList.current = saved.map(s => ({ ...s }));
+    setSenders(saved);
     const results = await Promise.all([
       ...(switchMoved ? [api.setSetting('imessage_enabled', enabled ? 'true' : 'false')] : []),
       // Legacy fields stay in sync until every reader goes through the bridge
@@ -155,7 +158,7 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
     if (stored) {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
-      cleanSnapshot.current = JSON.stringify({ enabled, senders });
+      cleanSnapshot.current = JSON.stringify({ enabled, senders: saved });
       hooks.current.onSaved?.(enabled, primary?.address ?? '');
     } else {
       setError(results.find(r => !r.ok)?.error || 'Failed to save settings');

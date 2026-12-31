@@ -36,14 +36,14 @@ export function trackRequests(httpServer: Server): void {
 }
 
 /** Order matters: ws clients, then idle keep-alives, then server.close() waits only on in-flight requests. */
-export async function closeServers(httpServer: Server, wsServer: WebSocketServer): Promise<void> {
+export async function closeServers(httpServer: Server, wsServer?: WebSocketServer): Promise<void> {
   closing = true;
 
   // In noServer mode wss.close() only waits for clients to leave on their own, so terminate them.
-  for (const client of wsServer.clients) {
+  for (const client of wsServer?.clients ?? []) {
     client.terminate();
   }
-  await new Promise<void>((resolve) => wsServer.close(() => resolve()));
+  if (wsServer) await new Promise<void>((resolve) => wsServer.close(() => resolve()));
 
   for (const res of inFlight) {
     // An event stream is open by design and carries no unfinished work (clients reconnect), so destroy it now.

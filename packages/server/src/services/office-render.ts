@@ -5,8 +5,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import * as XLSX from 'xlsx';
-import mammoth from 'mammoth';
 import { escapeHtml } from './escape-html.js';
 
 const RENDERABLE = new Set(['.docx', '.xlsx', '.xls', '.xlsm', '.xlsb', '.csv']);
@@ -42,10 +40,11 @@ export async function renderOfficeToHtml(filePath: string): Promise<string | nul
   const base = path.basename(filePath);
   try {
     if (ext === '.docx') {
-      const { value } = await mammoth.convertToHtml({ path: filePath });
+      const { value } = await (await import('mammoth')).default.convertToHtml({ path: filePath });
       return wrap(base, `<article class="doc">${value || '<p><em>(empty document)</em></p>'}</article>`);
     }
     if (ext === '.xlsx' || ext === '.xls' || ext === '.xlsm' || ext === '.xlsb' || ext === '.csv') {
+      const XLSX = await import('xlsx');
       // Read bytes ourselves, XLSX.readFile can't reach Node fs under ESM.
       const wb = ext === '.csv'
         ? XLSX.read(fs.readFileSync(filePath, 'utf-8'), { type: 'string' })

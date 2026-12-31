@@ -1,13 +1,14 @@
 // Detects, enables and disables macOS Screen Sharing (the built-in VNC server), never Remote Management. Enabling
 // needs root, so it runs via osascript with admin privileges (a prompt on the Mac), off the server thread. A VNC
-// password is kept only when the viewer chooses to save one (below).
+// password is kept only when the viewer chooses to save one, the Mac's sign-in only when it is entered in Settings (below).
 // No-clobber: if Screen Sharing was already on, never turn it off or change its config; only manage the
 // service when we enabled it (screen_share_managed_by_dojo).
 
 import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { getDb } from '../db/connection.js';
-import { setConfigValue } from '../config/config-value.js';
+import { getConfigValue, setConfigValue } from '../config/config-value.js';
+import { isSealedText, openSecretColumn, sealSecretToText } from '../credentials/at-rest.js';
 import { createLogger } from '../logger.js';
 import { closeViewers } from './bridge.js';
 import {
@@ -15,6 +16,7 @@ import {
   updateCredential,
   getCredentialByService,
   deleteCredentialByService,
+  listCredentials,
 } from '../credentials/store.js';
 
 const logger = createLogger('screen-share');
@@ -24,10 +26,13 @@ const SCREEN_SHARING_PLIST = '/System/Library/LaunchDaemons/com.apple.screenshar
 
 export type ScreenShareState = 'ready' | 'error';
 
+export type MacSignIn = 'none' | 'saved' | 'refused';
+
 export interface ScreenShareStatus {
   enabled: boolean;          // the dojo feature flag
   managedByDojo: boolean;    // did WE enable Screen Sharing
   running: boolean;          // is Screen Sharing actually listening now
+  vncPasswordKept: boolean;  // a screen-sharing password is saved
   restartStrands: boolean | null; // would a restart stop at the login window (null: cannot be told)
 }
 
@@ -102,6 +107,7 @@ export async function getStatus(): Promise<ScreenShareStatus> {
     enabled: getFlag('screen_share_enabled'),
     managedByDojo: getFlag('screen_share_managed_by_dojo'),
     running: await isScreenSharingRunning(),
+    vncPasswordKept: listCredentials().some((c) => c.serviceName === VNC_CRED_SERVICE),
     restartStrands: await restartWouldStrand(),
   };
 }
@@ -141,6 +147,28 @@ export function clearSavedVncPassword(): void {
     // confirm: the engine forgets its own saved password after it failed to authenticate.
     deleteCredentialByService(VNC_CRED_SERVICE, null, { confirm: true });
   } catch { /* nothing saved */ }
+}
+
+// The Mac account the bridge signs in with. Sealed in its own row, never in `agent_credentials`, whose logins agents
+// can use; it leaves this module only for the bridge.
+
+const MAC_ACCOUNT_KEY = 'screen_share_mac_password';
+export interface MacAccount { username: string; password: string }
+
+/** Keeps the account, or what stands in its place: 'none', or 'refused' once the Mac has said no to it. */
+export function setMacAccount(account: MacAccount | 'none' | 'refused'): void {
+  if (account !== 'refused') closeViewers("The Mac's sign-in was changed");   // no view goes on, or is refused, by the old one
+  setConfigValue(MAC_ACCOUNT_KEY, typeof account === 'string' ? account : sealSecretToText(JSON.stringify(account)));
+}
+
+export function macAccount(): MacAccount | null {
+  const kept = getConfigValue(MAC_ACCOUNT_KEY);
+  const text = isSealedText(kept) ? openSecretColumn(kept, 'screen-share.macAccount') : null;
+  return text ? JSON.parse(text) : null;
+}
+
+export function macSignIn(): MacSignIn {
+  return macAccount() ? 'saved' : getConfigValue(MAC_ACCOUNT_KEY) === 'refused' ? 'refused' : 'none';
 }
 
 // ── Privileged execution ──
@@ -213,5 +241,6 @@ export async function disable(): Promise<{ ok: boolean; error?: string; status: 
   }
   setFlag('screen_share_enabled', false);
   closeViewers('Screen sharing is disabled');   // the flag alone leaves a connected viewer relaying
+  (await import('./work.js')).endScreenWork();
   return { ok: true, status: await getStatus() };
 }

@@ -12,6 +12,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 
 import { runMigrations } from '../../db/migrations.js';
 import { addCredential } from '../../credentials/store.js';
+import { forgetHandedCredentialValues } from '../../credentials/secret-values.js';
 import { BOOT_SETTLE_MS, scheduleLegacyRebuildAtBoot } from '../legacy-rebuild-boot.js';
 
 const db = (): Database.Database => mockDb.current!;
@@ -45,6 +46,7 @@ describe('summaries stored before the blanking', () => {
     store('first', `The owner typed ${KEY} for the household weather page.`);
     for (let i = 0; i < 45; i++) store(`plain-${i}`, `Note ${i}: the household plants tomatoes.`);
     store('last', `The router opens with ${PASSWORD} at the back door.`);
+    forgetHandedCredentialValues();   // the read of the logins at start failed
     await boot();
     await vi.waitFor(() => expect(marked()).toBeTruthy());
     expect(stored('first')).toEqual({ content: 'The owner typed <redacted-credential> for the household weather page.', kind: 'kept_whole' });

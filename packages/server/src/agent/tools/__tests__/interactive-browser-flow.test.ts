@@ -175,7 +175,8 @@ it('ties an authenticated Return and a second independent browser to the right t
   }
   expect(turned()[0].browser!.id).toBe(liveBrowser(MAIN)!.request!.id);
   expect(paused).toContain('paused');
-  expect(paused).toContain('under Activity, press Continue in browser');   // he wrote by text: Activity shows it all the same
+  expect(paused).toContain('to press Continue in browser in the dashboard, then Return to agent');   // he wrote by text
+  expect(paused).not.toContain('Activity');   // his chat holds the button too
   expect(await run({ action: 'state' })).toContain('OWNER_ACTIVE');
   expect(liveBrowser(MAIN)?.control.paused).toBe(false);
   const { token } = await (await app.request('/test-session')).json();
@@ -249,7 +250,7 @@ it('ties an authenticated Return and a second independent browser to the right t
   expect(turned().map((i) => i.id)).toContain(final.id);
   turn.turnNumber = start(null);
   turn.address = owner;
-  expect(await run({ action: 'hand_over', reason: 'Confirm the second account.' })).toContain('under Activity, press Continue in browser');
+  expect(await run({ action: 'hand_over', reason: 'Confirm the second account.' })).toContain('press Continue in browser');
   const follow = insertMessage({
     agentId: MAIN,
     role: 'assistant',

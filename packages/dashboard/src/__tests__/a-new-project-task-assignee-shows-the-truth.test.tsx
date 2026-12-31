@@ -31,7 +31,7 @@ vi.mock('../hooks/useToast', async () => {
 import * as api from '../lib/api';
 import { AuthProvider } from '../hooks/useAuth';
 import { Tracker } from '../pages/Tracker';
-import { pickProject } from './helpers/tracker';
+import { pickProject, projectPicker } from './helpers/tracker';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
@@ -56,6 +56,12 @@ const shell = (page: ReactElement) => (
 
 const mocked = () => vi.mocked(api);
 
+/** What the board reads back after a create; seeing it means the reload has been answered. */
+const filed = {
+  id: 't1', title: 'Filed task', status: 'on_deck', evidence: [], dependsOn: [], runCount: 0,
+  scheduleStatus: 'unscheduled', createdAt: '2026-10-30T00:00:00Z', updatedAt: '2026-10-30T00:00:00Z',
+};
+
 /** The option the select actually displays — what the owner reads as the assignee. */
 const shown = (s: HTMLSelectElement) => s.options[s.selectedIndex]?.textContent ?? '';
 
@@ -68,7 +74,7 @@ const assigneeSelects = (): HTMLSelectElement[] =>
  *  clicks Add, and returns the two assignee selects the task now has. */
 const openModalAndAddTask = async (): Promise<{ rowSelect: HTMLSelectElement; addSelect: HTMLSelectElement }> => {
   render(shell(<Tracker />));
-  await screen.findByText('Tracker');
+  await waitFor(() => expect(projectPicker()).toBeTruthy()); // the header's picker comes with the loaded page
   pickProject('New project');
   fireEvent.change(screen.getByPlaceholderText('Project title'), { target: { value: 'Ship it' } });
   fireEvent.change(screen.getByPlaceholderText('Add a task...'), { target: { value: 'Do it' } });
@@ -91,7 +97,10 @@ beforeEach(() => {
     ],
   } as never);
   mocked().getTasks.mockResolvedValue({ ok: true, data: [] } as never);
-  mocked().createProject.mockResolvedValue({ ok: true, data: { projectId: 'p', taskIds: [] } } as never);
+  mocked().createProject.mockImplementation((async () => {
+    mocked().getTasks.mockResolvedValue({ ok: true, data: [filed] } as never);
+    return { ok: true, data: { projectId: 'p', taskIds: [] } };
+  }) as never);
 });
 afterEach(() => { vi.clearAllMocks(); });
 
@@ -113,6 +122,7 @@ describe('a task added to a new project shows its real assignee', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create project' }));
 
     await waitFor(() => expect(mocked().createProject).toHaveBeenCalledTimes(1));
+    await screen.findByText('Filed task');
     const [body] = mocked().createProject.mock.calls[0];
     expect(body.tasks).toHaveLength(1);
     expect(body.tasks?.[0].assignedTo).toBeUndefined();
@@ -125,6 +135,7 @@ describe('a task added to a new project shows its real assignee', () => {
 
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create project' }));
     await waitFor(() => expect(mocked().createProject).toHaveBeenCalledTimes(1));
+    await screen.findByText('Filed task');
     const [body] = mocked().createProject.mock.calls[0];
     expect(body.tasks?.[0].assignedTo).toBe('a1');
   });

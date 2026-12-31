@@ -174,11 +174,13 @@ describe('Install update', () => {
     mocked().getVersion.mockResolvedValueOnce(down()).mockResolvedValue(up('1.0.0', ep('rolled-back')));
 
     render(<UpdateTab /> as ReactElement);
-    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-    fireEvent.click(screen.getByText('Install update'));
+    fireEvent.click(await vi.waitFor(() => screen.getByText('Install update')));
     fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-    expect(screen.getByText(/did not start/i)).toBeTruthy();
+    // The next poll is only set once the last has its answer, so the clock moves on until the page says it.
+    await vi.waitFor(async () => {
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      screen.getByText(/did not start/i);
+    });
     expect(screen.getByText('Install update')).toBeTruthy();
     expect(reload).not.toHaveBeenCalled();
   });

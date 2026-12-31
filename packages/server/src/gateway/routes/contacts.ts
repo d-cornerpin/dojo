@@ -84,7 +84,7 @@ contactsRouter.post('/', async (c) => {
     const created = createContact(input, null);
     return c.json({ ok: true, data: serialize(created) });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400 });
+    return routeFailure(c, logger, err, { status: 400, message: 'The contact was not saved. Try again.' });
   }
 });
 

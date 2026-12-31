@@ -3,11 +3,14 @@ import { waitForOwner, endRequest, type OpenRequest } from './handoff.js';
 import { createLogger } from '../../logger.js';
 import type { BrowserAction } from './contract.js';
 import { outsideSpan } from '../../tools/external-content.js';
-import { BrowserFault, Observation, label, settle, origin, siteOf, publicAddress } from './observe.js';
+import { BrowserFault, Observation, type Picked, label, settle, origin, siteOf, publicAddress } from './observe.js';
 import { Transfers, uploadPayload } from './transfers.js';
 import { Control, bounded } from './control.js';
 import { turnContext } from '../turn-context.js';
 import { launchOptions } from '../../services/chromium.js';
+import { fill, type Change, type Field } from '../surface/fill.js';
+import { recordAct } from '../surface/receipt.js';
+import { tookBack, watch } from '../surface/late.js';
 import { type State, loadState, saveState, accounts, configureAccount } from './profiles.js';
 
 export type Tab = { id: string; page: Page; view: Observation; opener?: string; title?: string; saved?: boolean; rescue?: Promise<CDPSession | null>; };
@@ -26,6 +29,28 @@ function userAgent(b: Browser) {
     b.version().split('.')[0] + '.0.0.0' +
     ' Safari/537.36'
   );
+}
+// A change that sends the form takes its page away: then nothing is left to read back.
+const verified = async (read: Promise<boolean>, words: string, otherwise?: string) => {
+  const kept = await read.catch(() => undefined);
+  if (kept === false && !otherwise) throw new Error();
+  return kept ? words : kept === false ? otherwise! : 'The page changed. Check the result.';
+};
+/** A failed browser operation in plain words. */
+function cause(msg: string) {
+  const blocked = /intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg);
+  return /timeout/i.test(msg) && !blocked ? 'Timed out' :
+    msg.match(/net::ERR_[A-Z_]+/)?.[0] ?? (blocked ? 'BLOCKED by a banner or disabled control. Close the banner or fill what is missing first' :
+      /malformed value|cannot type text/i.test(msg) ? 'Invalid value. Use YYYY-MM-DD for a date, HH:MM for a time, YYYY-MM for a month, YYYY-MM-DDTHH:MM for both, digits for a number' :
+        /executable|launch|chromium/i.test(msg) ? 'Cannot launch Chromium. The Dojo tries again at the next browse. Check disk space' : 'Browser operation failed');
+}
+/** What a control holds now. One the page took away or built anew still answers with its old words: that throws. */
+async function held(h: Picked['handle'], action: 'type' | 'check' | 'select') {
+  const now = action === 'check' ? await h.isChecked()
+    : action === 'select' ? await h.evaluate((e) => (e as unknown as { selectedOptions: { label: string; }[]; }).selectedOptions[0]?.label ?? '')
+      : (await h.evaluate((e) => (e as { isContentEditable?: boolean; }).isContentEditable) ? await h.textContent() : await h.inputValue({ timeout: 4000 })) ?? '';
+  await h.evaluate((e) => { if (!e.isConnected) throw new Error('The control is gone.'); });
+  return now;
 }
 const noPage = () => new BrowserFault('No browser session. Use navigate.');
 const noWindow = () => new BrowserFault('The Mac window could not open. The original tab is still available.');
@@ -456,6 +481,116 @@ export class AgentBrowser {
       (this.current === t ? '* ' : '') + t.id + (t.opener ? ' from ' + t.opener : '') + ' ' + outsideSpan(this.scrub((await t.page.title().catch(() => '')) + ' ' + publicAddress(t.page.url())))));
     return lines.join('\n') || 'No open tabs. Use navigate.';
   }
+  /** How one control is set and read back. What can be refused is refused here, before anything is written. */
+  private async field(h: Picked['handle'], a: Extract<BrowserAction, { action: 'type' | 'check' | 'select'; }>, timeout: { timeout: number; signal: AbortSignal; }, login = false): Promise<Pick<Change, 'write' | 'read' | 'watch'>> {
+    const watch = await this.watcher(h, a.action);
+    if (a.action === 'select') {
+      const options = await h.evaluate((element) =>
+        Array.from((element as unknown as { options: { label: string; }[]; }).options ?? [], (o) => o.label),
+      );
+      if (options.filter((o) => o === a.option).length !== 1) {
+        const near = options.filter((o) => a.option.toLowerCase().split(/\s+/).every((w) => o.toLowerCase().includes(w)));
+        throw new BrowserFault('No single option has that exact label. Options: ' + outsideSpan(label(this.scrub((near.length ? near : options).join(' | ')), 1600)));
+      }
+      return {
+        watch, write: () => h.selectOption({ label: a.option }, timeout),
+        read: async () => {
+          const now = await held(h, a.action);
+          return now === a.option || label(this.scrub(String(now)));
+        },
+      };
+    }
+    if (a.action === 'check') return {
+      watch,
+      write: async () => {
+        if (await h.isChecked() === a.checked) return;
+        const label = await h.evaluateHandle(e => (e as unknown as { labels?: Element[]; }).labels?.[0]);
+        try {
+          const target = label.asElement();
+          const covered = target && await target.isVisible() && !await h.click({ ...timeout, trial: true, timeout: 500 }).then(() => true, () => false);
+          await (covered ? target : h).click({ ...timeout, noWaitAfter: true });
+        } finally { await label.dispose(); }
+      },
+      read: async () => await held(h, a.action) === a.checked || (a.checked ? 'not checked' : 'checked'),
+    };
+    const editable = await h.evaluate((e) => ({
+      type: e.getAttribute('type'),
+      password: e.getAttribute('type') === 'password',
+    }));
+    if (a.text && editable.type === 'date' && !/^\d{4}-\d\d-\d\d$/.test(a.text)) throw new BrowserFault('Use YYYY-MM-DD for a date.');
+    if (a.text && editable.type === 'number' && !Number.isFinite(Number(a.text))) throw new BrowserFault('Use digits for a number.');
+    return {
+      watch,
+      write: () => {
+        // A saved login's value is on the agent's own scrub list already.
+        if (a.text.length >= 6 && editable.password) this.sensitive.add(a.text);
+        return h.fill(a.text, timeout);
+      },
+      read: async () => {
+        const now = String(await held(h, a.action));
+        return now === a.text || (now && (login || editable.password) ? '(kept private)' : label(this.scrub(now)));
+      },
+    };
+  }
+  /** Reads a control before it is set; the function it gives is called once the control was set and read back. */
+  private async watcher(h: Picked['handle'], action: 'type' | 'check' | 'select'): Promise<Change['watch']> {
+    // A field that is hidden now went with the form it was sent in: that is not the state it was in before.
+    const state = async (e: Picked['handle']) => JSON.stringify([await held(e, action), await e.isVisible()]);
+    const before = await state(h).catch(() => undefined), gen = this.generation;
+    return async (what, undo) => {
+      const turn = turnContext(this.agentId);
+      if (!turn || before === undefined) return;
+      const on = await h.evaluateHandle((e) => e) as typeof h, watched = turn.watched ?? [];
+      // The same control set again, or another choice of the same radio group: the earlier one is no longer what the agent wants.
+      const same = await Promise.all(watched.map((f) => on.evaluate((e, old) => e === old || [e, old].every((x) => x.matches('input[type=radio], [role=radio]'))
+        && (e as unknown as { name?: string; }).name === (old as unknown as { name?: string; }).name, f.on as typeof h).catch(() => false)));
+      // Once the owner has had the page, what changed on it is theirs.
+      watch(turn, { what, place: 'page', on, undo, back: async () => gen === this.generation && await bounded(state(on), 650) === before },
+        watched.filter((_, i) => same[i]), before, await state(on).catch(() => before));
+    };
+  }
+  private async record(action: string, set: Pick<Change, 'what' | 'watch'>[], missed: string[] = []) {
+    const undo = recordAct(this.agentId, 'web_browse', action, set.map((c) => c.what), missed);
+    for (const { what, watch } of set) await watch(what, () => undo(what));
+  }
+  /** A saved login goes only into the page itself, still on the site it was filled in for. */
+  private async loginTarget(page: Page, h: Picked['handle'], expectedSite: string) {
+    await this.control.detach();
+    if (await h.ownerFrame() !== page.mainFrame()) throw new BrowserFault('Saved login is inside a frame. Use hand_over so the owner can fill it directly.');
+    if (!(await h.evaluate((e) => e.isConnected)) || page.url() !== expectedSite) throw new BrowserFault('The login target changed. Ask the owner to take over.');
+  }
+  private async fillAll(tab: Tab, batch: Field[], timeout: { timeout: number; signal: AbortSignal; }, guard: () => void, expectedSite?: string) {
+    const { page, view } = tab;
+    const dialogs = () => page.locator('dialog[open]:visible, [role=dialog]:visible, [role=alertdialog]:visible').count();
+    const open = await dialogs(), asked = new Set(this.events);
+    const calm = async () => {
+      guard();
+      if (this.events.some((e) => e.startsWith('Site ') && !asked.has(e)) || await dialogs() > open) throw new BrowserFault('A dialog opened.');
+    };
+    try {
+      const { words, failed } = await fill(batch, async (f) => {
+        const { handle: h, role, name } = await view.pick(f.ref, undefined, true);
+        const what = role + ' ' + JSON.stringify(name);
+        try {
+          const takes = await h.evaluate((e) => e.matches('select') ? 'option'
+            : e.matches('input[type=checkbox], input[type=radio], [role=checkbox], [role=radio], [role=switch]') ? 'checked' : e.matches(':read-write') ? 'text' : '');
+          if (!(takes in f)) throw new BrowserFault(outsideSpan(what) + (takes ? ' takes ' + takes + '.' : ' cannot be filled. Use it on its own.'));
+          const ready = async () => { if (expectedSite) await this.loginTarget(page, h, expectedSite); };
+          await ready();
+          const field = await this.field(h, { action: takes === 'option' ? 'select' : takes === 'checked' ? 'check' : 'type', ...f } as Parameters<AgentBrowser['field']>[1], timeout, !!expectedSite);
+          return {
+            ...field, what, close: () => h.dispose(),
+            ready: async () => { await view.holds(f.ref!); await ready(); guard(); this.inFlight = true; },
+          };
+        } catch (e) { await h.dispose().catch(() => { }); throw e; }
+      }, calm, (e) => e instanceof BrowserFault ? e.message : cause(String(e)) + '.', (set, missed) => this.record('fill', set, missed));
+      if (failed) throw new BrowserFault(words);
+      return words;
+    } catch (e) {
+      if (!this.inFlight || timeout.signal.aborted) throw e;
+      throw new BrowserFault((e as Error).message + '\n' + await this.view(tab).catch(() => 'Use state.'));
+    }
+  }
   private async perform(a: Exclude<BrowserAction, { action: 'close'; }>, signal: AbortSignal, expectedSite?: string): Promise<string> {
     const timeout = { timeout: 4000, signal };
     signal.throwIfAborted();
@@ -487,6 +622,8 @@ export class AgentBrowser {
       if (this.disposed || this.current !== tab || page.isClosed()) throw noPage();
     };
     guard();
+    // Every name gets its ID before anything is written.
+    for (const f of a.action === 'fill' ? a.fields : [a]) if ('name' in f) await tab.view.named(f);
     if (a.action === 'hand_over') {
       const address = turnContext(this.agentId)?.address;
       if (address?.kind === 'person' && !address.isOwner) throw new BrowserFault('Only the owner can take over. Ask the owner to open the dashboard.');
@@ -507,7 +644,7 @@ export class AgentBrowser {
       return (
         'Browser paused. ' +
         (mac ? 'A new Mac window was opened with cookies, not an unsaved form. ' : '') +
-        'Tell the owner in one reply what to finish: in the dashboard, under Activity, press Continue in browser, then Return to agent. Then end your turn.' + (this.request ? ' The request stands there already, so open no task for it. You are called when they return it.' : '')
+        'Tell the owner in one reply what to finish, and to press Continue in browser in the dashboard, then Return to agent. Then end your turn.' + (this.request ? ' The request is open with them already, so open no task for it. You are called when they return it.' : '')
       );
     }
     if (a.action === 'state') return this.view(tab, a.query, a.cursor);
@@ -527,7 +664,8 @@ export class AgentBrowser {
       return this.deps.extract(content, a.goal, origin(page.url()));
     }
     let receipt: string;
-    if (a.action === 'navigate' || a.action === 'back') {
+    if (a.action === 'fill') receipt = await this.fillAll(tab, a.fields, timeout, guard, expectedSite);
+    else if (a.action === 'navigate' || a.action === 'back') {
       if (a.action === 'navigate' && !/^https?:\/\//i.test(a.url))
         throw new BrowserFault('Use an HTTP or HTTPS address.');
       this.invalidate();
@@ -537,44 +675,25 @@ export class AgentBrowser {
     } else if (a.action === 'scroll') {
       const point = await page.evaluate(`(()=>{
         const regions=[...document.querySelectorAll('*')].filter(e=>e.clientHeight>90&&e.scrollHeight>e.clientHeight&&/auto|scroll/.test(getComputedStyle(e).overflowY))
-          .map(e=>e.getBoundingClientRect()).filter(r=>r.width>100&&r.top>=0&&r.bottom<=innerHeight).sort((a,b)=>b.width*b.height-a.width*a.height);
-        const r=regions[0];return r?[r.x+r.width/2,r.y+r.height/2]:[innerWidth/2,innerHeight/2];
+          .map(e=>({e,r:e.getBoundingClientRect()})).filter(({r})=>r.width>100&&r.top>=0&&r.bottom<=innerHeight).sort(({r:a},{r:b})=>b.width*b.height-a.width*a.height);
+        const {e,r}=regions[0]??{};return r?[r.x+r.width/2,r.y+r.height/2,scrollY+e.scrollTop]:[innerWidth/2,innerHeight/2,scrollY];
       })()`) as number[];
       guard();
       await page.mouse.move(point[0], point[1]);
       await page.mouse.wheel(0, (a.scroll_direction === 'up' ? -1 : 1) * a.scroll_amount);
-      receipt = 'Scrolled.';
+      // Where it started tells a scroll that moves on from one that has reached the end.
+      receipt = 'Scrolled from ' + Math.round(point[2]) + ' px.';
     } else {
       // A select that names the choices keeps its ref for the second try.
       const choice = await tab.view.pick(a.ref, 'selector' in a ? a.selector : undefined, a.action === 'select');
       const h = choice.handle;
       try {
         const data = a.action === 'upload' ? await uploadPayload(a.path) : undefined;
-        if (expectedSite) {
-          await this.control.detach();
-          if (await h.ownerFrame() !== page.mainFrame()) throw new BrowserFault('Saved login is inside a frame. Use hand_over so the owner can fill it directly.');
-          if (
-            !(await h.evaluate((e) => e.isConnected)) ||
-            page.url() !== expectedSite
-          )
-            throw new BrowserFault('The login target changed. Ask the owner to take over.');
-        }
-        if (a.action === 'select') {
-          const options = await h.evaluate((element) =>
-            Array.from((element as unknown as { options: { label: string; }[]; }).options ?? [], (o) => o.label),
-          );
-          if (options.filter((o) => o === a.option).length !== 1) {
-            const near = options.filter((o) => a.option.toLowerCase().split(/\s+/).every((w) => o.toLowerCase().includes(w)));
-            throw new BrowserFault('No single option has that exact label. Options: ' + outsideSpan(label(this.scrub((near.length ? near : options).join(' | ')), 1600)));
-          }
-        }
-        // A change that sends the form takes its page away: then nothing is left to read back.
-        const verified = async (read: Promise<boolean>, words: string, otherwise?: string) => {
-          const kept = await read.catch(() => undefined);
-          if (kept === false && !otherwise) throw new Error();
-          return kept ? words : kept === false ? otherwise! : 'The page changed. Check the result.';
-        };
+        if (expectedSite) await this.loginTarget(page, h, expectedSite);
+        const field = a.action === 'type' || a.action === 'check' || a.action === 'select' ? await this.field(h, a, timeout) : undefined;
         const press = { ...timeout, noWaitAfter: true };
+        const gone = field ? '' : await tookBack(this.agentId, true);
+        if (gone) this.note(gone.trim());
         choice.validate();
         guard();
         this.inFlight = true;
@@ -585,37 +704,13 @@ export class AgentBrowser {
         } else if (a.action === 'press') {
           await h.press(a.key, press);
           receipt = 'Key sent. Check the result.';
-        } else if (a.action === 'type') {
-          const editable = await h.evaluate((e) => ({
-            type: e.getAttribute('type'),
-            rich: (e as { isContentEditable?: boolean; }).isContentEditable,
-            password: e.getAttribute('type') === 'password',
-          }));
-          if (a.text && editable.type === 'date' && !/^\d{4}-\d\d-\d\d$/.test(a.text)) throw new BrowserFault('Use YYYY-MM-DD for a date.');
-          if (a.text && editable.type === 'number' && !Number.isFinite(Number(a.text))) throw new BrowserFault('Use digits for a number.');
-          if (a.text.length >= 6 && (expectedSite || editable.password)) this.sensitive.add(a.text);
-          await h.fill(a.text, timeout);
-          receipt = await verified(
-            (editable.rich ? h.textContent() : h.inputValue(timeout)).then((value) => value === a.text),
-            'Field filled and verified.',
-            'The site reformatted the field. Check the result before proceeding.',
-          );
-        } else if (a.action === 'check') {
-          if (await h.isChecked() !== a.checked) {
-            const label = await h.evaluateHandle(e => (e as unknown as { labels?: Element[]; }).labels?.[0]);
-            try {
-              const target = label.asElement();
-              const covered = target && await target.isVisible() && !await h.click({ ...timeout, trial: true, timeout: 500 }).then(() => true, () => false);
-              await (covered ? target : h).click(press);
-            } finally { await label.dispose(); }
-          }
-          receipt = await verified(h.isChecked().then((now) => now === a.checked), 'Checked state verified.');
-        } else if (a.action === 'select') {
-          await h.selectOption({ label: a.option }, timeout);
-          receipt = await verified(
-            h.evaluate((e, option) => (e as unknown as { selectedOptions: { label: string; }[]; }).selectedOptions[0]?.label === option, a.option),
-            'Selection verified.',
-          );
+        } else if (field) {
+          await field.write();
+          const kept = field.read().then((now) => now === true);
+          receipt = await verified(kept,
+            a.action === 'type' ? 'Field filled and verified.' : a.action === 'check' ? 'Checked state verified.' : 'Selection verified.',
+            a.action === 'type' ? 'The site reformatted the field. Check the result before proceeding.' : undefined);
+          if (await kept.catch(() => false)) await this.record(a.action === 'check' && !a.checked ? 'uncheck' : a.action, [{ what: (choice.role || 'control') + ' ' + JSON.stringify(choice.name || ('selector' in a ? a.selector : '')), watch: field.watch }]);
         } else {
           let input = h;
           if (!(await h.evaluate((e) => (e as unknown as { type: string; }).type === 'file'))) {
@@ -680,27 +775,25 @@ export class AgentBrowser {
   async run(a: BrowserAction, outer: AbortSignal, expectedSite?: string) {
     if (a.action === 'close') { await this.close(); return 'Browser closed.'; }
     const interrupt = this.interrupt = new AbortController();
-    const timer = AbortSignal.timeout(a.action === 'navigate' || a.action === 'hand_over' ? 21000 : a.action === 'extract' || a.action === 'screenshot' || a.action.endsWith('_download') ? 60000 : 25000);
+    const timer = AbortSignal.timeout(a.action === 'navigate' || a.action === 'hand_over' ? 21000 : a.action === 'fill' || a.action === 'extract' || a.action === 'screenshot' || a.action.endsWith('_download') ? 60000 : 25000);
     const signal = AbortSignal.any([outer, timer, interrupt.signal]);
     signal.throwIfAborted();
     const before = this.current;
     let stop!: () => void;
     const stopped = new Promise<never>((_, reject) => { stop = () => reject(signal.reason); signal.addEventListener('abort', stop, { once: true }); });
     try {
-      return await Promise.race([this.perform(a, signal, expectedSite), stopped]);
+      return await Promise.race([this.perform(a, signal, expectedSite), stopped]) + await tookBack(this.agentId);
     } catch (err) {
-      if (err instanceof BrowserFault) throw err;
+      if (err instanceof BrowserFault) throw new BrowserFault(err.message + await tookBack(this.agentId));
       if (before?.page.isClosed() && this.current && !signal.aborted) return 'That tab closed itself.\n' + await bounded(this.view(this.current), 1500).catch(() => 'Use state.');
       const msg = String(err);
       if (/download is starting/i.test(msg)) return 'Download started. Check downloads.';
-      const reason = timer.aborted || (/timeout/i.test(msg) && !/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg)) ? 'Timed out' : signal.aborted ? 'Stopped' :
-        msg.match(/net::ERR_[A-Z_]+/)?.[0] ?? (/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg) ? 'BLOCKED by a banner or disabled control. Close the banner or fill what is missing first' :
-          /malformed value|cannot type text/i.test(msg) ? 'Invalid value. Use YYYY-MM-DD for a date, HH:MM for a time, YYYY-MM for a month, YYYY-MM-DDTHH:MM for both, digits for a number' :
-            /executable|launch|chromium/i.test(msg) ? 'Cannot launch Chromium. The Dojo tries again at the next browse. Check disk space' : 'Browser operation failed');
+      const why = cause(msg);
+      const reason = timer.aborted || why === 'Timed out' ? 'Timed out' : signal.aborted ? 'Stopped' : why;
       log.warn('Browser operation interrupted', { action: a.action, reason, error: this.scrub(msg.split('\n')[0].replace(/[?#]\S*/g, '')) }, this.agentId);
       this.invalidate();
       const lost = !this.disposed && (signal.aborted || reason === 'Timed out' || reason.startsWith('net::')) ? await this.recover() : '';
-      throw new BrowserFault(reason + '.' + (lost || ' Inspect state or navigate to a new address.') + (this.inFlight ? ' Check for confirmation before repeating.' : ''));
+      throw new BrowserFault(reason + '.' + (lost || ' Inspect state or navigate to a new address.') + (this.inFlight ? (a.action === 'fill' ? ' What was set stays set.' : '') + ' Check for confirmation before repeating.' : ''));
     } finally {
       this.inFlight = false;
       signal.removeEventListener('abort', stop);

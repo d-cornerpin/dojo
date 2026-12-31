@@ -8,15 +8,15 @@
  */
 
 import type { WSContext } from 'hono/ws';
-import jwt from 'jsonwebtoken';
-import { getJwtSecret } from '../config/loader.js';
+import { verifySession } from '../gateway/middleware/auth.js';
 import { createLogger } from '../logger.js';
 import { broadcast, onBroadcast } from '../gateway/ws.js';
 import { turnAnswersSpokenRequest, servedOwnerMessageIds } from '../memory/served-ask.js';
-import { submitUserMessage } from '../gateway/routes/chat.js';
+import { joinSpokenMessage, submitUserMessage } from '../gateway/routes/chat.js';
 import { transcribeBuffer, pcmFloatToWav, ensureSttReady } from './stt-service.js';
 import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from './voice-settings.js';
-import { synthesizeClauseStream, createClauseQueue, loadPhonon } from './tts-service.js';
+import { isPhononDownloaded } from './model-manager.js';
+import { downloadPhonon, synthesizeClauseStream, createClauseQueue, loadPhonon } from './tts-service.js';
 import { recordAtDoor, recordedId } from '../agent/v2/outbound.js';
 import { sanitizeForSpeech, StreamingSpeechBuffer } from './text-sanitize.js';
 import { asTurn, turnStamp, type TurnStamp } from '../agent/turn-context.js';
@@ -27,12 +27,13 @@ import { markSpokenAloud } from '../memory/message-store.js';
 import { markBeforeHim } from '../services/activity.js';
 import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from './smart-turn.js';
 import { isBackchannel, isPhantom, asksQuestion } from './backchannel.js';
-import type { WsEvent } from '@dojo/shared';
+import type { VoiceClientFrame, VoiceServerFrame, WsEvent } from '@dojo/shared';
 import { stripNoReplySentinel } from '@dojo/shared';
 
 const logger = createLogger('voice-ws');
 
 interface VoiceSession {
+  recognizer: AbortController;
   ws: WSContext;
   userId: string;
   agentId: string;
@@ -235,7 +236,7 @@ function onSpokenEvent(session: VoiceSession, handler: (event: WsEvent) => void)
 // What the client is told the session does when nothing is being heard or said.
 const restState = (session: VoiceSession): 'passive' | 'listening' => (session.passive ? 'passive' : 'listening');
 
-function sendJson(ws: WSContext, payload: object): void {
+function sendJson(ws: WSContext, payload: VoiceServerFrame): void {
   try { ws.send(JSON.stringify(payload)); } catch { /* ignore */ }
 }
 
@@ -324,9 +325,10 @@ export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, a
   }
 
   try {
-    const payload = jwt.verify(token, getJwtSecret()) as { userId: string };
+    const payload = verifySession(token);
     const saved = loadVoiceSettings();
     const session: VoiceSession = {
+      recognizer: new AbortController(),
       ws,
       userId: payload.userId,
       agentId,
@@ -378,16 +380,18 @@ export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, a
 
     // Pre-warm STT and TTS during the first utterance: first load is slow (whisper-server, a
     // missing voice model), so waiting for the reply text would miss the whole first response.
-    void ensureSttReady(saved.sttModel).catch((err) => {
+    void ensureSttReady(saved.sttModel, session.recognizer.signal).catch((err) => {
       logger.warn('STT preload failed', { error: err instanceof Error ? err.message : String(err) });
     });
-    void loadPhonon().catch(() => { /* logged there; each sentence says why */ });
+    if (saved.ttsEngine !== 'cloud') void loadPhonon().catch(() => { /* logged there; each sentence says why */ });
+    else if (!isPhononDownloaded()) void downloadPhonon().catch(() => {});
     // Preload Smart Turn; until ready the turn gate uses the conjunction heuristic.
     void warmUpSmartTurn();
     // A spoken turn with no burst waiting (a continuation, a late answer) is read aloud too.
     session.unsubscribeProactive = subscribeProactiveWatcher(session);
     return true;
   } catch (err) {
+    closeVoiceSession(ws);
     logger.warn('Voice WS rejected: bad token', { error: err instanceof Error ? err.message : String(err) });
     ws.close(1008, 'Invalid token');
     return false;
@@ -397,6 +401,7 @@ export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, a
 export function closeVoiceSession(ws: WSContext): void {
   const session = sessions.get(ws);
   if (!session) return;
+  session.recognizer.abort();
   if (session.unsubscribeChunk) session.unsubscribeChunk();
   if (session.unsubscribeProactive) session.unsubscribeProactive();
   if (session.activeTts) session.activeTts.abort.abort();
@@ -438,7 +443,7 @@ export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuff
     return;
   }
 
-  let msg: { type?: string; [k: string]: unknown };
+  let msg: VoiceClientFrame;
   try {
     msg = JSON.parse(data as string);
   } catch {
@@ -513,7 +518,7 @@ export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuff
     }
 
     default:
-      logger.debug('Voice WS unknown control message', { type: msg.type });
+      logger.debug('Voice WS unknown control message', { type: (msg as { type?: string }).type });
   }
 }
 
@@ -534,7 +539,7 @@ async function runPartialTranscribe(session: VoiceSession): Promise<void> {
     const pcm = concatPcm(utterance); // snapshot, not drain
     if (pcm.length < PARTIAL_MIN_SAMPLES) return;
     const wav = pcmFloatToWav(pcm, session.pcmSampleRate);
-    const result = await transcribeBuffer(wav, { modelKey: loadVoiceSettings().sttModel });
+    const result = await transcribeBuffer(wav, { session: session.recognizer.signal, modelKey: loadVoiceSettings().sttModel });
     const text = result.text.trim();
     // The utterance ended (its chunks were taken) while this ran: a late partial is not live text.
     if (session.pcmChunks !== utterance || !text || text === session.lastPartialText) return;
@@ -713,7 +718,7 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
   const transcribeBudgetMs = transcribeBudgetMsFor(pcm.length, session.pcmSampleRate);
   const settings = loadVoiceSettings();
   const runTranscribe = () => Promise.race([
-    transcribeBuffer(wav, { modelKey: settings.sttModel }),
+    transcribeBuffer(wav, { session: session.recognizer.signal, modelKey: settings.sttModel }),
     new Promise<never>((_, reject) =>
       setTimeout(
         // The reason carries both numbers so the bound is visibly sized for the recording.
@@ -811,9 +816,10 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
   // unless a continuation merges into it first.
   const threshold = TURN_COMPLETE_THRESHOLD;
   const turnComplete = await turnCompletePromise;
-  const holdForContinuation = turnComplete !== null
+  // Words that sound finished wait too while the person is already speaking again.
+  const holdForContinuation = session.openUtterance !== 0 || (turnComplete !== null
     ? turnComplete < threshold
-    : endsWithUnfinishedConjunction(transcript);
+    : endsWithUnfinishedConjunction(transcript));
   const holdMs = turnComplete !== null ? smartTurnHoldMs(turnComplete, threshold, settings.turnPatience) : TURN_EXTENSION_MS;
 
   logger.debug('Smart Turn decision', {
@@ -840,7 +846,11 @@ async function submitTranscriptAndStartTts(session: VoiceSession, transcript: st
   if (!sessions.has(session.ws)) return;
   // source='voice' so the dashboard shows a mic icon on this user bubble.
   const replyTo = session.replyTo;
-  let submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice', undefined, replyTo);
+  // A piece of the thought the agent has not begun to read joins the message sent before it.
+  const last = replyTo ? undefined : [...session.sentIds].at(-1);
+  let submit = last && joinSpokenMessage(session.agentId, last, (soFar) => mergeHeldTranscript(soFar, transcript))
+    ? { ok: true, messageId: last }
+    : await submitUserMessage(session.agentId, transcript, undefined, 'voice', undefined, replyTo);
   // A reference that cannot be taken never costs him his words: they go without it.
   if (!submit.ok && replyTo) submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice');
   // The session was closed meanwhile: nobody is there to hear a reply.

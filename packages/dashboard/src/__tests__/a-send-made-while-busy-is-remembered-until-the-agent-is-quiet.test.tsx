@@ -1,8 +1,10 @@
 // A send remembered as waiting follows the page's own working state: it is kept while the
 // page says the agent is working, and forgotten when working turns false or the page switches
 // agent; taken-back sends are removed.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+
+vi.mock('../hooks/useWebSocket', async () => ({ useWebSocket: (await import('./helpers/frames')).fakeUseWebSocket }));
 
 import { useWaitingSends } from '../hooks/useWaitingSends';
 

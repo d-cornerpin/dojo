@@ -7,8 +7,9 @@ import { createLogger } from '../../logger.js';
 import { openAgentCall } from '../abortable-call.js';
 import { AgentBrowser } from './session.js';
 import { turnContext } from '../turn-context.js';
-import { BrowserFault, origin } from './observe.js';
-import { browserArgs } from './contract.js';
+import { BrowserFault, origin, publicAddress } from './observe.js';
+import { browserArgs, normalizeBrowserArgs } from './contract.js';
+import { byWords } from '../surface/fill.js';
 import type { ToolResult } from '@dojo/shared';
 
 export async function extractPage(agentId: string, text: string, goal: string, site: string) {
@@ -38,6 +39,17 @@ export function liveBrowser(agentId: string) {
   const s = all.get(agentId);
   if (s?.closed) all.delete(agentId);
   return s?.closed ? undefined : s;
+}
+const views = (agentId: string) => [liveBrowser(agentId), liveBrowser(spare(agentId))].flatMap((s) => s?.active?.view ?? []);
+/** What an act left on the page, for the repeat rule: an act that moved something is not a repeat, shown or not. */
+export const pageLeft = (agentId: string) => views(agentId).map((v) => v.whole).join(' ');
+/** A page call as the repeat rule counts it: every look gives a control a new ID, so a control goes by its words
+ *  and its page. A key press keeps the ID: a press may move only the cursor, which no look shows. */
+export function countedArgs(agentId: string, args: Record<string, unknown>) {
+  const a = normalizeBrowserArgs(args);
+  if (a.action === 'press') return a;
+  const words = (id: unknown) => views(agentId).reduce((w, v) => (typeof w === 'string' ? v.meaning(w) : w), id);
+  return { ...byWords(a, words), ...(a.action !== 'navigate' ? { page: views(agentId).map((v) => publicAddress(v.page.url())).join(' ') } : {}) };
 }
 export function revokeViewers(owner?: string) {
   for (const s of all.values()) s.control.signOut(owner);
@@ -178,7 +190,7 @@ export async function executeLive(agentId: string, args: Record<string, unknown>
   const ctx = current.getStore();
   const parsed = browserArgs.safeParse(args);
   if (!parsed.success) {
-    const path = parsed.error.issues[0]?.path[0];
+    const [path, step] = parsed.error.issues[0]?.path ?? [];
     return {
       isError: true,
       errorCode: 'INVALID_ARGS' as const,
@@ -186,6 +198,8 @@ export async function executeLive(agentId: string, args: Record<string, unknown>
         'Error: ' +
         (!path
           ? parsed.error.issues[0]?.message
+          : path === 'fields'
+            ? (typeof step === 'number' ? 'Step ' + (step + 1) + ': use' : 'fill needs fields: 1 to 20, each with') + ' a ref or name and exactly one of text, checked or option, and no clicks. Nothing was done.'
           : path === 'action'
             ? 'Choose a supported action from web_browse.'
             : path === 'url'
@@ -197,7 +211,7 @@ export async function executeLive(agentId: string, args: Record<string, unknown>
     return { isError: true, content: 'Error: No verified browser target.' };
   if (
     !ctx.session.active &&
-    ['state', 'click', 'press', 'type', 'extract', 'screenshot', 'hand_over'].includes(parsed.data.action)
+    ['state', 'click', 'press', 'type', 'fill', 'extract', 'screenshot', 'hand_over'].includes(parsed.data.action)
   ) {
     const why = ended.get(agentId);
     if (why) return { isError: true, content: 'Error: ' + why + ' Use navigate to open a page.' };

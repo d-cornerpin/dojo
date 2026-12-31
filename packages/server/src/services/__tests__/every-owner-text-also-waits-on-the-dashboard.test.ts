@@ -73,6 +73,7 @@ vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage: vi.fn(async 
 vi.mock('node:child_process', async (importOriginal) => {
   const orig = await importOriginal<typeof import('node:child_process')>();
   const record = (...a: unknown[]): string => {
+    if (a[0] === '/usr/sbin/sysctl') return '1\n';
     const line = JSON.stringify(a);
     transport.push(line);
     if (transportFails.on && !line.includes('--check-imsg')) throw new Error('transport down');
@@ -93,7 +94,7 @@ vi.mock('../imessage-run.js', async (importOriginal) => {
 });
 
 import { runMigrations } from '../../db/migrations.js';
-import { noteCriticalMemory } from '../memory-low-notice.js';
+import { noteMemory } from '../memory-low-notice.js';
 
 // Each clause boots the real module graph (the iMessage door pulls in the engine) and runs the
 // full migration chain; that is an import cost, not a timing assertion. Nothing here measures time.
@@ -271,11 +272,11 @@ describe('the RED witness: a text reaches the phone and nothing waits on the das
 
   it('a critical alert is a critical card; the phone gets the [CRITICAL] prefix, the card its tier', async () => {
     await boot();
-    noteCriticalMemory(100);
+    noteMemory('critical');
     await sendsSettle();
     expectPaired(1);
-    expect(texts()[0]).toContain('Dojo: [CRITICAL] Your Mac has less than 512 MB of memory free');   // the label stays first
-    expect(cards()[0]).toMatchObject({ error: 'Your Mac has less than 512 MB of memory free, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.', severity: 'error' });
+    expect(texts()[0]).toContain('Dojo: [CRITICAL] Your Mac is critically short of memory');   // the label stays first
+    expect(cards()[0]).toMatchObject({ error: 'Your Mac is critically short of memory, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.', severity: 'error' });
   });
 });
 

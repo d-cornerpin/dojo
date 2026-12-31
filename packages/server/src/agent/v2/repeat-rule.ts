@@ -17,7 +17,13 @@ const RUNGS = [4, 8, 20, 50, 100];
 // Refusals of one unchanged signature before the turn's tool phase ends. Counting refusals, not calls, keeps
 // fan-outs and corrected retries safe: only a call that is not executing anyway can reach this rung.
 const TERMINAL_AT = 3;
+// How many different reads a job remembers across its turns, and how many jobs keep theirs: one read again with the
+// same result is not the job moving.
+const JOB_READS = 256;
+const JOBS = 16;
 const SENDS = new Set(['send_to_agent', 'broadcast_to_group']);
+/** The tools that run a command: whether it reads or changes is not in its declaration. */
+export const COMMANDS = new Set(['exec', 'shell']);
 // Clock-shaped text: ISO dates and times, clock times, the time formatter's day and month words, epochs, durations.
 const CLOCK = /\d{4}-\d\d-\d\d(T[\d:.]+Z?)?|\b\d{1,2}:\d\d(:\d\d)?(\s?[AP]M)?|\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b|\b\d{10}(\d{3})?\b|\b\d+(\.\d+)?\s?(ms|s|sec|seconds|min|minutes)\b/g;
 /** The text with every clock-shaped run (dates, times, "3 minutes") replaced by '#': "the same apart from the clock". */
@@ -40,6 +46,8 @@ interface Window {
   stopAt: Map<string, number>;
   refused: Map<string, number>;
   fresh: number;
+  jobReads: Set<string>;   // the reads of the job this turn serves, oldest first; of a turn with none, those of the turns just before too
+  jobs: Map<string, Set<string>>;   // every job's reads by its id, the job served last at the end; '' for turns with none
 }
 const windows = new Map<string, Window>();
 /** An agent that ended, or began a new session, has no earlier calls to count: its window and results are let go. */
@@ -70,9 +78,9 @@ export function identicalCallSignature(tool: string, args: unknown): string {
   return `${tool}:${argsKey}`;
 }
 
-/** The result with clock-shaped text masked and fence codes out, so neither makes an answer new; counts and ids stay. */
-export function fingerprint(text: string, blocks?: unknown): string {
-  const masked = maskClock(stripFenceCodes(text)).replace(/\s+/g, ' ');
+/** The result with clock-shaped text masked, and fence codes and the IDs of a page or window out, so none makes an answer new; counts and other ids stay. */
+export function fingerprint(text: string, blocks?: unknown, tool?: string): string {
+  const masked = maskClock(stripFenceCodes(tool === 'web_browse' || tool === 'mac_control' ? text.replace(/\[r\d+\]|\bcursor p\d+/g, '#') : text)).replace(/\s+/g, ' ');
   return createHash('sha1').update(masked + (blocks ? stripFenceCodes(JSON.stringify(blocks)) : '')).digest('hex').slice(0, 16);
 }
 
@@ -97,8 +105,16 @@ function windowAt(agentId: string, ref: TurnContext): Window {
   const turn = ref.turnNumber ?? 0;
   const before: Counts = w?.turn === turn - 1 ? w.now : new Map();
   const stopAt = new Map([...(w?.stopAt ?? [])].filter(([key]) => before.has(key)));
+  const jobs = w?.jobs ?? new Map<string, Set<string>>();
+  const job = ref.servedJob ?? '';
+  // A job's first turn takes over the reads of the turns just before it, one of which opened it.
+  const jobReads = (job && jobs.get(job)) || (w?.turn === turn - 1 && jobs.get('')) || new Set<string>();
+  jobs.delete('');
+  jobs.delete(job);
+  jobs.set(job, jobReads);
+  if (jobs.size > JOBS) jobs.delete(jobs.keys().next().value!);
   const next: Window = {
-    ref, turn, before, now: new Map(), stopAt, refused: new Map(), fresh: 0,
+    ref, turn, before, now: new Map(), stopAt, refused: new Map(), fresh: 0, jobReads, jobs,
     first: [new Map(), w?.turn === turn - 1 ? w.first[0] : new Map()],
     reads: [new Map(), w?.turn === turn - 1 ? w.reads[0] : new Map()],
   };
@@ -149,9 +165,9 @@ export function repeatStopRefusal(agentId: string, turn: TurnContext, tool: stri
   return `[Engine: not run. ${seenWords(key, n)}, so the engine stopped it; a plain retry does not lift the stop. ${WAYS}]`;
 }
 
-/** Counts an executed call's result, and a work call's result new to the window as the job moving; returns
- *  the stop notice when this result reaches the call's next stop (a send is stopped before it runs instead). */
-export function noteRepeatResult(agentId: string, turn: TurnContext, tool: string, args: unknown, fp: string, work: boolean): string | null {
+/** Counts an executed call's result, and a work call's result new to the window as the job moving (a `read`'s: new to
+ *  the job); returns the stop notice when this result reaches the call's next stop (a send is stopped before it runs). */
+export function noteRepeatResult(agentId: string, turn: TurnContext, tool: string, args: unknown, fp: string, work: boolean, read = false): string | null {
   const w = windowAt(agentId, turn);
   const key = keyOf(tool, args);
   const results = w.now.get(key) ?? new Map<string, number>();
@@ -159,9 +175,16 @@ export function noteRepeatResult(agentId: string, turn: TurnContext, tool: strin
   results.set(same, (results.get(same) ?? 0) + 1);
   w.now.set(key, results);
   const n = (results.get(same) ?? 0) + (w.before.get(key)?.get(same) ?? 0);
-  if (n === 1 && work) w.fresh += 1;
+  let again = n > 1;
+  if (work && read && !isSend(key)) {   // a send's key holds no words, so a new message would look like an old one
+    const seen = `${key}|${fp}`;
+    again = (w.jobReads.delete(seen) && !!turn.servedJob) || again;
+    w.jobReads.add(seen);
+    if (w.jobReads.size > JOB_READS) w.jobReads.delete(w.jobReads.values().next().value!);
+  }
+  if (work && !again) w.fresh += 1;
   if (isSend(key) || n !== stopOf(w, key)) return null;
-  logger.warn('v2: repeat rule stopped a call', { agentId, call: key.slice(0, 160), times: n }, agentId);
+  logger.warn('v2: repeat rule stopped a call', { tool, times: n }, agentId);
   return `\n\n[Engine: ${seenWords(key, n)}, so the engine has stopped this call; asking again will not change the answer. ${WAYS}]`;
 }
 
@@ -191,7 +214,7 @@ export function isIdenticalResultPointer(text: string): boolean {
   return text.startsWith(POINTER_HEAD) && text.includes(POINTER_MID) && text.includes(POINTER_TAIL);
 }
 
-/** The job's momentum this turn: work results new to the window, and the agent's choices to continue. */
+/** The job's momentum this turn: new work results, and the agent's choices to continue that count. */
 export function freshResults(agentId: string, turn: TurnContext | undefined): number {
   const w = windows.get(agentId);
   return w && w.ref === turn ? w.fresh : 0;
@@ -218,12 +241,14 @@ export function liftRepeatStops(agentId: string, reason: unknown): { content: st
   if (!w) return nothing;
   const stopped = [...new Set([...w.now.keys(), ...w.before.keys()])].filter((key) => due(w, key) >= stopOf(w, key));
   if (stopped.length === 0) return nothing;
-  w.fresh += 1;   // choosing to continue, with a reason, is the job moving for the checkpoint window
+  // Choosing to continue, with a reason, is the job moving; on a job's own turn, not when all it repeats is reads. A
+  // command may be a change that prints the same words each time, so continuing one counts.
+  if (!w.ref.servedJob || stopped.some((key) => COMMANDS.has(key.slice(0, key.indexOf(':'))) || ![...w.jobReads].some((r) => r.startsWith(`${key}|`)))) w.fresh += 1;
   const lifted = stopped.map((key) => {
     w.stopAt.set(key, nextStop(due(w, key)));
     w.refused.delete(key);
     return `${key.slice(0, key.indexOf(':'))} (stopped again at ${stopOf(w, key)})`;
   });
-  logger.info('v2: repeat stop lifted', { agentId, calls: stopped.map((key) => key.slice(0, 160)), reason }, agentId);
+  logger.info('v2: repeat stop lifted', { agentId, calls: lifted, reason }, agentId);
   return { content: `Continuing: ${lifted.join(', ')}.`, isError: false };
 }

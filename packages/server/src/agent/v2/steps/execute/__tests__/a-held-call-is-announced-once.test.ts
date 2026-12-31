@@ -33,31 +33,15 @@ vi.mock('../../../../../gateway/ws.js', async (orig) => ({
 
 import { recordDispatchAndHold } from '../dispatch-bookkeeping.js';
 import { initState } from '../../../state.js';
+import { runMigrations } from '../../../../../db/migrations.js';
 import { noteHandedCredentialValues } from '../../../../../credentials/secret-values.js';
 
 beforeEach(() => {
   const db = new Database(':memory:');
-  db.exec(`
-    CREATE TABLE healer_proposals (
-      id TEXT PRIMARY KEY, category TEXT, severity TEXT, title TEXT, description TEXT,
-      proposed_fix TEXT, status TEXT, agent_id TEXT, evidence_json TEXT, urgency TEXT,
-      surface TEXT, notified_at TEXT, approval_token TEXT, approval_signature TEXT,
-      approval_args_json TEXT, applied_at TEXT, resolved_at TEXT, user_note TEXT, created_at TEXT
-    );
-    CREATE TABLE destructive_approvals (
-      token TEXT PRIMARY KEY, agent_id TEXT NOT NULL, tool_name TEXT, signature TEXT NOT NULL,
-      request_text TEXT, args_json TEXT, root_kind TEXT, root_id TEXT, task_id TEXT,
-      turn_number INTEGER, status TEXT NOT NULL DEFAULT 'pending', decided_by TEXT, decided_at TEXT,
-      wake_delivered INTEGER DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT, permissions TEXT, spawn_depth INTEGER, created_by TEXT, status TEXT, tools_policy TEXT, group_id TEXT, classification TEXT, task_id TEXT);
-    CREATE TABLE work (agent_id TEXT, kind TEXT, a2a_thread_id TEXT);
-    CREATE TABLE healer_diagnostics (id TEXT PRIMARY KEY, critical_count INTEGER, created_at TEXT);
-  `);
+  mockDb.current = db;
+  runMigrations();
   db.prepare("INSERT INTO agents (id, name, permissions, spawn_depth, created_by) VALUES (?, 'Healer', ?, 1, 'system')").run(HEALER, JSON.stringify({ exec_allow: ['*'], shell_allow: ['*'] }));
   db.prepare("INSERT INTO agents (id, name, permissions, spawn_depth, created_by) VALUES (?, 'Helper', ?, 1, 'system')").run(HELPER, JSON.stringify({ exec_allow: ['*'], shell_allow: ['*'] }));
-  mockDb.current = db;
   sent.length = 0;
 });
 

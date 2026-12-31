@@ -12,7 +12,7 @@ import { afterCommit, withUnit } from '../../db/unit.js';
 import { isMidTry, pillLabel, writeRoutingPill, type ReplyAddress } from './channel-sender.js';
 import { stripMoodMarker, withRoutingState } from '@dojo/shared';
 import { deliveryIdOf, type LedgerOutcome } from './delivery-outcome.js';
-import { redactHandedCredentials } from '../../credentials/secret-values.js';
+import { redactHandedCredentials, wordsBehind } from '../../credentials/secret-values.js';
 import { addressesMatch } from '../../services/safe-senders.js';
 export { deliveryIdOf, recordedId, type LedgerOutcome } from './delivery-outcome.js';
 
@@ -68,6 +68,12 @@ export function conversationFor(input: DeliveryInput): string | null {
   // The peer lane has no `conversations` row and must not mint one: conversation identity is a
   // HUMAN counterparty fact. `none` is here from the other direction: nothing crossed a door.
   if (input.channel === 'none' || input.channel === 'a2a' || !input.recipientId) return null;
+  // Teams addresses a send by chat id. The watcher stores that id as the thread, alongside the sender.
+  if (input.channel === 'teams' && !input.threadRoot) {
+    const chat = getDb().prepare(`SELECT id FROM conversations WHERE agent_id = ? AND channel = 'teams'
+      AND thread_root = ? ORDER BY last_message_at DESC, rowid DESC LIMIT 1`).pluck().get(input.agentId, input.recipientId);
+    if (typeof chat === 'string') return chat;
+  }
   const held = BY_ADDRESS.has(input.channel) ? conversationWith(input.agentId, input.channel, input.recipientId) : undefined;
   if (held) return resolveOrCreateConversation(input.agentId, { channel: input.channel, ...held, threadRoot: null });
   return resolveOrCreateConversation(input.agentId, {
@@ -212,13 +218,13 @@ export function queueReply(r: QueuedReply): { id: string; held: boolean } | null
 export function wordsSentTo(agentId: string, turnNumber: number, conversationId: string | null): string[] {
   if (conversationId === null) return [];
   return getDb().prepare(
-    `SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.text') END AS text
+    `SELECT id, CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.text') END AS text
        FROM deliveries
       WHERE agent_id = @agentId AND turn_number = @turnNumber AND conversation_id = @conversationId
         AND outcome IN ('pending', 'delivered') AND (@channel IS NULL OR channel = @channel)
       ORDER BY rowid`,
   ).all({ agentId, turnNumber, conversationId, channel: channelOfConversation(conversationId) })
-    .map((row) => (row as { text: unknown }).text)
+    .map((row) => wordsBehind((row as { id: string }).id) ?? (row as { text: unknown }).text)
     .filter((text): text is string => typeof text === 'string').map(stripMoodMarker);
 }
 
@@ -230,9 +236,12 @@ export function toolSentTo(agentId: string, turnNumber: number, conversationId: 
 }
 
 /** The start line becomes the answer when the model's whole `reply` is those same words: its row is written as an
- *  answering one, so the request it carried closes instead of being served again, and a promise it kept closes too. */
+ *  answering one, so the request it carried closes instead of being served again, and a promise it kept closes too. A turn
+ *  that queued an answer of its own, sent or failed, leaves the start line what it was. */
 export function promoteStartLineToAnswer(agentId: string, turnNumber: number, conversationId: string | null, reply: string): void {
   if (conversationId === null) return;
+  if (getDb().prepare(`SELECT 1 FROM deliveries WHERE agent_id = ? AND turn_number = ? AND conversation_id = ? AND tool = 'auto-route'`)
+    .get(agentId, turnNumber, conversationId) !== undefined) return;
   const rows = getDb().prepare(
     `SELECT id, json_extract(payload_json, '$.text') AS text FROM deliveries
       WHERE agent_id = ? AND turn_number = ? AND conversation_id = ? AND tool = 'engine-ack' AND outcome IN ('pending', 'delivered') AND json_valid(payload_json)`,

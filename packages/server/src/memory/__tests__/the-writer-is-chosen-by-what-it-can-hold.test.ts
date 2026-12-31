@@ -155,13 +155,17 @@ describe('t149 F4 — a writer that cannot hold the input is never dialled', () 
   it('a 16K own-model writer is handed only what it can hold: every dial fits its own budget, and every row is still summarised', async () => {
     db().prepare('UPDATE models SET is_enabled = 0 WHERE id = ?').run(DEAD);
     seedACutTheTurnFolds();
-    await door(16_000);
-    expect(writers.calls.length).toBeGreaterThan(0);
+    const through = (db().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(AGENT) as { s: number }).s - 8;
+    await checkAndCompact(AGENT, SMALL, 16_000, { leaving: { cause: 'full', throughSeq: through, rowsLeaving: 16 } });
+    expect(writers.calls.length, 'the background pass writes them in pieces').toBeGreaterThan(1);
     for (const c of writers.calls) {
       expect(c.modelId, 'the agent\'s own model wrote').toBe(SMALL);
       expect(estimateTokens(c.content), `a dial of ${estimateTokens(c.content)} tokens against a budget of ${budgetFor(c.modelId, c.systemPrompt)}`)
         .toBeLessThanOrEqual(budgetFor(c.modelId, c.systemPrompt));
     }
+    const uncovered = db().prepare(`SELECT COUNT(*) AS n FROM messages m WHERE m.agent_id = ? AND m.seq <= ?
+      AND NOT EXISTS (SELECT 1 FROM summary_messages sm WHERE sm.message_id = m.id)`).get(AGENT, through) as { n: number };
+    expect(uncovered.n, 'every row that left has its summary').toBe(0);
     expect(placeholders(), 'the writer took all of it in pieces it can hold').toBe(0);
   });
 });

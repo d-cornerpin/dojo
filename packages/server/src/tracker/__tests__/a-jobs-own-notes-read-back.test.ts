@@ -68,6 +68,7 @@ import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
 import { admitToolResult } from '../../agent/tools/index.js';
 import { toolDefinitions } from '../../agent/tools/definitions.js';
 import { buildWorkBoardLane } from '../../memory/work-board-lane.js';
+import { roomOf } from '../../memory/__tests__/helpers/room-of.js';
 import { TOOL_RESULT_VIEW_CHARS } from '../../memory/tool-result-view.js';
 import { seedTrackerTask } from '../../work/__tests__/work-fixture.js';
 
@@ -189,7 +190,7 @@ describe('3 — the attempt ledger says there are more notes and how to read the
     // that nine of them do not fit the room the array leaves a view this small.
     const filler = 'y'.repeat(900);
     for (let i = 0; i < 9; i++) await note('helper', `NOTE-${String(i).padStart(2, '0')} found something on page ${i} ${filler}`);
-    const lane = await buildWorkBoardLane('helper', { availableTokens: 3_600, emitted: [], blocks: [], liveRows: [] });
+    const lane = await buildWorkBoardLane('helper', roomOf(1294));
     const ledger = lane.attemptLedger ?? '';
     expect(ledger).toContain('NOTE-08');
     expect(ledger).not.toContain('NOTE-00');

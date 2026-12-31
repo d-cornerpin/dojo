@@ -3,7 +3,8 @@
 
 import { a2aThreadShort } from '@dojo/shared';
 import { getOwnerName } from '../config/platform.js';
-import { agedObligations, isTerminal, joinPieces, openObligations, type Obligation } from './store.js';
+import { servedOwnerMessageIds } from '../memory/served-ask.js';
+import { agedObligations, askIdForMessage, isTerminal, joinPieces, openObligations, type Obligation } from './store.js';
 import { recordedInstant } from '../memory/message-stamp.js';
 import { resolveAgentDisplayName } from '../agent/tool-helpers.js';
 import { keptConversation } from '../services/channel-safe-senders.js';
@@ -28,13 +29,14 @@ function party(o: Obligation): string {
   return who ? `${who} (${o.channel})` : o.channel;
 }
 
-/** The open rows of this conversation, the first few of the others, and how many of the others were cut. */
+/** The open rows of this conversation or answered by this turn, the first few of the others, and how many of the others were cut. */
 function split(agentId: string, currentConversationId: string | null): { current: Obligation[]; other: Obligation[]; cut: number } {
   const rows = openObligations(agentId);
+  const answered = servedOwnerMessageIds(agentId).map(askIdForMessage);
   const current: Obligation[] = [];
   const other: Obligation[] = [];
   for (const r of rows) {
-    if (currentConversationId && r.conversationId === currentConversationId) current.push(r);
+    if ((currentConversationId && r.conversationId === currentConversationId) || answered.includes(r.id)) current.push(r);
     else other.push(r);
   }
   return { current, other: other.slice(0, CROSS_CONV_OVERFLOW_MAX), cut: Math.max(0, other.length - CROSS_CONV_OVERFLOW_MAX) };
@@ -47,7 +49,7 @@ function waitingOn(o: Obligation): string {
   return who.length > 0 ? ` waiting on ${who.join(', ')}` : '';
 }
 
-const HEADER = 'OPEN WORK (still owed; close each one when it is delivered):';
+const HEADER = 'OPEN WORK (still owed; a request closes by itself on its answer; close only a promise, when it is delivered):';
 
 // When the budget binds, rows give way in a declared order (cross-conversation overflow, then the oldest
 // current rows) so the row the running turn just made survives. It rides the volatile tail

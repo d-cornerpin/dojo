@@ -46,7 +46,7 @@ describe('the Costs page when its load fails', () => {
     mocked().getCostSummary.mockResolvedValue({ ok: false, error: 'db busy' } as never);
     render(<Costs />);
     await screen.findByText('Ledger');
-    expect(screen.getByText(/db busy/)).toBeTruthy();
+    expect(await screen.findByText(/db busy/)).toBeTruthy();
     expect(totalSpendValue()).not.toBe('$0.00');
   });
 

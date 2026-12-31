@@ -45,6 +45,7 @@ const SHIPPED = [
   /^deploy\/scripts\/.*$/,
   /^packages\/server\/scripts\/.*$/,
   /^voice-helper\/.*$/,
+  /^screen-helper\/.*$/,
 ];
 
 // Corpus two: what reaches the public repository

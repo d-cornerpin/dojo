@@ -8,7 +8,7 @@ import { redactHandedCredentials } from '../../../../credentials/secret-fields.j
 import { withRoutingState } from '@dojo/shared';
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
 import { outboundRoot, describeOutboundRoot } from '../../outbound-root.js';
-import { isTextChannel, resolveDeliveryChannel } from '../../turn-address.js';
+import { answersAContact, isTextChannel, resolveDeliveryChannel } from '../../turn-address.js';
 import { steerFired } from '../../steer-queue.js';
 import { withOutboundAsync, recordHeld, recordedId } from '../../outbound.js';
 import { queueReply, wordsSentTo, wordsNotYetSent, promoteStartLineToAnswer } from '../../deliveries.js';
@@ -19,6 +19,7 @@ import { advance, type AgentTurnState } from '../../state.js';
 import { appendUndeliveredLinks } from './link-backstop.js';
 import type { FinalizeContext } from './index.js';
 import { postAgentNotice } from '../../../agent-notice.js';
+import { workGoesOn } from '../../../turn-context.js';
 
 const logger = createLogger('v2-loop');
 
@@ -30,8 +31,8 @@ export async function routeTerminalReply(
 ): Promise<AgentTurnState> {
   const { agentId, turnNumber, turnCtx, counterparty, chosenConvKey, settledContextWakeTurn, isEngineTurn } = ctx;
 
-  // Chips (a canvas document, the live screen) stay on the dashboard; real files ride the reply.
-  const files = turnCtx.replyFiles.filter((f) => !f.openInCanvas && !f.screenShare).map((f) => f.path);
+  // Chips (a canvas document, the live screen) stay on the dashboard; real files ride a reply to the owner.
+  const files = answersAContact(counterparty) ? [] : turnCtx.replyFiles.filter((f) => !f.openInCanvas && !f.screenShare).map((f) => f.path);
   // Route the reply back to the inbound channel, else the dashboard.
   if (isPrimaryAgent(agentId) && (state.lastAssistantTextForIM || files.length > 0)) {
     try {
@@ -54,7 +55,7 @@ export async function routeTerminalReply(
       // Whether the model's own words are a whole repeat, asked before finalize's links join them.
       const wholeRepeat = own !== '' && wordsNotYetSent(own, sent) === '';
       // Nothing else is queued, so a start line that is those very words is written as the answer itself.
-      if (wholeRepeat) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null, own);
+      if (wholeRepeat && !workGoesOn(turnCtx)) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null, own);
       // Only a file the reply really carries stands in for its link.
       state = await appendUndeliveredLinks(state, ctx, destination, destination === 'dashboard' || destination === 'imessage' ? files : []);
       // Words the person already has from this turn are not sent or spoken again: only what follows them goes.
@@ -93,6 +94,16 @@ export async function routeTerminalReply(
   }
 
   return state;
+}
+
+/** The line written for held calls goes out now, for the turn goes on (`forced-reply.ts` asks for the calls and the answer); one
+ *  about a running command goes at the turn's end, which is near. */
+export async function routeLineNow(state: AgentTurnState, ctx: FinalizeContext): Promise<AgentTurnState> {
+  const { turnCtx } = ctx, line = state.lastAssistantTextForIM;
+  if (!line || turnCtx.commandOut || !workGoesOn(turnCtx)) return state;
+  await routeTerminalReply(state, ctx);
+  Object.assign(turnCtx, { callsHeldForLine: line, engineStartAckDeliveredThisTurn: true, replyFiles: [] });
+  return advance(state, { lastAssistantTextForIM: null });
 }
 
 interface RouteDecision {
@@ -140,7 +151,7 @@ async function sendOrHold(state: AgentTurnState, ctx: FinalizeContext, r: RouteD
     const address = destination === 'imessage' && !r.imessageConfigured
       ? null
       : replyAddressFor({ ...state.inboundContext, channel: destination, sender, relation: counterparty.kind === 'user' ? counterparty.relation : undefined });
-    const queued = address !== null && await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text: r.unsent, address, files: r.files, kind: r.wholeRepeat ? 'download-links' : 'reply' }) !== null;
+    const queued = address !== null && await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text: r.unsent, address, files: r.files, kind: r.wholeRepeat ? 'download-links' : workGoesOn(turnCtx) ? 'start-line' : 'reply' }) !== null;
     if (!queued) {
       const why = address === null ? `there was no ${destination} address to send it to` : 'it could not be queued';
       recordedId(recordHeld({ agentId, tool: 'auto-route', channel: destination, conversationId }, `${why}; the reply is in the dashboard chat`),
@@ -190,7 +201,7 @@ async function speakOnCall(state: AgentTurnState, ctx: FinalizeContext, unsent: 
     } else {
       const heard = await withOutboundAsync(
         {
-          agentId, tool: 'auto-route', channel: 'phone',
+          agentId, tool: workGoesOn(turnCtx) ? 'engine-ack' : 'auto-route', channel: 'phone',
           recipientId: inbound.phoneFromNumber ?? null,
           conversationId: turnCtx.root?.conversationId ?? null,
         },

@@ -49,7 +49,10 @@ const { transport } = vi.hoisted(() => ({ transport: [] as string[] }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('node:child_process', async (importOriginal) => {
   const orig = await importOriginal<typeof import('node:child_process')>();
-  const record = (...a: unknown[]): string => { transport.push(JSON.stringify(a)); return ''; };
+  const record = (...a: unknown[]): string => {
+    if (a[0] === '/usr/sbin/sysctl') return '1\n';
+    transport.push(JSON.stringify(a)); return '';
+  };
   return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
 });
 // v3.5 E19b: the bridge runs imsg/osascript through its async runner now; it hands each run to

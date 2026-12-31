@@ -43,6 +43,7 @@ it('says that a payment inside a frame is still being sent, and does not offer i
     expect(() => ref(look, 'Pay 60'), 'no reference to press again').toThrow('No control');
     expect(ref(look, 'Help'), 'the rest of the page stays usable').toMatch(/^r\d+$/);
   }
+  expect(await act({ action: 'click', name: 'Pay 60 euro' }), 'nor by its words').toContain('Still being sent');
   await expect.poll(() => act({ action: 'state' }), { timeout: 15_000 }).toContain('Payment received');
   expect(await act({ action: 'scroll', scroll_amount: 10 })).not.toContain('still sending');
   expect(orders).toBe(1);

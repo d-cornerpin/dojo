@@ -74,8 +74,8 @@ export async function writeWhole(a: WholeArgs): Promise<SummaryResult> {
   const firstTokens = tok(first.text);
   const firstDropped = dropped(first.text);
   if (firstTokens <= allowed && firstDropped.length === 0) return { ok: true, text: first.text, tokenCount: estimateTokens(first.text) };
-  // A MERGE that came out too long is `tooBig` like a cut one; a leaf longer than its input stays a plain refusal.
-  const tooLong = (): SummaryResult => ({ ok: false, reason: merge ? 'the summary came out longer than it may be kept' : 'the summary came out longer than its input', ...(merge ? { tooBig: true as const } : {}) });
+  // A MERGE that came out too long is `tooBig` like a cut one; a leaf longer than its input says as little as an empty one.
+  const tooLong = (): SummaryResult => ({ ok: false, reason: merge ? 'the summary came out longer than it may be kept' : 'the summary came out longer than its input', ...(merge ? { tooBig: true as const } : { emptyAnswer: true as const }) });
   const keepFirst = (why: string): SummaryResult => {
     if (keepable(first.text)) return { ok: true, text: first.text, tokenCount: estimateTokens(first.text) };
     a.warn('SUMMARY_REFUSED the summary came out longer than it may be kept, and no rewrite could be had; the span is left whole', { depth: a.depth, inputTokens, firstTokens, why });
@@ -89,7 +89,7 @@ export async function writeWhole(a: WholeArgs): Promise<SummaryResult> {
   try {
     second = await finished(a, note, inputTokens);
   } catch (err) {
-    if (a.abortSignal?.aborted) throw err;
+    if (a.abortSignal?.aborted || (!merge && !keepable(first.text))) throw err;   // nothing to keep: the failed call is the outcome
     return keepFirst(`the rewrite failed: ${err instanceof Error ? err.message : String(err)}`);
   }
   if (a.abortSignal?.aborted && 'refused' in second) return second.refused;

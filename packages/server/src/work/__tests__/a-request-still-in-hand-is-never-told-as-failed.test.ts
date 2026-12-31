@@ -1,5 +1,5 @@
-// The failure line means that no answer can come any more. While something the request started still runs, or the person
-// has written again, none goes; when that has ended the request is served again, and only its own failure then is told.
+// The failure line means that no answer can come any more. While something the request started still runs,
+// none goes; when that has ended the request is served again, and only its own failure then is told.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../../db/connection.js', async () => (await import('../../agent/v2/__tests__/helpers/reply-sender.js')).connectionMock());
@@ -142,13 +142,15 @@ describe('a request still in hand is never told as failed', () => {
     expect(failureLines()).toEqual([]);
   });
 
-  it('the person wrote again: the request is served again with that message, so no line goes before it failed once more', () => {
+  it('a message written before the hold does not have it served again, so the person is told; one written after it does', () => {
     turnsEnd('m-1', 1, 3);
     textFrom('m-2', PERSON, { relation: 'known_contact' });
     turnsEnd('m-1', 4, 4);
+    expect([askOf('m-1').state, failureLines().length]).toEqual(['blocked', 1]);
+    liftStandDowns(AGENT, `conv-${PERSON}`);
     expect(askOf('m-1').state).toBe('blocked');
-    expect(failureLines()).toEqual([]);
-    liftStandDowns(AGENT, 'ask:m-2');
+    textFrom('m-3', PERSON, { relation: 'known_contact' });
+    liftStandDowns(AGENT, `conv-${PERSON}`);
     expect(askOf('m-1').state).toBe('open');
   });
 
@@ -204,7 +206,7 @@ describe('a request still in hand is never told as failed', () => {
     turnsEnd('m-1', 1, 4);
     expect([askOf('m-1').state, failureLines().length, toldOwner()]).toEqual(['blocked', 0, 1]);
     textFrom('m-2', PERSON, { relation: 'known_contact' });
-    liftStandDowns(AGENT, 'ask:m-2');
+    liftStandDowns(AGENT, `conv-${PERSON}`);
     expect(askOf('m-1').state).toBe('open');
   });
 

@@ -24,6 +24,8 @@ export interface JobAtPassEnd {
   touchedThisTurn: number;
   novelCallsThisTurn: number;
   openedThisTurn: boolean;
+  /** The measure's count is lower than it was when the turn began. */
+  fell: boolean;
   momentum: boolean;
 }
 
@@ -45,7 +47,8 @@ function measureOf(json: string | null): Measure | null {
   try { const p = parseMeasure(JSON.parse(json)); return p.ok ? p.measure : null; } catch { return null; }
 }
 
-/** The records now, no count. Momentum: a new item touched, a work result new to the window, or the task opened. */
+/** The records now, no count. Momentum: a new item touched, a work result new to the window, the task opened, or a
+ *  fall of its measure, whatever the calls printed. */
 function storedFacts(state: AgentTurnState, agentId: string, db: Database): JobAtPassEnd | null {
   const task = jobTaskOf(agentId, db);
   if (!task) return null;
@@ -53,11 +56,29 @@ function storedFacts(state: AgentTurnState, agentId: string, db: Database): JobA
   const novelCallsThisTurn = freshResults(agentId, turnContext(agentId));
   const openedThisTurn = !!db.prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'opened' AND created_at >= ? LIMIT 1`).get(task.id, state.turnStartMs);
   const measure = measureOf(task.measureJson);
+  const before = db.prepare(`SELECT json_extract(payload, '$.remaining') AS n FROM work_events WHERE work_id = ? AND kind = 'measured'
+    AND created_at < ? AND json_extract(payload, '$.ok') ORDER BY created_at DESC, id DESC LIMIT 1`).get(task.id, state.turnStartMs) as { n: number } | undefined;
+  const fell = !!measure && task.stored !== null && !!before && task.stored < before.n;
   return {
-    taskId: task.id, measure, remaining: measure ? task.stored : null, touchedThisTurn, novelCallsThisTurn, openedThisTurn,
-    momentum: touchedThisTurn > 0 || novelCallsThisTurn > 0 || openedThisTurn,
+    taskId: task.id, measure, remaining: measure ? task.stored : null, touchedThisTurn, novelCallsThisTurn, openedThisTurn, fell,
+    momentum: touchedThisTurn > 0 || novelCallsThisTurn > 0 || openedThisTurn || fell,
   };
 }
+
+/** The records after a re-count of the job's measure, through the same gates as at set and close. */
+async function recounted(state: AgentTurnState, agentId: string, db: Database): Promise<JobAtPassEnd | null> {
+  const f = storedFacts(state, agentId, db);
+  if (!f?.measure) return f;
+  // Loaded here, not at import, so this step takes no module edge onto the tool layer.
+  const { gatedMeasureCount } = await import('../../../tools/cat/measure-door.js');
+  const count = await gatedMeasureCount(f.measure, agentId);
+  recordMeasured(f.taskId, count, Date.now(), { keepStoredOnFailure: true });
+  const now = storedFacts(state, agentId, db);
+  return now && count.ok ? { ...now, remaining: count.count } : now;
+}
+
+/** Did the job's measure fall in this turn? Counted before a window with nothing new ends the job's turn. */
+export const measureFell = async (state: AgentTurnState, agentId: string): Promise<boolean> => !!(await recounted(state, agentId, getDb()))?.fell;
 
 /** The job's momentum as one count that only grows within a turn. A job turn whose task is no longer working is
  *  measured by the repeat rule's own count; any other task-less turn has no measure and checkpoints as before. */
@@ -101,15 +122,9 @@ const passKey = (state: AgentTurnState): string => `${state.turnStartMs}:${state
 export async function readJobAtPassEnd(state: AgentTurnState, ctx: Pick<PostCallClassifyContext, 'agentId' | 'db' | 'agent' | 'result'>): Promise<JobAtPassEnd | null> {
   const hit = memo.get(ctx.agentId);
   if (hit?.key === passKey(state)) return hit.facts;
-  const facts = storedFacts(state, ctx.agentId, ctx.db);
-  if (facts?.measure && facts.momentum && ctx.result.toolCalls.length === 0) {
-    // Re-counted only on a terminal pass with momentum, through the same gates as at set and close.
-    // Loaded here, not at import, so this step takes no module edge onto the tool layer.
-    const { gatedMeasureCount } = await import('../../../tools/cat/measure-door.js');
-    const count = await gatedMeasureCount(facts.measure, ctx.agentId);
-    recordMeasured(facts.taskId, count, Date.now(), { keepStoredOnFailure: true });
-    if (count.ok) facts.remaining = count.count;
-  }
+  let facts = storedFacts(state, ctx.agentId, ctx.db);
+  // Re-counted only on a terminal pass, with momentum or on the job's own turn.
+  if ((facts?.momentum || turnContext(ctx.agentId)?.servedJob) && ctx.result.toolCalls.length === 0) facts = await recounted(state, ctx.agentId, ctx.db);
   memo.set(ctx.agentId, { key: passKey(state), facts });
   return facts;
 }

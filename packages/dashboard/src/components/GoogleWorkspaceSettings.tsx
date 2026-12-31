@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { GoogleActivityLog } from './GoogleActivityLog';
+import { AccessMayStand } from './AccessMayStand';
 import { ChannelSafeSenders, mailListWords } from './ChannelSafeSenders';
 import { useAccountConnecting } from '../hooks/useAccountConnecting';
 import { formatDateShort } from '../lib/dates';
@@ -63,6 +64,7 @@ export const GoogleWorkspaceSettings = () => {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [showActivity, setShowActivity] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);   // the account a disconnect is asked about
+  const [justLeft, setJustLeft] = useState<AccountView | null>(null);
   const [openServices, setOpenServices] = useState<string | null>(null);
   const { connecting, awaitNew, awaitAgain, end, opened, signInLine } = useAccountConnecting<GoogleStatus>('/google/status', setStatus);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +85,7 @@ export const GoogleWorkspaceSettings = () => {
   const handleAdd = async (kind: Slot, isFirst: boolean) => {
     setError(null);
     setErrorKind(kind);
+    setJustLeft(null);
     const attempt = awaitNew(kind, status?.accounts ?? []);
     const path = isFirst ? `/google/connect?slot=${kind}` : `/google/connect?add=true&kind=${kind}`;
     const result = await api.request<{ authUrl: string }>(path, { method: 'POST' });
@@ -93,6 +96,7 @@ export const GoogleWorkspaceSettings = () => {
   const handleReconnect = async (acc: AccountView) => {
     setError(null);
     setErrorKind(acc.kind);
+    setJustLeft(null);
     const attempt = awaitAgain(acc);
     const result = await api.request<{ authUrl: string }>(`/google/connect?accountId=${acc.id}`, { method: 'POST' });
     if (result.ok) { opened(attempt, result.data.authUrl); openOAuth(result.data.authUrl); }
@@ -105,7 +109,7 @@ export const GoogleWorkspaceSettings = () => {
     setError(null);
     setErrorKind(acc.kind);
     const result = await api.request(`/google/disconnect?accountId=${acc.id}`, { method: 'POST' });
-    if (!result.ok) setError(result.error);
+    if (result.ok) setJustLeft(acc); else setError(result.error);
     await loadStatus();
   };
 
@@ -213,14 +217,16 @@ export const GoogleWorkspaceSettings = () => {
         const missing = [...new Set((status.slots[kind].missingScopes ?? []).map(scopeLabel).filter((l) => l !== null))];
         const refused = error && kind === errorKind;
         const signIn = signInLine(kind);
+        const left = justLeft?.kind === kind && justLeft;
         const addAccount = (
           <Button small busy={adding} aria-label={atCap ? undefined : `Add account, ${TITLES[kind]}`} onClick={() => handleAdd(kind, full)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
         );
 
         return (
           <FoldCard key={kind} name={TITLES[kind]}
-            needs={refused || signIn || (hasRows && missing.length > 0) ? <>
+            needs={refused || left || signIn || (hasRows && missing.length > 0) ? <>
               {refused && <Note kind="error">{error}</Note>}
+              {left && <AccessMayStand who={left.email ?? 'This account'} at="Google" page="https://myaccount.google.com/connections" />}
               {signIn}
               {hasRows && missing.length > 0 && (
                 <Note kind="warn">

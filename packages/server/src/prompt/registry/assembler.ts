@@ -41,7 +41,8 @@ export function buildAssemblyContext(
     inbound.inboundChannel = person ? address.boundChannel : null;
     inbound.smsFromNumber = person ? (address.inboundContext?.smsFromNumber ?? null) : null;
     inbound.phoneFromNumber = person ? (address.inboundContext?.phoneFromNumber ?? null) : null;
-    inbound.replyDestination = person ? address.deliveryChannel : null;
+    // A reply that stays in the dashboard is also read aloud when it answers a spoken request.
+    inbound.replyDestination = !person ? null : address.deliveryChannel === 'dashboard' && turnContext.latestUserSource === 'voice' ? 'voice' : address.deliveryChannel;
   }
   return {
     agentId,

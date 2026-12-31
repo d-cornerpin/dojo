@@ -101,6 +101,12 @@ export function resetWorkingAgentsToIdleAtBoot(previousStartMs: number | null = 
   return getDb().prepare("UPDATE agents SET status = 'idle' WHERE status = 'working'").run().changes;
 }
 
+/** Does the running turn answer a person (its conversation binding)? `undefined` while the turn has not said. */
+export function turnUserFacing(agentId: string): boolean | undefined {
+  const convKey = turnContext(agentId)?.convKey;
+  return convKey === undefined ? undefined : !!convKey;
+}
+
 // THE ENGINE'S SEAM: write the status, then broadcast with the turn's own facts on the event.
 export function setAgentStatus(
   agentId: string,
@@ -109,9 +115,8 @@ export function setAgentStatus(
   opts?: StatusWriteOptions,
 ): void {
   try {
-    // userFacing: the turn's conversation binding; `undefined` is omitted so the client keeps its default.
-    const turnConvKeyAtStatus = turnContext(agentId)?.convKey; // string | null | undefined
-    const userFacingTurn = typeof turnConvKeyAtStatus === 'string' && turnConvKeyAtStatus.length > 0;
+    // `undefined` is omitted from the frame so the client keeps its default.
+    const userFacing = turnUserFacing(agentId);
     // Clear the diagnostic only on a clean 'idle' end: on 'working' it wipes each retry's error.
     writeAgentStatus(agentId, status, opts ?? (status === 'idle' ? { clearError: true } : undefined));
     // turnKind rides on 'working' so the composer stays quiet on pure A2A turns (unless wordy mode).
@@ -121,7 +126,7 @@ export function setAgentStatus(
       agentId,
       status,
       ...(turnKind ? { turnKind } : {}),
-      ...(turnConvKeyAtStatus !== undefined ? { userFacing: userFacingTurn } : {}),
+      ...(userFacing !== undefined ? { userFacing } : {}),
     });
   } catch (err) {
     logger.warn('Failed to update agent status', {

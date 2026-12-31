@@ -13,7 +13,7 @@ const logger = createLogger('local-standard');
 export const STANDARD_DECISION_MODEL = { tag: 'tev1:4b-q4_K_M', windowTag: 'tev1-dojo:4b-q4_K_M', bytes: 2_800_000_000, minOllama: '0.35' } as const;
 export const STANDARD_WRITER_MODEL = { tag: 'qwen3.5:4b', bytes: 3_400_000_000, minOllama: null } as const;
 export const STANDARD_PAIR_BYTES = STANDARD_DECISION_MODEL.bytes + STANDARD_WRITER_MODEL.bytes;
-/** The tags Ollama keeps resident for the Dojo itself (`services/ollama-lock.ts` pins them). */
+/** The tags reserved for the Dojo itself (`services/ollama-lock.ts` pins them). */
 export const STANDARD_TAGS: readonly string[] = [STANDARD_DECISION_MODEL.tag, STANDARD_WRITER_MODEL.tag];
 /** Ollama's names less the Dojo's own window tag: never a model to list, register, remove or download. */
 export const withoutDojoInternalTags = (names: string[]): string[] => names.filter((n) => n !== STANDARD_DECISION_MODEL.windowTag);

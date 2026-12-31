@@ -5,7 +5,7 @@ import { claimAlert, emptyState, type AlertKey } from '../../../../../watchdog/s
 
 const KINDS: readonly AlertKey[] = [
   'platform_down', 'platform_missing', 'platform_restart_failed', 'auto_rollback', 'auto_rollback_failed',
-  'memory_low', 'disk_low', 'db_integrity',
+  'disk_low', 'db_integrity',
 ];
 
 describe('each watchdog alert kind texts once per cooldown', () => {

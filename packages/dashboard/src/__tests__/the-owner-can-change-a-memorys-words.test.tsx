@@ -54,8 +54,8 @@ describe('the owner can change a memory\'s words', () => {
     typeWords('The staging box restarts every night but one.');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocked().updateVaultEntry).toHaveBeenCalledWith('entry-1', { content: 'The staging box restarts every night but one.' }));
-    expect(onUpdated).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(onUpdated).toHaveBeenCalledTimes(1);
   });
 
   it('a refused Save shows the server\'s words, keeps the typed words and does not tell the parent', async () => {

@@ -1,7 +1,9 @@
+import { held, hold } from '../agent/idle-close.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
+import { Agent } from 'undici';
 import { createLogger } from '../logger.js';
 import { wavToFloat32 } from './wav.js';
 import {
@@ -43,13 +45,15 @@ export function parseSttModelKey(key: string): ParsedSttModel {
 interface SttEngine {
   readonly key: string;
   load(): Promise<void>;
-  transcribeBuffer(audio: Buffer, options?: { language?: string; mime?: string }): Promise<{ text: string; durationMs: number }>;
+  transcribeBuffer(audio: Buffer | Blob, options?: { language?: string; mime?: string; signal?: AbortSignal }): Promise<{ text: string; durationMs: number }>;
   dispose(): Promise<void>;
 }
 
 // Whisper engine: a local whisper-server child process (spawn, free port, TCP poll, multipart POST, backoff).
 
 const WHISPER_SERVER_BINARY = '/opt/homebrew/bin/whisper-server';
+// whisper-server answers only when it has every word, and fetch by itself gives up after five minutes of silence.
+const untilAnswered = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 export function isWhisperBinaryAvailable(): boolean {
   return fs.existsSync(WHISPER_SERVER_BINARY);
@@ -60,6 +64,14 @@ interface WhisperServerHandle {
   port: number;
 }
 
+const children = new Set<ChildProcess>();
+function stopChildren(): void {
+  for (const child of children) child.kill('SIGKILL');
+}
+function forgetChild(child: ChildProcess): void {
+  if (children.delete(child) && !children.size) process.off('exit', stopChildren);
+}
+
 class WhisperEngine implements SttEngine {
   readonly key: string;
   private modelSize: WhisperSize;
@@ -68,6 +80,7 @@ class WhisperEngine implements SttEngine {
   private restartAttempts = 0;
   private lastRestartAt = 0;
   private disposed = false;
+  private child: ChildProcess | null = null;
 
   constructor(modelSize: WhisperSize) {
     this.modelSize = modelSize;
@@ -109,16 +122,14 @@ class WhisperEngine implements SttEngine {
       });
     }
     const server = await this.spawnServer();
-    if (this.disposed) {
-      server.process.kill('SIGKILL');
-      throw new Error('WhisperEngine: disposed while starting');
-    }
+    if (this.disposed) throw new Error('WhisperEngine: disposed while starting');
     this.server = server;
   }
 
   private async spawnServer(): Promise<WhisperServerHandle> {
     const modelPath = whisperPath(this.modelSize);
     const port = await pickFreePort();
+    if (this.disposed) throw new Error('WhisperEngine: disposed before spawn');
     logger.info('Spawning whisper-server', { modelPath, port });
     const proc = spawn(
       WHISPER_SERVER_BINARY,
@@ -131,6 +142,10 @@ class WhisperEngine implements SttEngine {
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     );
+    this.child = proc;
+    if (!children.size) process.once('exit', stopChildren);
+    children.add(proc);
+    proc.once('close', () => forgetChild(proc)); // also covers failure to spawn
     // Output on either stream is the boot-progress signal waitForServerReady re-arms on.
     proc.stdout?.on('data', (chunk: Buffer) => {
       noteWhisperBootOutput();
@@ -143,7 +158,9 @@ class WhisperEngine implements SttEngine {
       if (line) logger.debug('whisper-server stderr', { line });
     });
     proc.on('exit', (code, signal) => {
-      logger.warn('whisper-server exited', { code, signal });
+      forgetChild(proc);
+      if (this.child === proc) this.child = null;
+      logger[this.disposed ? 'info' : 'warn']('whisper-server exited', { code, signal });
       if (this.disposed) return;
       if (this.server && this.server.process === proc) {
         this.server = null;
@@ -160,7 +177,7 @@ class WhisperEngine implements SttEngine {
     } catch (err) {
       // The child is alive and unreferenced (this.server is still null): kill it before rethrowing,
       // or it keeps its port while the next load() spawns another.
-      proc.kill('SIGKILL');
+      if (!this.disposed) proc.kill('SIGKILL');
       throw err;
     }
     logger.info('whisper-server ready', { port, modelSize: this.modelSize });
@@ -188,17 +205,21 @@ class WhisperEngine implements SttEngine {
     }, delay);
   }
 
-  async transcribeBuffer(audio: Buffer, options: { language?: string; mime?: string } = {}): Promise<{ text: string; durationMs: number }> {
+  async transcribeBuffer(audio: Buffer | Blob, options: { language?: string; mime?: string; signal?: AbortSignal } = {}): Promise<{ text: string; durationMs: number }> {
     await this.load();
     if (!this.server) throw new Error('whisper-server not running');
     const start = Date.now();
     const form = new FormData();
-    const blob = new Blob([new Uint8Array(audio)], { type: options.mime ?? 'audio/wav' });
+    const blob = Buffer.isBuffer(audio) ? new Blob([audio], { type: options.mime ?? 'audio/wav' })
+      : audio.slice(0, audio.size, options.mime ?? 'audio/wav');
     form.append('file', blob, 'utterance.wav');
     form.append('response_format', 'json');
     if (options.language) form.append('language', options.language);
     form.append('temperature', '0.0');
-    const res = await fetch(`http://127.0.0.1:${this.server.port}/inference`, { method: 'POST', body: form });
+    const res = await fetch(`http://127.0.0.1:${this.server.port}/inference`, {
+      method: 'POST', body: form, signal: options.signal, redirect: 'error', // Never hold a replay copy of a disk recording.
+      ...(options.signal ? { dispatcher: untilAnswered } : {}),   // the caller's signal is the limit
+    } as RequestInit);
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       throw new Error(`whisper inference failed: ${res.status} ${errText}`);
@@ -210,24 +231,24 @@ class WhisperEngine implements SttEngine {
 
   async dispose(): Promise<void> {
     this.disposed = true;
-    const h = this.server;
-    if (!h) return;
+    const child = this.child;
+    if (!child) return;
     this.server = null;
     await new Promise<void>((resolve) => {
       // `killed` flips when the signal is sent, not when the child dies: decide "still running" from the
       // exit state (null until it terminates) or a SIGTERM-ignoring child is orphaned.
       const timer = setTimeout(() => {
-        if (h.process.exitCode === null && h.process.signalCode === null) {
-          h.process.kill('SIGKILL');
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill('SIGKILL');
         }
         resolve();
       }, 2000);
       timer.unref?.();
-      h.process.once('exit', () => {
+      child.once('exit', () => {
         clearTimeout(timer);
         resolve();
       });
-      h.process.kill('SIGTERM');
+      child.kill('SIGTERM');
     });
   }
 }
@@ -286,17 +307,43 @@ class MoonshineEngine implements SttEngine {
     await this.pipelinePromise;
   }
 
-  async transcribeBuffer(audio: Buffer, _options: { language?: string; mime?: string } = {}): Promise<{ text: string; durationMs: number }> {
+  async transcribeBuffer(audio: Buffer | Blob, options: { signal?: AbortSignal } = {}): Promise<{ text: string; durationMs: number }> {
     await this.load();
     if (!this.pipelinePromise) throw new Error('moonshine pipeline not ready');
     const pipe = await this.pipelinePromise;
     const start = Date.now();
     // The voice WS passes a WAV-wrapped 16 kHz mono Float32 buffer (see pcmFloatToWav); Moonshine needs
     // the raw PCM samples.
+    // One allocation. A Blob's arrayBuffer would hold both the pieces and their join.
+    if (!Buffer.isBuffer(audio)) {
+      const whole = Buffer.allocUnsafe(audio.size);
+      let at = 0;
+      for await (const piece of audio.stream()) { whole.set(piece, at); at += piece.length; }
+      if (at !== whole.length) throw Error('The recording changed while reading it.');
+      audio = whole;
+    }
     const pcm = wavToFloat32(audio);
-    const out = await pipe(pcm);
-    const text = (out.text ?? '').trim();
-    return { text, durationMs: Date.now() - start };
+    // At most 30 s at a time, in pieces of about equal length cut at a quiet 20 ms: the library allows 6 tokens
+    // per WHOLE second of a piece, so a short last piece would lose its words.
+    const pieces: string[] = [];
+    for (let at = 0; at < pcm.length;) {
+      options.signal?.throwIfAborted();
+      const left = pcm.length - at;
+      const size = Math.floor(left / Math.ceil(left / (30 * 16000)));
+      let end = at + size;
+      if (size < left) {
+        let quiet = Infinity;
+        for (let i = end - 320; i >= at + size - 2 * 16000; i -= 320) {
+          let energy = 0;
+          for (let j = i; j < i + 320; j++) energy += pcm[j] ** 2;
+          if (energy < quiet) { quiet = energy; end = i + 160; }
+        }
+      }
+      const out = await pipe(pcm.subarray(at, end));
+      if (out.text?.trim()) pieces.push(out.text.trim());
+      at = end;
+    }
+    return { text: pieces.join(' '), durationMs: Date.now() - start };
   }
 
   async dispose(): Promise<void> {
@@ -304,59 +351,69 @@ class MoonshineEngine implements SttEngine {
     const p = this.pipelinePromise;
     this.pipelinePromise = null;
     if (!p) return;
+    const pipe = await p;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      const pipe = await p;
-      if (pipe.dispose) await pipe.dispose();
-    } catch { /* ignore */ }
+      await Promise.race([pipe.dispose?.(), new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(Error('Moonshine disposal timed out')), 5000);
+        timeout.unref?.();
+      })]);
+    } finally { clearTimeout(timeout); }
   }
 }
 
-// One resident engine per model key, kept once loaded: dashboard voice, phone calls and the transcribe tool
-// each name the engine they need, and loading one never unloads another mid-transcription.
 const engines = new Map<string, Promise<SttEngine>>();
-const resident = new Set<SttEngine>();
+const claims = new WeakMap<AbortSignal, () => void>();
 
 async function createEngine(parsed: ParsedSttModel): Promise<SttEngine> {
   const engine = parsed.kind === 'moonshine' ? new MoonshineEngine() : new WhisperEngine(parsed.size as WhisperSize);
   await engine.load();
-  resident.add(engine);
   return engine;
 }
 
-/** The loaded engine for a model key; a failed load is forgotten, so the next call tries again. */
-function engineFor(modelKey: string): Promise<SttEngine> {
-  const parsed = parseSttModelKey(modelKey);
-  const key = parsed.kind === 'moonshine' ? 'moonshine-base' : parsed.size;
-  let engine = engines.get(key);
-  if (!engine) {
-    const loading = createEngine(parsed);
-    engines.set(key, loading);
-    loading.catch(() => { if (engines.get(key) === loading) engines.delete(key); });
-    engine = loading;
+function recognize<T>(model: string, session: AbortSignal | undefined, run: (engine: SttEngine) => Promise<T>): Promise<T> {
+  const parsed = parseSttModelKey(model);
+  const key = parsed.kind === 'moonshine' ? DEFAULT_STT_MODEL_KEY : parsed.size;
+  const close = async () => {
+    const last = engines.get(key);
+    engines.delete(key);
+    if (last) await (await last).dispose();
+  };
+  // Change the session's claim in request order, even when two loads finish in reverse.
+  const job = held(key, 120_000, close, async () => {
+    let engine = engines.get(key);
+    if (!engine) {
+      const loading = createEngine(parsed);
+      engines.set(key, loading);
+      loading.catch(() => { if (engines.get(key) === loading) engines.delete(key); });
+      engine = loading;
+    }
+    return run(await engine);
+  });
+  if (session && !session.aborted) {
+    const previous = claims.get(session);
+    if (previous) {
+      session.removeEventListener('abort', previous);
+      previous();
+    }
+    const release = hold(key, 120_000, close);
+    claims.set(session, release);
+    session.addEventListener('abort', release, { once: true });
   }
-  return engine;
+  return job;
 }
 
-export async function ensureSttReady(modelKey: string = DEFAULT_STT_MODEL_KEY): Promise<void> {
-  await engineFor(modelKey);
+export async function ensureSttReady(modelKey: string = DEFAULT_STT_MODEL_KEY, session?: AbortSignal): Promise<void> {
+  await recognize(modelKey, session, engine => engine.load());
 }
 
-export async function transcribeBuffer(
-  audio: Buffer,
-  options: { modelKey?: string; language?: string; mime?: string } = {},
+export function transcribeBuffer(
+  audio: Buffer | Blob,
+  options: { modelKey?: string; language?: string; mime?: string; session?: AbortSignal; signal?: AbortSignal } = {},
 ): Promise<{ text: string; durationMs: number }> {
-  const engine = await engineFor(options.modelKey ?? DEFAULT_STT_MODEL_KEY);
-  return engine.transcribeBuffer(audio, { language: options.language, mime: options.mime });
+  return recognize(options.modelKey ?? DEFAULT_STT_MODEL_KEY, options.session,
+    engine => engine.transcribeBuffer(audio, { language: options.language, mime: options.mime, signal: options.signal }));
 }
-
-/** Tear down every whisper-server child and forget all engines (gateway shutdown). */
-export async function stopWhisperServer(): Promise<void> {
-  const whispers = [...resident].filter((e) => e instanceof WhisperEngine);
-  resident.clear();
-  engines.clear();
-  await Promise.all(whispers.map((e) => e.dispose()));
-}
-
 
 async function pickFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {

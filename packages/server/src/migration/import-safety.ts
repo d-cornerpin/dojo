@@ -11,6 +11,7 @@ interface Fs {
   cpSync(from: string, to: string, o: { recursive: boolean; verbatimSymlinks: boolean }): void;
 }
 import path from 'node:path';
+import { PlainError } from '../plain-error.js';
 
 // Put the backup this run made back at `dojoDir` without ever leaving the owner with no data: the failed tree
 // is renamed aside first, the backup renamed in, and only then is the failed tree deleted. If the rename-in
@@ -46,7 +47,7 @@ export function putBackOwnBackup(fs: Fs, dojoDir: string, backup: string): { ok:
 // holding the owner's pid. It is written fully, then RENAMED into place, so a lock never exists without its
 // pid and two racers cannot both win. A dead holder's lock is renamed away, then deleted, never in place.
 
-export class ImportAlreadyRunningError extends Error {
+export class ImportAlreadyRunningError extends PlainError {
   constructor() { super('An import is already running. Wait for it to finish, then try again.'); this.name = 'ImportAlreadyRunningError'; }
 }
 

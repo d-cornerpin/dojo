@@ -24,6 +24,7 @@ vi.mock('../../memory/shape-judgment.js', async (orig) => ({ ...(await orig<Reco
 import { runMigrations } from '../../db/migrations.js';
 import { archiveConversation, discardConversation, removeArchiveMessage } from '../archive-store.js';
 import { markDreamerArchivesProcessed, runDreamingCycle } from '../maintenance.js';
+import { settleFiller } from '../../memory/shape-judgment.js';
 
 // Each archive is too large to share a batch with another at this window.
 const talk = (topic: string) => Array.from({ length: 4 }, (_, i) => ({
@@ -66,6 +67,14 @@ describe('a discarded conversation leaves the queue of the Dreamer', () => {
     markDreamerArchivesProcessed('dreamer');
     await new Promise((r) => setTimeout(r, 100));
     expect(sent()).not.toContain('harbour line 1');
+  });
+
+  it('an archive discarded while a run is still sorting is left out, and the run goes on with the rest', async () => {
+    handleMessage.mockClear();
+    vi.mocked(settleFiller).mockImplementationOnce(async () => { discardConversation(ids[0]); });
+    await runDreamingCycle();
+    expect(sent()).toContain('harbour line 1');
+    expect(sent()).not.toContain('garden line 1');
   });
 
   it('a queued archive with a message taken out is sent without it', async () => {

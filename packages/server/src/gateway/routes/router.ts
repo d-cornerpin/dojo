@@ -8,6 +8,7 @@ import { clearDimensionCache } from '../../router/scorer.js';
 import { decideTier } from '../../router/decide.js';
 import { isAutoRouterInUse } from '../../router/gating.js';
 import type { RouterConfig, TierConfig } from '../../router/types.js';
+import { noteRouteFailure, routeFailure, SETTING_NOT_SAVED } from './route-failure.js';
 
 const logger = createLogger('router-routes');
 const routerRouter = new Hono();
@@ -143,9 +144,7 @@ routerRouter.put('/tiers/:tierId/models', async (c) => {
     await (await import('../../agent/v2/honest-stop-lock.js')).noteModelsChanged();   // a tier changed; no-fit locks get another look
     return c.json({ ok: true, data: { tierId, models: body.models } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to update tier models', { error: msg, tierId });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The models for this level were not saved. Try again.' });
   }
 });
 
@@ -191,9 +190,7 @@ routerRouter.put('/dimensions/:dimensionId', async (c) => {
       },
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to update dimension', { error: msg, dimensionId });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: SETTING_NOT_SAVED });
   }
 });
 
@@ -225,7 +222,8 @@ routerRouter.post('/test', async (c) => {
   } catch (err) {
     // Don't fail the test on a selector hiccup - the scoring result
     // is still useful for the user even if model lookup misbehaved.
-    selectedModel = `(selector error: ${err instanceof Error ? err.message : String(err)})`;
+    noteRouteFailure(c, logger, err);
+    selectedModel = '(no model could be picked)';
   }
 
   return c.json({

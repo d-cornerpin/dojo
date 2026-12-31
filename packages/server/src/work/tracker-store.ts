@@ -14,7 +14,7 @@ import { transition, appendWorkEvent, isTerminal, type Actor, type WorkOutcome, 
 import { statusToState, TRACKER_ROOT_KIND, SERVICE_ROOT_KIND, WORK_EVENT, type TrackerStatus } from './tracker-view.js';
 import { takeoverRefusal, rowFacts, rehome, workerOfRecord } from './row-authority.js';
 import { planJson, type Plan } from './plan-json.js';
-import { requestsTakenUpBy } from './task-turns.js';
+import { requestsClaimedBy } from './task-turns.js';
 import { isSystemServiceAgent, isPrimaryAgent, getPrimaryAgentId } from '../config/platform.js';
 
 const logger = createLogger('tracker-store');
@@ -157,12 +157,12 @@ export function openTrackerProject(p: OpenTrackerProjectInput): string {
   return id;
 }
 
-/** The source message of the one request the creating turn took up, so the task links to it; none when it took up
+/** The source message of the one request the creating turn claimed, so the task links to it; none when it claimed
  *  two. Only fills a gap: a caller-stated origin wins. */
 function askSourceMessageForCreatingTurn(agentId: string): string | null {
   try {
     const turn = turnContext(agentId)?.turnNumber;
-    const asks = turn ? requestsTakenUpBy(agentId, turn) : [];
+    const asks = turn ? requestsClaimedBy(agentId, turn) : [];
     return asks.length === 1 ? asks[0]!.slice('ask:'.length) : null;
   } catch (err) {
     // A missing link must not fail task creation.

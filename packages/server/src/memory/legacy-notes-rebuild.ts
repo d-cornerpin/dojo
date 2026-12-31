@@ -21,14 +21,14 @@ import type { Message } from '@dojo/shared';
 import {
   buildLeafSummaryInput, chunkMessages, getLeafChunkTokens, NO_CONVERSATION_PLACEHOLDER,
 } from './compaction.js';
-import { pickWriter } from './writer.js';
+import { pickWriter, spanKeyOf, waiting } from './writer.js';
 import { createLeafSummary, deleteSummary, getDescendantMessages, getSummary, keepAsOlderMixed } from './dag.js';
 import { generateSummary, getDepthPrompt } from './summarize.js';
 import { estimateTokens } from './budget.js';
 import { summaryTargetTokens } from './summary-target.js';
 import { modelCharsPerToken } from '../services/token-density.js';
 import { rowSubjectKeys } from './summary-subject.js';
-import { agentBusy, waitReason } from './rebuild-signals.js';
+import { agentBusy, markRefusedSpan, waitReason } from './rebuild-signals.js';
 import { CLASSIFY_SQL } from './notes-classify-sql.js';
 
 const logger = createLogger('legacy-notes-rebuild');
@@ -100,6 +100,7 @@ async function stageUnit(unit: Unit, writer: string, stats: LegacyRebuildStats):
   for (const chunk of chunks) {
     const key = chunkKey(chunk);
     if (staged.has(key)) continue;
+    if (waiting(unit.agentId, writer, spanKeyOf(chunk)) === 'cannot-hold') { stats.waiting[unit.agentId] = 'the writer refused a note\'s messages; it is asked again when they or the writer change'; return 'left'; }
     const subject = rowSubjectKeys(unit.agentId, chunk)[0];
     const content = buildLeafSummaryInput(chunk);
     let text = NO_CONVERSATION_PLACEHOLDER;
@@ -111,7 +112,7 @@ async function stageUnit(unit: Unit, writer: string, stats: LegacyRebuildStats):
       stats.modelCalls++;
       stats.inputTokens += inputTokens;
       const result = await generateSummary({ content, depth: 0, targetTokens: target, agentId: unit.agentId, modelId: writer });
-      if (!result.ok) return `the summary writer refused (${result.reason})`;
+      if (!result.ok) { markRefusedSpan(unit.agentId, writer, chunk, result); return `the summary writer refused (${result.reason})`; }
       text = result.text;
     }
     insert.run(unit.id, key, unit.agentId, subject, text, estimateTokens(text), JSON.stringify(chunk.map((m) => m.id)));

@@ -14,6 +14,8 @@ const LINES: ReadonlyMap<string, { yes: number; no: number }> = new Map([
   ['owner_words/lifts_hold', { yes: 0.7, no: 0.3 }],   // unsure: the hold stays
   ['owner_words/changes_hold', { yes: 0.7, no: 0.3 }],   // unsure: the hold stays as it is
   ['owner_words/calls_off', { yes: 0.7, no: 0.3 }],   // unsure: nothing is cancelled
+  ['owner_words/answers', { yes: 0.4, no: 0.3 }],   // the question is what he read last; below the line it keeps waiting
+  ['owner_words/answers_earlier', { yes: 0.7, no: 0.3 }],   // the agent wrote since: a short word may answer that instead
   ['deliverable_declaration/owes_a_message', { yes: 0.4, no: 0.4 }],
   ['reply_claims/claims_sent_to_third_party', { yes: 0.5, no: 0.5 }],
   ['reply_claims/claims_sent_to_counterparty', { yes: 0.5, no: 0.5 }],
@@ -23,6 +25,9 @@ const LINES: ReadonlyMap<string, { yes: number; no: number }> = new Map([
   ['reply_claims/claims_promise_recorded', { yes: 0.7, no: 0.3 }],
   ['reply_claims/claims_saved_or_written', { yes: 0.7, no: 0.3 }],
   ['reply_claims/promises_later_follow_up', { yes: 0.7, no: 0.3 }],
+  ['reply_claims/gives_up_on_request', { yes: 0.8, no: 0.3 }],   // unsure: the reply goes out
+  ['reply_claims/claims_all_of_it', { yes: 0.8, no: 0.3 }],   // unsure: the reply goes out
+  ['reply_claims/told_to_ask_someone', { yes: 0.7, no: 0.3 }],   // unsure: the agent looks once more
 ]);
 
 export const onTheModel = (question: string): boolean => LINES.has(question) && getDecisionProvider() !== null;

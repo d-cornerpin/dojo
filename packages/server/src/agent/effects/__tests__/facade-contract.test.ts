@@ -22,7 +22,7 @@
 //      `child_process` at all, which is what makes the lint flip honest for it.
 // ════════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import { homeDir } from '../../../home.js';
@@ -101,6 +101,9 @@ describe('a converted call site cannot act on a resource the call never declared
       expect(effectFs.readFileSync(inScope, 'utf8')).toContain('the resource this call declared');
       expect(() => effectFs.readFileSync(outOfScope, 'utf8')).toThrow(EffectNotAuthorized);
       expect(effectFs.openAsBlob(inScope)).toBeInstanceOf(Promise);
+      const spy = vi.spyOn(fs, 'openSync').mockImplementationOnce(() => { throw Error('fixture read denied'); });
+      try { expect(() => effectFs.openAsBlob(inScope)).toThrow('fixture read denied'); }
+      finally { spy.mockRestore(); }
       expect(() => effectFs.openAsBlob(outOfScope)).toThrow(EffectNotAuthorized);
       // A read grant is not a write grant.
       expect(() => effectFs.writeFileSync(inScope, 'x')).toThrow(EffectNotAuthorized);
@@ -939,17 +942,8 @@ describe('the capability cannot be forged, and the facade holds no judgement', (
     expect(grantsCover(buildGrants, { op: 'fs_read', path: outOfScope, real: outOfScope }), 'and no other').toBe(false);
   });
 
-  // ── THE TEMP-WORKSPACE CARRY — RULING P5-R15 ADDENDUM 4(1) ────────────────
-  //
-  // Mechanic 6's principle, one step wider. `atomicWriteFileSync` owns a temp
-  // SIBLING of a declared target; this owns a temp PAIR in the platform's own
-  // temp directory, which no declaration can name (`expandScopeTemplate`
-  // expands `~`, `<agentId>` and `{args.<dotted>}`, and the platform temp
-  // directory is none of the three). The mechanism moved into the carrying
-  // layer WHOLE — same names, same order, same cleanup, errors rethrown
-  // unchanged — and the temp files are the carry's own implementation detail,
-  // never a second grant. The PROGRAM is what the call declares, and it rides
-  // branch (B) as the first `CARRIED_PROGRAMS` member.
+  // ffmpeg writes into a private folder under the platform's temp directory, which
+  // no declaration can name: the PROGRAM is what the call declares.
 
   /** A real 8 kHz mono 16-bit PCM WAV, built in memory, for ffmpeg to chew on. */
   function tinyWav(): Buffer {
@@ -972,9 +966,16 @@ describe('the capability cannot be forged, and the facade holds no judgement', (
     return Buffer.concat([header, data]);
   }
 
+  /** The bytes as a recording on disk, which is what ffmpeg is handed. */
+  function recording(bytes: Buffer): string {
+    const file = path.join(scratch, 'recording.bin');
+    fs.writeFileSync(file, bytes);
+    return file;
+  }
+
   const ffmpegGrant: ResourceGrant = { kind: 'proc', program: 'ffmpeg', display: 'ffmpeg' };
   const tmpWorkspaceFiles = (): string[] =>
-    fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('dojo-stt-'));
+    fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('dojo-sound-'));
 
   it('BRANCH (B): ffmpeg is a NAMED carried program, and a declaration cannot add another', () => {
     expect(Object.keys(CARRIED_PROGRAMS), 'the census list gained its first member').toContain('ffmpeg');
@@ -998,23 +999,23 @@ describe('the capability cannot be forged, and the facade holds no judgement', (
 
   it('THE CARRY ASKS: with no authorization the transcode refuses, and leaves no workspace behind', async () => {
     const before = tmpWorkspaceFiles();
-    await expect(decodeToWav16kMono(tinyWav(), '.wav')).rejects.toBeInstanceOf(EffectNotAuthorized);
-    await expect(extractAudioFromVideo(tinyWav(), '.mp4')).rejects.toBeInstanceOf(EffectNotAuthorized);
+    await expect(decodeToWav16kMono(recording(tinyWav()))).rejects.toBeInstanceOf(EffectNotAuthorized);
+    await expect(extractAudioFromVideo(recording(tinyWav()))).rejects.toBeInstanceOf(EffectNotAuthorized);
     expect(tmpWorkspaceFiles(), 'the cleanup runs on the refusal path too').toEqual(before);
   });
 
   it('THE TEMP FILES ARE NEVER GRANTS: the program grant alone carries the whole workspace', async () => {
-    // If the temp pair were routed through the facade this would refuse: the
-    // call declares a program and nothing else, and no declaration in this
-    // platform can name `os.tmpdir()`. It succeeds, end to end, on the real
-    // transcoder — which is what makes the carry a carry rather than a rename.
+    // The call declares a program and nothing else, and it succeeds end to end on
+    // the real transcoder.
     const before = tmpWorkspaceFiles();
-    const out = await inCall([ffmpegGrant], 'transcribe_audio', () => decodeToWav16kMono(tinyWav(), '.wav'));
+    const wav = await inCall([ffmpegGrant], 'transcribe_audio', () => decodeToWav16kMono(recording(tinyWav())));
+    const out = Buffer.from(await wav.blob.arrayBuffer());
+    await wav.dispose();
     expect(out.subarray(0, 4).toString('ascii'), 'a real RIFF came back').toBe('RIFF');
     expect(out.subarray(8, 12).toString('ascii')).toBe('WAVE');
     expect(out.readUInt32LE(24), 'resampled to the 16 kHz the local engines want').toBe(16000);
     expect(out.readUInt16LE(22), 'and to mono').toBe(1);
-    expect(tmpWorkspaceFiles(), 'both temp files are unlinked on the success path').toEqual(before);
+    expect(tmpWorkspaceFiles(), 'the work folder is gone once the caller lets go of it').toEqual(before);
   });
 
   it('EVERY CALLER of the util probes declares the path it hands them', () => {
@@ -1069,9 +1070,9 @@ describe('the capability cannot be forged, and the facade holds no judgement', (
     // Relocation purity: the caller's `catch` renders these strings into the
     // tool result the model reads, so the prose is part of the behaviour.
     await inCall([ffmpegGrant], 'transcribe_audio', async () => {
-      await expect(decodeToWav16kMono(Buffer.from('not audio at all'), '.bin'))
+      await expect(decodeToWav16kMono(recording(Buffer.from('not audio at all'))))
         .rejects.toThrow(/^ffmpeg exited /);
-      await expect(extractAudioFromVideo(Buffer.from('not a video at all'), '.bin'))
+      await expect(extractAudioFromVideo(recording(Buffer.from('not a video at all'))))
         .rejects.toThrow(/^ffmpeg video demux exited /);
     });
   });

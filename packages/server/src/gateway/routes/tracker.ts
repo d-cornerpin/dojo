@@ -15,7 +15,6 @@ import { workingExpr } from '../../work/terminal-states.js';
 import { postAgentNotice, redriveWithoutReply, announceReassignment } from '../../agent/agent-notice.js';
 import { calculateNextRun, scheduledTaskFromRow, upcomingRuns } from '../../scheduler/engine.js';
 import { scheduleError, nextRunAfterEdit, noRunLeft, runScheduleNow, resumeSchedule } from '../../tracker/tools.js';
-import { deleteOccurrencesOf } from '../../work/occurrences.js';
 import { withUnit } from '../../db/unit.js';
 import { recordReassignment } from '../../tracker/assignee-patience.js';
 import { isLiveAgent } from '../../work/row-authority.js';
@@ -93,9 +92,7 @@ trackerRouter.post('/projects', async (c) => {
 
     return c.json({ ok: true, data: result }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to create project', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The project was not created. Try again.' });
   }
 });
 
@@ -322,9 +319,7 @@ trackerRouter.post('/tasks', async (c) => {
     }
     return c.json({ ok: true, data: task }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to create task', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The task could not be saved. Look at the board, then try again if it is not there.' });
   }
 });
 
@@ -467,9 +462,7 @@ trackerRouter.put('/tasks/:id', async (c) => {
     const task = getTask(id);
     return c.json({ ok: true, data: task });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to update task', { error: msg, taskId: id });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The change to this task was not saved. Reload the page and try again.' });
   } finally {
     if (moved) announceReassignment({ taskId: id, ...moved, byAgentId: null });
   }
@@ -505,9 +498,7 @@ trackerRouter.post('/projects/:id/close', async (c) => {
     const result = closeProjectAndOpenTasks({ projectId: id, taskStatus: status as 'complete' | 'cancelled', reason });
     return c.json({ ok: true, data: result });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to close project', { error: msg, projectId: id });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The project could not be closed. Reload the page and try again.' });
   }
 });
 
@@ -524,27 +515,19 @@ trackerRouter.delete('/projects/:id', (c) => {
 
   const tasks = db.prepare(`SELECT w.id, w.title, ${workingExpr('w')} AS working FROM work w WHERE ${taskScope('w')} AND w.parent_id = ?`)
     .all(id) as Array<{ id: string; title: string | null; working: number }>;
-  const ids = tasks.map(t => t.id);
   const working = tasks.filter((t) => t.working).map((t) => ({ ...t, worker: workerOf(t.id) }));
   if (working.length > 0 && c.req.query('anyway') !== '1') {
     return c.json({ ok: false, error: `Being worked on now: ${working.map((t) => `"${t.title ?? t.id}"`).join(', ')}. Delete it anyway?` }, 409);
   }
 
-  // Delete child rows for these tasks. An occurrence is a child of a TASK, so under a project it is a
-  // grandchild, and `parent_id REFERENCES work(id)` has no cascade: `deleteTrackerRow(project)` removes only
-  // the tasks, so the occurrences go first or a task that ever fired would fail the whole transaction on a
-  // foreign key.
-  // All in one unit: the runs, then the tasks and the project.
-  withUnit(() => {
-    if (ids.length > 0) deleteOccurrencesOf(ids);
-    deleteTrackerRow(id);
-  });
+  // Each task goes by itself, before the project: who serves its run is read before that run is deleted with it.
+  withUnit(() => { for (const row of [...tasks.map((t) => t.id), id]) deleteTrackerRow(row); });
   for (const t of working) {
     postAgentNotice({ toAgentId: t.worker, fromName: 'the task board', selfIntro: false, brief: `The owner deleted the project "${project.title ?? id}", and with it your task "${t.title ?? t.id}" [${t.id}]. Stop working on it.` });
   }
 
-  logger.info('Project deleted', { projectId: id, tasksDeleted: ids.length });
-  return c.json({ ok: true, data: { projectId: id, tasksDeleted: ids.length } });
+  logger.info('Project deleted', { projectId: id, tasksDeleted: tasks.length });
+  return c.json({ ok: true, data: { projectId: id, tasksDeleted: tasks.length } });
 });
 
 // DELETE /tasks/:id: delete a single task
@@ -559,9 +542,6 @@ trackerRouter.delete('/tasks/:id', (c) => {
   }
   const worker = task.working ? workerOf(id) : null;
 
-  // No run cascade is owed here: an occurrence is a child of this task, and `deleteTrackerRow` deletes
-  // children and their events in one transaction (under a project they are grandchildren, handled in the
-  // route above).
   deleteTrackerRow(id);
   if (worker) postAgentNotice({ toAgentId: worker, fromName: 'the task board', selfIntro: false, brief: `The owner deleted your task "${task.title ?? id}" [${id}]. Stop working on it.` });
 

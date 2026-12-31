@@ -13,9 +13,10 @@ import { withUnit } from '../db/unit.js';
 import { getDb } from '../db/connection.js';
 import { withSessionBoundary } from '../memory/session-boundary.js';
 import { askIdForMessage } from './store.js';
+import { afterRecall } from './title-order.js';
 import { patchWork } from './tracker-store.js';
 import {
-  insertMessageIfAbsent, wouldOpenAsk, type NewMessage, type Persisted,
+  insertMessageIfAbsent, setInboundContent, wouldOpenAsk, type NewMessage, type Persisted,
 } from '../memory/message-store.js';
 
 const logger = createLogger('ask-title');
@@ -26,12 +27,13 @@ export const ASK_TITLE_INPUT_CHARS = 2000;
 
 /** The instruction sent to the model. Context-free, so it must name no subject to echo. */
 export const TITLE_INSTRUCTION = [
-  'Write a short title for the request below.',
+  'Write a short title for the message below.',
   'Rules:',
   '- 3 to 8 words, describing WHAT IS BEING ASKED.',
   '- Never copy values out of the message: no keys, tokens, passwords, account',
   '  numbers, addresses, phone numbers, or quoted text.',
   '- A message that only says thanks or acknowledges something is titled "Thanks".',
+  '- A piece of a sentence is titled with what it says, never with the word "Title".',
   '- Reply with the title only. No quotes, no punctuation at the end, no prose.',
 ].join('\n');
 
@@ -40,11 +42,12 @@ const ASK_TITLE_CONTEXT_MESSAGES = 2;
 const ASK_TITLE_CONTEXT_CHARS = 600;
 const ASK_TITLE_CONTEXT_PER_MESSAGE = 280;
 
-/** Turn the model's answer into a title, or `null` (the ask keeps its own id). */
-export function acceptModelTitle(agentId: string, raw: string | null | undefined): string | null {
+/** Turn the model's answer into a title, or `null` (the ask keeps its own id). `said` is what the person wrote:
+ *  a leading "Title" stays only when it is their own word. */
+export function acceptModelTitle(agentId: string, raw: string | null | undefined, said = ''): string | null {
   if (typeof raw !== 'string') return null;
   let t = raw.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
-  t = t.replace(/^title\s*[:\-\u2014]\s*/i, '');
+  t = t.replace(/\btitle/i.test(said) ? /^title\s*[:\-\u2014]\s*/i : /^title\b\s*[:\-\u2014]?\s*/i, '');
   t = t.replace(/^["'`“”‘’]+/, '').replace(/["'`“”‘’]+$/, '');
   t = t.replace(/\s+/g, ' ').trim();
 
@@ -107,7 +110,7 @@ export function buildTitlePrompt(content: string, priorContext: readonly string[
   const block =
     'Earlier in this conversation, for context only, do NOT title these:\n'
     + priorContext.map((s) => `- ${s}`).join('\n')
-    + '\n\nThe request to title:\n';
+    + '\n\nThe message:\n';
   const room = Math.max(0, ASK_TITLE_INPUT_CHARS - block.length);
   return `${block}${unfenceExternal(stripInboundChannelMarker(content)).slice(0, room)}`;
 }
@@ -147,7 +150,7 @@ export async function resolveAskTitle(
       abortSignal: AbortSignal.timeout(utilityDial('ask_title')!.latencyBudgetMs!),
       bestEffort: true,
     });
-    return acceptModelTitle(agentId, r.content);
+    return acceptModelTitle(agentId, r.content, [...priorContext, content].join('\n'));
   } catch (err) {
     logger.warn('ask title: the system model did not answer (the ticket keeps its own identifier)', {
       error: err instanceof Error ? err.message : String(err), model: systemModel,
@@ -213,12 +216,15 @@ export function revetOpenAskTitles(agentId: string): number {
 export async function replaceAskTitleFromModel(m: NewMessage, messageId: string): Promise<void> {
   try {
     if (!wouldOpenAsk(m)) return;
+    await afterRecall(m.agentId);
     // Earlier messages of the conversation, so a subject-free follow-up is not named from the instruction's nouns.
     const title = await resolveAskTitle(
       m.agentId, m.content, priorOwnerContext(m.agentId, m.conversationId, messageId),
     );
     // `null` is the designed outcome: the ask keeps the id it was filed with.
     if (title === null) return;
+    // Words were added while the model answered: the title asked for all of them names it.
+    if (getDb().prepare('SELECT 1 FROM messages WHERE id = ? AND content <> ?').get(messageId, m.content)) return;
     const workId = askIdForMessage(messageId);
     if (!retitleIfStillUnnamed(workId, title)) {
       logger.info('ask title: the ticket was renamed before the model answered, so the '
@@ -237,4 +243,12 @@ export function insertInboundMessageIfAbsent(m: NewMessage): Persisted | null {
     void replaceAskTitleFromModel(m, persisted.id);
   }
   return persisted;
+}
+
+/** The same door for words added to a stored message: the row takes the whole, and its title is asked for again. */
+export function extendInboundMessage(m: NewMessage & { id: string }): void {
+  setInboundContent(m.id, m.content);
+  const workId = askIdForMessage(m.id);
+  patchWork(workId, { title: workId });
+  void replaceAskTitleFromModel(m, m.id);
 }

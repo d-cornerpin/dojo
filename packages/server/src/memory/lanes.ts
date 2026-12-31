@@ -195,6 +195,10 @@ export interface PostBudgetLane {
   reserveTokens: number;
 }
 
+/** The other-threads block's whole size on every window: it stands behind the conversation and is billed again with
+ *  each new message, so it names the newest waiting threads and counts the rest. */
+export const OTHER_THREADS_ROOM_TOKENS = 804;
+
 export const POST_BUDGET_LANES: PostBudgetLane[] = [
   {
     id: 'lane.engine-end-of-history',
@@ -214,7 +218,7 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
   {
     id: 'lane.loop-tail',
     slot: MessageSlot.TurnContext,
-    reserveTokens: 1650,
+    reserveTokens: 1358 + OTHER_THREADS_ROOM_TOKENS,   // the measured rest of the tail, and the other-threads block
   },
   // The four lanes below left the cached region. Each reserve is derived by calling the renderer with every
   // cap flooded at once and is pinned to it by `the-prefix-holds-still.test.ts`, so a cap change moves the
@@ -266,18 +270,8 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
 
 export const POST_BUDGET_RESERVE_TOKENS = POST_BUDGET_LANES.reduce((t, l) => t + l.reserveTokens, 0);
 
-/**
- * The loop tail's reserve follows what the loop will append. `lane.loop-tail` is a measured literal that
- * covers an other-threads block of at most 292 tokens; the part of this turn's block beyond that is added
- * to the reserve the assembler takes off the top (`reserveLadderFor`).
- */
-export const LOOP_TAIL_OTHER_THREADS_COVERED_TOKENS = 292;
-/** The extra rounds up to whole steps so the trim point moves in steps (the cache tenet). */
+/** A turn's extra on top of the loop tail's reserve rounds up to whole steps, so the trim point moves in steps. */
 export const LOOP_TAIL_EXTRA_STEP_TOKENS = 512;
-export const loopTailExtraTokens = (otherThreadsBlockTokens: number): number => {
-  const beyond = Math.max(0, otherThreadsBlockTokens - LOOP_TAIL_OTHER_THREADS_COVERED_TOKENS);
-  return Math.ceil(beyond / LOOP_TAIL_EXTRA_STEP_TOKENS) * LOOP_TAIL_EXTRA_STEP_TOKENS;
-};
 
 // Which post-budget lane each tagged entry rides. `lane.loop-tail` and `lane.deliveries` are filled by the
 // loop, so their messages carry entry ids; `repairAssembly` reads this table so those are not refused as
@@ -288,7 +282,6 @@ export const POST_BUDGET_ENTRY_LANE: Record<string, string> = {
   'msg.pending-nudge': 'lane.loop-tail',
   'msg.context-gap': 'lane.loop-tail',
   'msg.technique-strong': 'lane.loop-tail',
-  'msg.technique-weak': 'lane.loop-tail',
   'msg.turn-context': 'lane.loop-tail',
   'msg.peer-status': 'lane.loop-tail',
   'msg.current-time': 'lane.loop-tail',

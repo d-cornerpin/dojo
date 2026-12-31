@@ -1,12 +1,12 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t207 (D6, conv 2) — THE OTHER-THREADS LANE NAMES WHAT IS REAL, NOT A FIXED NUMBER OF THREADS.
+// t207 (D6, conv 2) — THE OTHER-THREADS LANE NAMES WHAT IS REAL, AS FAR AS ITS FIXED ROOM HOLDS.
 //
 // The lane carried three fixed numbers: 3 rows, a 7-day window and a 40-row read. A person who messaged
 // eight days ago and was never answered was not named at all, and a fourth waiting person was a count.
 // The real signal needs no constant, and it is derivable from stored rows:
 //   1. every thread where the person spoke last and nothing answered (WAITING), however old;
 //   2. then every thread touched since the agent's last turn in THIS conversation;
-//   3. then a count of the rest, never silent.
+//   3. then a count of the rest, never silent: past the block's room a waiting thread is counted too.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -52,13 +52,22 @@ beforeEach(() => {
   message(SERVED, 'assistant', hoursAgo(10));       // the agent's last turn in THIS conversation
 });
 
-describe('t207 — waiting threads are always named', () => {
+describe('t207 — waiting threads are named, however old, and counted when the room is full', () => {
   it('six people waiting: all six are named, none is a count', () => {
     for (let i = 0; i < 6; i++) thread(`w${i}`, `contact ${i}`, 'user', hoursAgo(5 + i));
     const read = readOtherThreads(AGENT, SERVED);
     expect(read.rows.map((r) => r.label).sort()).toEqual([0, 1, 2, 3, 4, 5].map((i) => `contact ${i} (imessage)`));
     expect(read.hidden).toBe(0);
     expect(buildOtherThreadsInjection(AGENT, SERVED)).not.toMatch(/more thread/);
+  });
+
+  it('sixty people waiting: the newest are named in order and every other one is counted', () => {
+    for (let i = 0; i < 60; i++) thread(`w${i}`, `contact ${i}`, 'user', hoursAgo(5 + i));
+    const block = buildOtherThreadsInjection(AGENT, SERVED)!;
+    const named = [...block.matchAll(/^\d+\. (contact \d+) /gm)].map((m) => m[1]);
+    expect(named.length).toBeGreaterThan(5);
+    expect(named).toEqual(named.map((_, i) => `contact ${i}`));
+    expect(block).toContain(`and ${60 - named.length} more threads not listed (${60 - named.length} where they messaged last)`);
   });
 
   it('a person who messaged eight days ago and was never answered is named', () => {

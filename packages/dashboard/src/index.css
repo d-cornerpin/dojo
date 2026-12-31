@@ -231,6 +231,15 @@
 
 .icon { display: inline-block; flex: none; width: 16px; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .icon--s { width: 13px; height: 13px; }
+/* The pointer over the live screen on a touch screen: its tip is the corner the element stands on. */
+.mac-pointer { position: absolute; margin: -1px 0 0 -2px; color: var(--paper); pointer-events: none; }
+.mac-pointer path { fill: var(--screen); }
+/* The live screen on a phone on its side: it fills the glass, its buttons lie over it and slide away, and one button in the corner brings them back. */
+.mac-full { position: fixed; inset: 0; z-index: 50; background: var(--solid); }
+.mac-full > :not(.bg-screen, .mac-tab) { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
+.mac-full > .mac-buttons { position: absolute; inset: 0 0 auto; z-index: 1; background: var(--solid); transition: transform var(--turn), visibility var(--turn); }
+.mac-full > .mac-buttons[data-away="true"] { transform: translateY(-100%); visibility: hidden; }
+.mac-full > .mac-tab { position: absolute; z-index: 1; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); background: var(--solid); }
 
 .btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; height: 36px; padding: 0 17px;
@@ -1441,7 +1450,7 @@ button.arrival__file .icon { color: var(--accent-ink); }
 .welcome .t-label { margin-bottom: 8px; letter-spacing: .13em; color: var(--accent-ink); }
 .welcome__list { margin: 17px 0 16px; }
 .welcome__row { display: grid; grid-template-columns: minmax(0,1fr) 24px; gap: 3px 12px; align-items: center; width: 100%; padding: 14px 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; transition: color var(--turn); }
-.welcome__row + .welcome__row { border-top: 1px solid var(--hair); }
+.welcome__list > * + .welcome__row { border-top: 1px solid var(--hair); }
 .welcome__row > .icon { grid-area: 1 / 2 / 3 / 3; justify-self: center; color: var(--ink-3); transition: color var(--turn), translate var(--turn); }
 .welcome__row:is(:hover,:hover > .icon) { color: var(--accent-ink); }
 .welcome__row:hover > .icon { translate: 2px 0; }
@@ -1471,7 +1480,7 @@ button.arrival__file .icon { color: var(--accent-ink); }
   .room:has(.dojo3-notes) .welcome__row { padding-block: 3px; }
 }
 /* A notice takes its room from the third message, which stands in Activity. */
-@media (max-width: 420px) and (max-height: 650px) { .room:has(.dojo3-notes) .welcome__row:nth-child(3) { display: none; } }
+@media (max-width: 420px) and (max-height: 650px) { .room:has(.dojo3-notes) .welcome__row:nth-of-type(3):not(:has(+ div)) { display: none; } }
 @media (max-width: 359px) {
   .welcome { scroll-margin-top: 30px; padding-block: 6px; }
   .welcome__list { margin-block: 3px; }

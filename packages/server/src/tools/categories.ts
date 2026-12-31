@@ -14,7 +14,7 @@ export const TOOL_CATEGORIES: Array<{ label: string; tools: string[] }> = [
   },
   {
     label: 'File & System',
-    tools: ['file_read', 'file_list', 'file_write', 'file_append', 'file_patch', 'exec', 'shell', 'screen_screenshot', 'keyboard_type', 'mouse_click', 'mouse_move', 'applescript_run', 'scratchpad_set', 'scratchpad_clear', 'get_current_time', 'convert_time'],
+    tools: ['file_read', 'file_list', 'file_write', 'file_append', 'file_patch', 'exec', 'shell', 'mac_control', 'applescript_run', 'scratchpad_set', 'scratchpad_clear', 'get_current_time', 'convert_time'],
   },
   {
     label: 'Web',
@@ -175,12 +175,12 @@ export const TOOL_CATEGORIES: Array<{ label: string; tools: string[] }> = [
     tools: ['sms_send', 'voice_call', 'voice_call_end', 'voice_call_status'],
   },
   {
-    label: 'Microsoft Contacts (read-only escape hatch into the Microsoft directory)',
+    label: 'Microsoft Contacts (the Microsoft directory: read and change)',
     tools: ['contacts_search', 'contacts_list', 'contacts_get', 'contacts_create', 'contacts_update', 'contacts_delete'],
   },
   {
     label: 'Microsoft Calendar',
-    tools: ['calendar_agenda_ms', 'calendar_search_ms', 'calendar_list_ms', 'calendar_create_ms', 'calendar_update_ms', 'calendar_delete_ms', 'calendar_respond_invite_ms', 'calendar_share_invites_ms', 'calendar_accept_share_ms', 'calendar_freebusy_ms'],
+    tools: ['calendar_agenda_ms', 'calendar_search_ms', 'calendar_read_ms', 'calendar_list_ms', 'calendar_create_ms', 'calendar_update_ms', 'calendar_delete_ms', 'calendar_respond_invite_ms', 'calendar_share_invites_ms', 'calendar_accept_share_ms', 'calendar_freebusy_ms'],
   },
   {
     label: 'OneDrive',

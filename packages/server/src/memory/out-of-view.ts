@@ -1,7 +1,7 @@
 // No row is ever out of the agent's view without something in view standing for it: a summary, or a placeholder
 // note built from stored columns only (no model writes it, so it always lands). A turn folds its own overflow within
-// its patience; a backlog larger than one summary (a window that shrank) gets placeholders at once, and the
-// background folder replaces them gradually, one note at a time, yielding to the agent's live turn.
+// its patience; a backlog that needs more than one summary (a window that shrank, several conversations) gets
+// placeholders at once, and the background folder replaces them, one note at a time, yielding to a live turn.
 
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
@@ -13,7 +13,7 @@ import { createLeafSummary, deleteSummary, getSummary, getSummarySourceMessages,
 import { UNCONDENSED_KIND, placeholderText, supersedeUncondensedPlaceholders } from './uncondensed-head.js';
 import { splitIndexAtGroupEdge } from './tail-horizon.js';
 import {
-  archiveBeforeCovering, buildLeafSummaryInput, chunkMessages, getLeafChunkTokens, leavingViewPass,
+  archiveBeforeCovering, buildLeafSummaryInput, chunkMessages, getLeafChunkTokens, leafPieces, leavingViewPass,
   NO_CONVERSATION_PLACEHOLDER,
 } from './compaction.js';
 import { generateSummary } from './summarize.js';
@@ -25,11 +25,11 @@ import { toolResultView, POINTER_VIEW_CHARS } from './tool-result-view.js';
 import { refreshEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
 import { turnPatienceMs } from './turn-patience.js';
-import { agentBusy } from './rebuild-signals.js';
+import { agentBusy, markRefusedSpan } from './rebuild-signals.js';
 import { ownerProgressFrame } from '../healer/owner-notices.js';
 import {
-  abortBlamesWriter, eligibleSummaryWriters, markWaiting, ownModel, pickWriter, spanKeyOf, spanUnwritable, spanWaitsForAWriter,
-  summaryWriterCandidates, EVERY_AGENT, FOLD_IN_TURN_LIMIT, FOLD_STOPPED_BY_OWNER,
+  abortBlamesWriter, eligibleSummaryWriters, markWaiting, ownModel, pickWriter, spanUnwritable, spanWaitsForAWriter,
+  summaryWriterCandidates, writerPassedOver, EVERY_AGENT, FOLD_IN_TURN_LIMIT, FOLD_STOPPED_BY_OWNER,
 } from './writer.js';
 import { compactionFailureReason, noteCompactionRecovered, reportCompactionDefect } from './compaction-defect.js';
 import { chosenView } from './pm-view.js';
@@ -86,14 +86,15 @@ export function catchUpStands(agentId: string): boolean {
   try { return readCatchUp(agentId) !== null && hasUncondensedPlaceholders(agentId); } catch { return false; }
 }
 
-/** Are the rows out of view through `throughSeq` the background folder's: a catch-up standing, or more than one
- *  summary's worth? A read that fails answers no, so the turn folds them itself. */
-export function catchUpOwns(agentId: string, throughSeq: number): boolean {
+/** Are the rows out of view through `throughSeq` the background folder's: a catch-up standing, or rows that need
+ *  more than one summary of `writer`'s, cut as the fold cuts them? A read that fails answers no, so the turn folds them itself. */
+async function catchUpOwns(agentId: string, contextWindow: number, throughSeq: number, writer: string | null): Promise<boolean> {
   try {
     if (catchUpStands(agentId)) return true;
     endCatchUpIfDone(agentId);
     if (throughSeq <= 0) return false;
-    return owedThrough(agentId, throughSeq).tokens > LEAF_CHUNK_TOKENS;
+    if (owedThrough(agentId, throughSeq).tokens > LEAF_CHUNK_TOKENS) return true;   // asked first: a large backlog's text is not read
+    return writer !== null && (await leafPieces(agentId, writer, contextWindow, getUnsummarisedRows(agentId, 1, { throughSeq }))).chunks.length > 1;
   } catch { return false; }
 }
 
@@ -232,9 +233,7 @@ async function replaceUnderLock(agentId: string, opts: { abortSignal?: AbortSign
       if (getSummary(id)?.kind !== UNCONDENSED_KIND) { done = true; break; }   // the owner deleted it meanwhile, or it is gone
       if (!summary.ok) {
         if (summary.stopped) { stopped = true; break; }
-        // A span the writer will not take (too big, or an answer that wrote nothing) is marked against this span
-        // only; an empty answer says nothing about the writer itself.
-        if ((summary.tooBig && !summary.noRoom && !summary.forNow) || summary.emptyAnswer) { markWaiting(agentId, writer, spanKeyOf(source), 'cannot-hold'); continue; }
+        if (markRefusedSpan(agentId, writer, source, summary)) continue;
         if (summary.tooBig) continue;   // 'no room' and 'for now' wait on the moment, not on these rows
         if (abortBlamesWriter(opts.abortSignal)) failedWriter = writer;
         continue;
@@ -327,7 +326,7 @@ async function foldOutOfView(agentId: string, contextWindow: number, throughSeq:
   let failedWriter: string | null = null;
   let noWriter = false;
   let covered = 0;
-  const backlog = catchUpOwns(agentId, throughSeq);
+  let backlog = await catchUpOwns(agentId, contextWindow, throughSeq, pickWriter(agentId));
   try {
     const ran = await withLock(`compact:${agentId}`, async () => {
       if (backlog) noWriter = pickWriter(agentId) === null;
@@ -338,10 +337,12 @@ async function foldOutOfView(agentId: string, contextWindow: number, throughSeq:
         if (eligible.length === 0) { noWriter = true; break; }
         const writer = eligible.find((w) => !budget.tried.has(w));
         if (!writer) break;
+        // The next writer may hold less than the one that did not write.
+        if (budget.tried.size > 0 && (backlog = await catchUpOwns(agentId, contextWindow, throughSeq, writer))) break;
         budget.tried.add(writer);
-        const r = await leavingViewPass(agentId, writer, contextWindow, { cause: 'out-of-view', throughSeq, rowsLeaving: owed }, { abortSignal: bound.signal });
+        const r = await leavingViewPass(agentId, writer, contextWindow, { cause: 'out-of-view', throughSeq, rowsLeaving: owed }, { abortSignal: bound.signal, unsplit: true });
         if (r.leafCreated === 0 && bound.signal.reason === FOLD_IN_TURN_LIMIT) markWaiting(EVERY_AGENT, writer, '', 'not-answering');
-        else if (r.leafCreated === 0 && abortBlamesWriter(bound.signal)) failedWriter = writer;
+        else if (r.leafCreated === 0 && abortBlamesWriter(bound.signal) && writerPassedOver(writer, agentId)) failedWriter = writer;
       }
       covered += writeUncondensedPlaceholders(agentId, throughSeq);
       return true;

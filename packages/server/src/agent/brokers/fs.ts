@@ -8,6 +8,7 @@ import { isTrainerAgent, isHealerAgent, isPrimaryAgent } from '../../config/plat
 import { dojoDir, homeDir, DOJO_SET_ASIDE } from '../../home.js';
 import { foldPath } from '../fs-case.js';
 import { isProtectedIdentityPath, listInside, sameFile, statOf } from '../path-resolve.js';
+import { learningBatchOf, nightlyDraftsOnlyRefusal } from '../../techniques/learning.js';
 import { hasSquadWorkspaceAccess } from '../squad-workspace.js';
 import { denyRuleFor, tiersForKind, isSensitivePath, type DenyTier, type DenyViewer, type DenyViewerArg } from './deny.js';
 import { evaluateRules, matchPathPattern, type Grant } from './grants.js';
@@ -106,6 +107,11 @@ export function authorizeFs(
       'trainer-identity-write',
       `Global deny: writing to ${resource.raw} is not permitted (owner identity/config files are protected from the technique trainer)`,
     );
+  }
+
+  // The nightly learning turn saves drafts through save_technique; no file write of its own reaches a saved technique.
+  if (kind === 'fs_write' && [resource.lexical, resource.real].some((p) => matchPathPattern(dojoDir('techniques', '**'), p)) && learningBatchOf(grant.agentId)) {
+    return deny('learning-turn-drafts-only', nightlyDraftsOnlyRefusal(grant.agentId, `writing to ${resource.raw}`)!);
   }
 
   // A listing also asks for the folder with its slash, so `X/**` covers listing X; publishing X stays apart.

@@ -7,6 +7,7 @@ import { formatTimeForAgent, parseFlexibleTime } from '../services/format-time.j
 import { gmailSnippetText, parseAddressList, type ThreadMail } from '../services/mail-inbound-facts.js';
 import { outsideSpan } from '../tools/external-content.js';
 import { compactCountNote } from '../agent/tool-helpers.js';
+import { MORE_MAY_MATCH } from '../agent/tool-outcome.js';
 
 export const GMAIL_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
@@ -111,7 +112,7 @@ export async function executeGmailSearch(
   const accountArg = typeof args.account === 'string' && args.account ? `, account="${args.account}"` : '';
   const inAcct = acctLabel ? ` in ${acctLabel}` : '';
   const paging = fetched.nextPageToken
-    ? `\n\nnext_page_token: ${fetched.nextPageToken}\nMore results exist: re-call with page_token="${fetched.nextPageToken}"${accountArg}`
+    ? `\n\nnext_page_token: ${fetched.nextPageToken}\n${MORE_MAY_MATCH}: re-call with page_token="${fetched.nextPageToken}"${accountArg}`
     : '';
   // Failed detail fetches must stay visible: name the ids so the worker can read them itself.
   const note = fetched.unfetched.length > 0

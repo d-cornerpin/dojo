@@ -37,6 +37,7 @@ import { createLeafSummary } from '../dag.js';
 import { runSummaryRebuildBatch } from '../summary-rebuild.js';
 import { __resetSummaryWriterHealthForTests, markWaiting } from '../writer.js';
 import { STANDARD_WRITER_MODEL } from '../../services/local-standard.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const db = (): Database.Database => mockDb.current!;
 const AGENTS = [{ id: 'agent-one', model: 'own-one', provider: 'cloud-one' }, { id: 'agent-two', model: 'own-two', provider: 'cloud-two' }];
@@ -55,7 +56,7 @@ beforeEach(() => {
     const ids: string[] = [];
     for (let t = 1; t <= 3; t++) {
       ids.push(insertMessage({ agentId: a.id, role: 'user', lane: 'owner', senderId: 'owner', content: `[${a.id} u${t}] Which bay is the crate for? It matters for the shipment today.`, turnNumber: t }).id);
-      ids.push(insertMessage({ agentId: a.id, role: 'assistant', lane: 'owner', turnNumber: t, content: `[${a.id} a${t}] Bay three, after the inspection is done this afternoon.` }).id);
+      ids.push(insertMessage({ agentId: a.id, role: 'assistant', lane: 'owner', turnNumber: t, content: longTalk(`[${a.id} a${t}] Bay three, after the inspection is done this afternoon.`) }).id);
     }
     // A stored summary carrying a platform envelope: the nightly rebuild flags it as contaminated.
     createLeafSummary(a.id, '[SOURCE: PM AGENT POKE] the crate goes to bay three', 40, ids, new Date().toISOString(), new Date().toISOString());

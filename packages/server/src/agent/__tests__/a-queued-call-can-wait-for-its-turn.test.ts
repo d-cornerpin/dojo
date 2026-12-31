@@ -70,6 +70,20 @@ describe('M5: whenQueuedRunEnds', () => {
     expect(done).toBe('ran');
   });
 
+  it('a message that arrives while the agent works is named without waiting for that work', async () => {
+    const { afterRecall } = await import('../../work/title-order.js');
+    const rt = getAgentRuntime();
+    void rt.handleMessage(AGENT, '');
+    await until(() => turns.started === 1);
+    expect(await rt.handleMessage(AGENT, '')).toBe('queued');
+    let free = false;
+    void afterRecall(AGENT).then(() => { free = true; });
+    await until(() => free, 300);
+    expect(free).toBe(true);
+    turns.gates.shift()!();
+    await until(() => turns.started === 2);
+  });
+
   it('a terminated agent answers the waiter at once with not-run', async () => {
     mockDb.current!.prepare("UPDATE agents SET status = 'terminated' WHERE id = ?").run(AGENT);
     const rt = getAgentRuntime();

@@ -108,20 +108,8 @@ export function archiveConversation(params: {
   return id;
 }
 
-export function getUnprocessedConversations(): VaultConversation[] {
-  const db = getDb();
-  // Poisoned archives (the Dreamer failed to distill them after the bounded retry) are excluded from the
-  // work queue; the DREAM_POISONED Healer diagnostic surfaces them instead.
-  // This loads every archive's FULL messages JSON synchronously: callers needing only counts, ids or
-  // sizes must use getUnprocessedConversationMeta / getUnprocessedConversationCount, and load content
-  // per row via getUnprocessedConversationById.
-  const rows = db.prepare(
-    'SELECT * FROM vault_conversations WHERE is_processed = 0 AND poisoned = 0 ORDER BY created_at ASC'
-  ).all() as VaultConversationRow[];
-  return rows.map(rowToConversation);
-}
-
-/** Metadata-only view of the unprocessed queue (no messages blob); same filter and order as above. */
+/** The Dreamer's work queue, oldest first, without the messages blob; open the texts with `openUnprocessed`. A poisoned
+ *  archive (given up after the bounded retry) is not in it: the DREAM_POISONED Healer diagnostic surfaces it. */
 export interface VaultConversationMeta {
   id: string;
   agentId: string;
@@ -158,6 +146,14 @@ export function getUnprocessedConversationById(id: string): VaultConversation | 
     'SELECT * FROM vault_conversations WHERE id = ? AND is_processed = 0 AND poisoned = 0'
   ).get(id) as VaultConversationRow | undefined;
   return row ? rowToConversation(row) : null;
+}
+
+/** The archives among `ids` that are still queued, each loaded only when the caller reaches it. */
+export function* openUnprocessed(ids: readonly string[]): Generator<VaultConversation> {
+  for (const id of ids) {
+    const conv = getUnprocessedConversationById(id);
+    if (conv) yield conv;
+  }
 }
 
 

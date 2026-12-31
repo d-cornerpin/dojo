@@ -53,6 +53,7 @@ import { __resetCompactionFailuresForTests } from '../compaction-defect.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
 import { __resetEstimateCacheForTests } from '../assembled-estimate-cache.js';
 import { STANDARD_WRITER_MODEL } from '../../services/local-standard.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-empty-span';
 const MODEL = 'model-own';
@@ -86,7 +87,7 @@ function seed(): void {
     for (let k = 1; k <= rows; k++) {
       const user = k % 2 === 1;
       insertMessage({ agentId: AGENT, role: user ? 'user' : 'assistant', lane: 'owner', conversationId: id,
-        senderId: user ? 'owner' : null, content: `${marker} ${k}: ${ask}` });
+        senderId: user ? 'owner' : null, content: longTalk(`${marker} ${k}: ${ask}`) });
     }
   }
   db().prepare('UPDATE messages SET token_count = 1000 WHERE agent_id = ?').run(AGENT);
@@ -149,7 +150,7 @@ describe('one span the writer answers empty does not hold back the later spans',
 });
 
 it('an empty answer is a refusal marked as an empty answer', async () => {
-  const r = await generateSummary({ content: 'The owner asked about the garden fence; the agent priced the wood at 40 dollars a panel.', depth: 0, targetTokens: 200, agentId: AGENT, modelId: MODEL });
+  const r = await generateSummary({ content: longTalk('The owner asked about the garden fence; the agent priced the wood at 40 dollars a panel.'), depth: 0, targetTokens: 200, agentId: AGENT, modelId: MODEL });
   expect(r.ok).toBe(false);
   if (!r.ok) expect(r.emptyAnswer, 'the refusal says the answer was empty').toBe(true);
 });

@@ -6,12 +6,12 @@ import { getDb } from '../../../../db/connection.js';
 import { AgentError } from '../../../errors.js';
 import { agentTurnWindow } from '../../../../router/router-window.js';
 import { stampConversationIdByRowid } from '../../../../memory/message-store.js';
-import { newestMessageSeq } from '../../../../memory/store.js';
 import { resolveOrCreateConversation } from '../../../../memory/conversations.js';
 import { withUnit } from '../../../../db/unit.js';
 import { claimAsk, isStateConflict } from '../../../../work/store.js';
 import { inFlightOccurrence } from '../../../../work/occurrences.js';
 import { serveLater } from '../../serve-later.js';
+import { takePickUpMark } from '../../turn-record.js';
 import { resolveServedWork } from '../../stale-work-ids.js';
 import { askRoot, getWaitingHumanConversations, type WaitingConversation } from '../../counterparty.js';
 import { nextOwed, type OwedItem } from '../../owed.js';
@@ -52,7 +52,7 @@ export function runTurnTrigger(
 ): PreflightOutcome<TurnTriggerOutputs> {
   const { agentId, setAgentStatus, startStatusHeartbeat } = ctx;
   const db = getDb();
-  turnCtx.pickupSeq = newestMessageSeq();
+  takePickUpMark(agentId, turnCtx);
   const turnStartedAt = new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, '');
 
   const agent = db.prepare('SELECT * FROM agents WHERE id = ?').get(agentId) as
@@ -101,11 +101,11 @@ export function runTurnTrigger(
   const triggerRow = waitingConvs[0]?.oldest;
   const lastUserMessageContent = triggerRow?.content ?? null;
   const lastUserMessageId: string | null = triggerRow?.id != null ? String(triggerRow.id) : null;
-  if (!job) turnCtx.root = lastUserMessageId ? { kind: 'ask', id: lastUserMessageId, sourceMessageId: lastUserMessageId, conversationId: (triggerRow as unknown as { conversation_id?: string | null })?.conversation_id ?? null } : null;
+  // Set before the claim: a preflight that throws hands back the request named here.
+  if (!job) turnCtx.root = lastUserMessageId ? { kind: 'ask', id: lastUserMessageId, sourceMessageId: lastUserMessageId, conversationId: chosenConversationId } : null;
   // Claim the ask at pickup (`open` to `claimed`, a CAS) so it reads served however the turn ends: the
   // clock must never re-run a message whose turn did real work. A newer message has its own work item.
   const triggerWorkId: string | null = waitingConvs[0]?.workId ?? null;
-  const triggerConversationId: string | null = waitingConvs[0]?.oldest?.conversation_id ?? null;
   if (chosenConvKey && triggerRow) {
     let claimed = true;
     if (triggerWorkId) {
@@ -122,6 +122,7 @@ export function runTurnTrigger(
       if (identity) {
         try {
           chosenConversationId = resolveOrCreateConversation(agentId, identity);
+          if (turnCtx.root) turnCtx.root.conversationId = chosenConversationId;
           logger.info('v2: trigger row carried no conversation_id; resolved at pickup', {
             agentId, rowid: triggerRow.rowid, convKey: chosenConvKey, conversationId: chosenConversationId,
           }, agentId);
@@ -150,7 +151,7 @@ export function runTurnTrigger(
     turnStartedAt, db, agent, configuredModelId, isAutoRouted, contextModelId, contextWindow,
     waitingConvs, openHumanWorkAtTurnStart, item, jobRow, isHumanContinuation,
     chosenConvKey, chosenConversationId, triggerRow, lastUserMessageContent,
-    lastUserMessageId, triggerWorkId, triggerConversationId,
+    lastUserMessageId, triggerWorkId, triggerConversationId: triggerRow ? chosenConversationId : null,
   });
 }
 

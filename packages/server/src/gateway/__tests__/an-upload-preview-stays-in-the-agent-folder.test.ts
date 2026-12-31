@@ -7,31 +7,29 @@ import { uploadRouter } from '../routes/upload.js';
 const dojo = (): string => path.join(homeDir(), '.dojo');
 const OUT = '..%2F..%2Fescaped';
 
-function form(name: string, body: string): FormData {
-  const f = new FormData();
-  f.append('files', new File([body], name, { type: 'text/plain' }));
-  return f;
+/** One file through the real doors: start, then its one piece. */
+async function send(agentId: string, name: string, type: string, body: string | Uint8Array): Promise<Response> {
+  const start = await uploadRouter.request(`/start/${agentId}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename: name, mimeType: type, size: body.length }),
+  });
+  const { uploadId } = ((await start.json()) as { data: { uploadId: string } }).data;
+  return uploadRouter.request(`/chunk/${agentId}/${uploadId}/0`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: body as BodyInit });
 }
 
 describe('the upload routes stay inside the upload folder', () => {
-  it('a normal upload, a chunked upload and a preview still work', async () => {
-    const up = await uploadRouter.request('/agent-1', { method: 'POST', body: form('note.txt', 'hello') });
+  it('an upload and a preview still work', async () => {
+    const up = await send('agent-1', 'note.txt', 'text/plain', 'hello');
     expect(up.status).toBe(200);
-    const stored = ((await up.json()) as { data: Array<{ path: string }> }).data[0].path;
+    const stored = ((await up.json()) as { data: { path: string } }).data.path;
     expect(await (await uploadRouter.request(`/file/agent-1/${path.basename(stored)}`)).text()).toBe('hello');
-    const start = await uploadRouter.request('/start/agent-1', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename: 'big.bin', size: 3 }),
-    });
-    expect(start.status).toBe(200);
   });
 
-  it('an encoded traversal in agentId is refused on both write routes and on the preview, and nothing is written outside', async () => {
-    const one = await uploadRouter.request(`/${OUT}`, { method: 'POST', body: form('x.txt', 'x') });
+  it('an encoded traversal in agentId is refused on the write route and on the preview, and nothing is written outside', async () => {
     const two = await uploadRouter.request(`/start/${OUT}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename: 'x.bin', size: 1 }),
     });
     const three = await uploadRouter.request(`/file/${OUT}/x.txt`);
-    expect([one.status, two.status, three.status]).toEqual([400, 400, 400]);
+    expect([two.status, three.status]).toEqual([400, 400]);
     expect(fs.existsSync(path.join(dojo(), 'escaped'))).toBe(false);
   });
 

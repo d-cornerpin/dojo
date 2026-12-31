@@ -48,7 +48,6 @@ vi.mock('../../agent/runtime.js', () => ({
 vi.mock('../../agent/v2/counterparty.js', () => ({ rehomeUnclaimedEngineEvents: vi.fn() }));
 vi.mock('../store.js', () => ({
   getConversation: vi.fn(() => null),
-  getUnprocessedConversations: vi.fn(),
   getVaultStats: vi.fn(() => ({ totalEntries: 0, pinnedCount: 0, permanentCount: 0 })),
   createDreamReport: vi.fn(),
 }));

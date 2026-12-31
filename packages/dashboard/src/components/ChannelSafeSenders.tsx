@@ -156,7 +156,8 @@ export const ChannelSafeSenders = ({
     setSaving(false);
     busy.current = false;
     if (res.ok) {
-      load.adopt({ list: next, raw: text });
+      const raw = res.data.value;   // as the server wrote it: a phone number is saved in one form
+      load.adopt({ list: parseSenders(raw) ?? next, raw });
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     } else {

@@ -33,6 +33,7 @@ import { editDistance } from '../../../tools/name-help.js';
 import { runProcess, resolveProcessCwd, processTimeout, type ProcessAudit } from '../process-run.js';
 import { personFirstFor } from '../person-first.js';
 import { auditLog, syncCanvasAfterWrite, toolsLogger as logger } from '../util.js';
+import { currentAddress, unseenCanvasWords } from '../../v2/turn-address.js';
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
 import { outsideSpan } from '../../../tools/external-content.js';
@@ -395,9 +396,12 @@ function hhmm(at: Date): string {
 }
 
 /** The canvas sentence on a write answer: opened, held back with its page problems, or nothing. */
-function canvasNote(canvas: { opened: boolean; problems?: string[];warning?:string }): string {
+function canvasNote(agentId: string, canvas: { opened: boolean; problems?: string[];warning?:string }): string {
   if(canvas.warning)return '\n'+(canvas.opened?'Canvas opened. ':'')+canvas.warning;
-  if (canvas.opened) return '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.';
+  if (canvas.opened) {
+    const unseen = unseenCanvasWords(currentAddress(agentId));
+    return `\nThis document is now open in the canvas${unseen ? `. ${unseen}` : ', the user can see it. No need to call canvas_render; just tell them what you did.'}`;
+  }
   if (canvas.problems?.length) return `\nThe page was written but not shown: it has these errors: ${canvas.problems.join('; ')}. Fix them and write it again; it opens by itself once it loads cleanly.`;
   return '';
 }
@@ -442,7 +446,7 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
     // with script errors or a blank body is not opened: its problems are the last thing the agent reads.
     const canvas = await syncCanvasAfterWrite(agentId, filePath);
     const changedNote = changedAt ? `\nThis file had changed at ${hhmm(changedAt)} after you last read it.` : '';
-    return `File written successfully: ${filePath} (${content.length} bytes)${changedNote}${keptVersionLine(filePath)}${canvasNote(canvas)}`;
+    return `File written successfully: ${filePath} (${content.length} bytes)${changedNote}${keptVersionLine(filePath)}${canvasNote(agentId, canvas)}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
@@ -511,7 +515,7 @@ async function executeFileAppend(agentId: string, args: Record<string, unknown>)
     // The canvas refreshes or auto-opens after this write too, exactly as after `file_write`:
     // the outcome must not hinge on which write tool the model picked.
     const canvas = await syncCanvasAfterWrite(agentId, filePath);
-    return `Appended ${payload.length} bytes to ${filePath}. Total size: ${stat.size} bytes.${canvasNote(canvas)}`;
+    return `Appended ${payload.length} bytes to ${filePath}. Total size: ${stat.size} bytes.${canvasNote(agentId, canvas)}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
@@ -665,7 +669,7 @@ export async function executeFilePatch(
   // The canvas refreshes or auto-opens after this write too, as after `file_append`.
   const patchCanvas = await syncCanvasAfterWrite(agentId, filePath);
   return (
-    `Patched ${filePath} (${beforeBytes} → ${afterBytes} bytes, ${totalReplacements} total replacements)\n${summary}${keptVersionLine(filePath)}${canvasNote(patchCanvas)}`
+    `Patched ${filePath} (${beforeBytes} → ${afterBytes} bytes, ${totalReplacements} total replacements)\n${summary}${keptVersionLine(filePath)}${canvasNote(agentId, patchCanvas)}`
   );
 }
 
@@ -744,11 +748,9 @@ export const fsHandlers: ToolHandlerMap = {
   },
 
   async "file_write"({ agentId, args }) {
-    let content = '';
-    let isError = false;
-    content = await executeFileWrite(agentId, args);
-    isError = content.startsWith('Error') || content.startsWith(NOTHING_RAN);
-    return { content, isError };
+    const content = await executeFileWrite(agentId, args);
+    if (content.startsWith(NOTHING_RAN)) return { content, isError: true, errorCode: 'INVALID_ARGS' };
+    return { content, isError: content.startsWith('Error') };
   },
 
   async "file_append"({ agentId, args }) {

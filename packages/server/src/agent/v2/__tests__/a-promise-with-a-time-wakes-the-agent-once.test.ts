@@ -236,9 +236,16 @@ describe('opening a promise with a time', () => {
     expect(openObligations(MAIN).some((o) => o.id === r?.id)).toBe(true);
   });
 
-  it('a promise with no time is recorded exactly as it was (guard)', async () => {
-    expect(await openedWith()).toBe(`[OK] Recorded: ${PROMISE} (id ${row()?.id}). It stays open until you deliver it or drop it.`);
+  it('a promise with no time gets none and says so', async () => {
+    expect(await openedWith()).toBe(`[OK] Recorded: ${PROMISE} (id ${row()?.id}). It stays open until you deliver it or drop it.`
+      + ' It has no time, so nothing brings you back to it: give it one with `when` (same description), or deliver it in this turn.');
     expect(row()?.due).toBeNull();
+  });
+
+  it('said again without its time, a promise that has one is not told that nothing brings it back', async () => {
+    await openedWith(local(Date.now() + 3_600_000));
+    expect(await openedWith()).toBe(`[OK] Recorded: ${PROMISE} (id ${row()?.id}). It stays open until you deliver it or drop it.`);
+    expect(row()?.due).not.toBeNull();
   });
 });
 

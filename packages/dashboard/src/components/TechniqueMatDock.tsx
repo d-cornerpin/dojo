@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTechniqueSession, type CanvasState, type MatFile } from './TechniqueSessionProvider';
-import { stateBadge } from './TechniqueCard';
+import { needsReview, stateBadge } from './TechniqueCard';
 import { useRightDock } from './RightDockProvider';
 import { isEnterNotComposing } from '../lib/enter-key';
 import { Button, Field, Note, Icon } from './ui';
@@ -42,7 +42,8 @@ export function TechniqueMatDock() {
   const canPublish = canvas.displayName.trim() && canvas.description.trim() && canvas.instructions.trim();
 
   const published = canvas.state === 'published';
-  const badge = stateBadge[canvas.state ?? 'draft'];
+  const stored = { ...canvas, state: canvas.state ?? 'draft' };
+  const badge = stateBadge[stored.state];
 
   const handleFileUpload = async (files: File[]) => {
     const read = await Promise.all(files.map(async (file) => ({ path: file.name, content: await readText(file) })));
@@ -72,7 +73,7 @@ export function TechniqueMatDock() {
             {canvas.state === undefined && !unread && (
               <Button kind="word" small onClick={() => { clear(); setTagInput(''); }}>Clear</Button>
             )}
-            <span className={`badge ${badge?.cls ?? ''}`}>{badge?.label ?? canvas.state}</span>
+            <span className={`badge ${badge?.cls ?? ''}`}>{needsReview(stored) ? 'Learned draft' : badge?.label ?? canvas.state}</span>
             <Button kind="icon" tip="Close" aria-label="Close technique mat" onClick={closeMat}>
               <Icon name="x" />
             </Button>

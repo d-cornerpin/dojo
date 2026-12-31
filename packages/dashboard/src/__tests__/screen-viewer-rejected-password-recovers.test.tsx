@@ -9,6 +9,7 @@ import { FakeRfb } from './helpers/fake-rfb';
 vi.mock('@novnc/novnc/core/rfb.js', async () => ({ default: (await import('./helpers/fake-rfb')).FakeRfb }));
 vi.mock('../components/RightDockProvider', () => ({ useRightDock: () => ({ close: vi.fn() }) }));
 vi.mock('../lib/api', () => ({
+  getActivity: async () => ({ ok: true, data: { items: [] } }),
   getSavedVncPassword: vi.fn(),
   saveVncPassword: vi.fn(),
   forgetVncPassword: vi.fn(),
@@ -77,6 +78,7 @@ describe('the error screen', () => {
     render(<ScreenShareViewer />);
     const first = await connectedRfb();
     await waitFor(() => expect(mocked().getSavedVncPassword).toHaveBeenCalled());
+    act(() => first.fire('credentialsrequired', passwordOnly));
     act(() => first.fire('disconnect', { clean: false }));
     expect(await screen.findByText('Forget password')).toBeTruthy();
   });

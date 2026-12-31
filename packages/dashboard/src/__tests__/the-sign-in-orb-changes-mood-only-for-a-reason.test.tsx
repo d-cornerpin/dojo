@@ -21,7 +21,9 @@ describe('the sign-in orb', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(orb.setEmotion.mock.calls).toEqual([['excited']]);
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign in' })); });
+    vi.useRealTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByText('Invalid password');
     expect(orb.setEmotion).toHaveBeenLastCalledWith('confused');
   });
 });

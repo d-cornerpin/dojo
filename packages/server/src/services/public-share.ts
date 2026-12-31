@@ -47,10 +47,12 @@ function sanitizeFilename(name: string): string {
   return cleaned;
 }
 
-function copyDirRecursive(src: string, dest: string, shareDir = dest): void {
+/** Copies a folder; returns the files left out because the publisher may not open them. */
+function copyDirRecursive(src: string, dest: string, mayOpen: (absPath: string) => boolean, shareDir = dest): string[] {
   fs.mkdirSync(dest, { recursive: true });
   const selfReals = new Set([OUT_DIR, shareDir].map((p) => resolveRealPathHardened(p).path));
   const entries = fs.readdirSync(src, { withFileTypes: true });
+  const leftOut: string[] = [];
   for (const entry of entries) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
@@ -60,10 +62,12 @@ function copyDirRecursive(src: string, dest: string, shareDir = dest): void {
       logger.warn('Public share: skipped a hidden file inside the shared directory', { file: entry.name });
       continue;
     }
-    if (entry.isDirectory()) copyDirRecursive(srcPath, destPath, shareDir);
+    if (entry.isDirectory()) leftOut.push(...copyDirRecursive(srcPath, destPath, mayOpen, shareDir));
+    else if (entry.isFile() && !mayOpen(srcPath)) leftOut.push(srcPath);
     else if (entry.isFile()) fs.copyFileSync(srcPath, destPath);
     // skip symlinks/sockets/etc.
   }
+  return leftOut;
 }
 
 /** The page a folder's link opens: its own index.html, else its only file, else a written list of its files. */
@@ -93,6 +97,7 @@ function startPage(shareDir: string): string {
 //   - Path traversal and refs resolving outside shareDir are skipped with a warning.
 //   - An asset on the sensitive-files block list is REFUSED: a page may not put a secret at an
 //     unauthenticated URL (`__tests__/public-share-assets-sensitive.test.ts` holds this).
+//   - An asset the publisher may not open (`mayOpen`) is left out with a warning.
 //   - Bounded: at most 200 assets, 50MB total; anything past the cap is skipped with a warning.
 
 const MAX_INLINED_ASSETS = 200;
@@ -129,7 +134,7 @@ function decodeRef(ref: string): string {
   }
 }
 
-function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): AssetInlineResult {
+function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string, mayOpen: (absPath: string) => boolean): AssetInlineResult {
   // A comment is nothing a browser loads: it goes before the scan, so it neither publishes a file nor its path.
   const html = fs.readFileSync(htmlPath, 'utf-8')
     .replace(/(<(script|style)\b[\s\S]*?<\/\2\s*>)|<!--(?:-?>|[\s\S]*?(?:--!?>|$))/gi, (_m, code?: string) => code ?? '');
@@ -182,6 +187,11 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
     if (!canvasMayRead(path.resolve(absSource))) {
       logger.warn('Public share: skipped a sensitive asset named by the shared page', { ref });
       warnings.push(`Skipped asset that may not leave the Mac: ${ref}`);
+      skippedCount++;
+      return null;
+    }
+    if (!mayOpen(path.resolve(absSource))) {
+      warnings.push(`Skipped asset you may not open: ${ref}`);
       skippedCount++;
       return null;
     }
@@ -293,6 +303,8 @@ export interface PublicShareResult {
     notFound: number;
     warnings: string[];
   };
+  /** For a folder: the files in it that the publisher may not open, so they were not copied. */
+  leftOut: string[];
 }
 
 export interface CreatePublicShareInput {
@@ -300,6 +312,8 @@ export interface CreatePublicShareInput {
   sourcePath: string;
   /** Optional. When sharing a directory, the entry filename to point the URL at. Default: index.html if present, else the only file, else a list of the files. */
   entryFilename?: string;
+  /** Which files the publisher may open, asked of each file a page names or a folder holds. Default: every file that may leave the Mac. */
+  mayOpen?: (absPath: string) => boolean;
 }
 
 export function createPublicShare(input: CreatePublicShareInput): PublicShareResult {
@@ -324,13 +338,15 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
   const stat = fs.statSync(src);
   let entry: string;
   let inlinedAssets: PublicShareResult['inlinedAssets'];
+  let leftOut: string[] = [];
+  const mayOpen = input.mayOpen ?? (() => true);
 
   if (stat.isFile()) {
     entry = sanitizeFilename(path.basename(src));
     const ext = path.extname(src).toLowerCase();
     if (ext === '.html' || ext === '.htm') {
       // For HTML, copy the linked assets in too: only the .html is in shareDir, so relative refs would 404.
-      const result = rewriteHtmlWithInlinedAssets(src, shareDir);
+      const result = rewriteHtmlWithInlinedAssets(src, shareDir, mayOpen);
       fs.writeFileSync(path.join(shareDir, entry), result.rewritten, 'utf-8');
       inlinedAssets = {
         copied: result.copiedCount,
@@ -345,7 +361,7 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
   } else if (stat.isDirectory()) {
     // A share that fails part-way is removed, never left half-published under the out folder.
     const abandonShare = (err: unknown): never => { fs.rmSync(shareDir, { recursive: true, force: true }); throw err; };
-    try { copyDirRecursive(src, shareDir); } catch (err) { abandonShare(err); }
+    try { leftOut = copyDirRecursive(src, shareDir, mayOpen); } catch (err) { abandonShare(err); }
     if (input.entryFilename) {
       // The folder copy keeps names, so the entry is taken as given, relative to the folder.
       const asked = input.entryFilename;
@@ -375,5 +391,5 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
     inlinedAssetsSkipped: inlinedAssets?.skipped,
   });
 
-  return { url, slug, publicPath, baseSource, inlinedAssets };
+  return { url, slug, publicPath, baseSource, inlinedAssets, leftOut };
 }

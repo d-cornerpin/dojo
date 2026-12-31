@@ -36,7 +36,7 @@ describe('T54(a) — `shell` renders like the sibling it split from', () => {
   });
 
   it('CONTROL: the ruling did not spread to shell\'s hidden category neighbours', () => {
-    for (const n of ['screen_screenshot', 'scratchpad_set', 'get_current_time']) {
+    for (const n of ['screen_broadcast', 'scratchpad_set', 'get_current_time']) {
       expect(classifyTool(n), n).toBe('bookkeeping');
     }
   });
@@ -159,8 +159,8 @@ describe('T54 — CONTROL: bookkeeping filtering is otherwise unmoved', () => {
     'gmail_label',
     // `technique_acknowledge` is in no category: it is not a tool.
     'technique_acknowledge',
-    // These type and click on the owner's screen, like mouse_move and applescript_run.
-    'keyboard_type', 'mouse_click',
+    // Actions of mac_control now, which is drawn.
+    'keyboard_type', 'mouse_click', 'screen_screenshot',
   ];
 
   it('the hidden set is exactly the pinned 108 names plus the arrivals since, minus the departures (arg-less, as the registry is read)', () => {

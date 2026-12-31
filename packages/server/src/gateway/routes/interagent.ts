@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import type { InterAgentMessage, MessageRole } from '@dojo/shared';
+import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('interagent-routes');
 
@@ -119,9 +120,7 @@ interAgentRouter.get('/:agentId', (c) => {
       LIMIT ?
     `).all(agentId, limit) as LaneRow[];
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to load inter-agent messages', { agentId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The messages between agents could not be loaded. Reload the page.' });
   }
 
   // Reverse to chronological order (oldest first), matching the chat route.
@@ -163,9 +162,7 @@ interAgentRouter.get('/:agentId/answer-threads', (c) => {
     const data = [...byMessage].map(([messageId, threadIds]) => ({ messageId, threadIds }));
     return c.json({ ok: true, data });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to load answer threads', { agentId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The answers could not be loaded. Reload the page.' });
   }
 });
 

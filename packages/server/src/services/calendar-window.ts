@@ -145,6 +145,7 @@ export function eventReport(
   });
   return {
     events: events.join('\n\n'),
-    unread: fetched.unread.map(u => `\n${outsideSpan(`could not read calendar "${u.name}": ${u.error}`)}`).join(''),
+    unread: (fetched.unread.length > 0 ? '\ncould not read every calendar:' : '')
+      + fetched.unread.map(u => `\n${outsideSpan(`could not read calendar "${u.name}": ${u.error}`)}`).join(''),
   };
 }

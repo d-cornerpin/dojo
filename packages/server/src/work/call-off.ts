@@ -6,7 +6,7 @@ import { broadcast } from '../gateway/ws.js';
 import { resolveCompletedJoin } from '../agent/a2a-transport.js';
 import { abandonedBySql, askIdForMessage, isTerminal, jobOfPieceSql, OWNER_TASK, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
 import { decide, endCardsOf, refused, type DecideResult } from './done/decide.js';
-import { cardOfSql, requestParts } from './ask-settlement.js';
+import { cardOfSql, requestParts, takenUpByLiveTurn } from './ask-settlement.js';
 import { clearReferencesToWork } from './work-refs.js';
 import { onHelperEnded } from './task-ended.js';
 
@@ -65,7 +65,7 @@ export function callOff(workId: string, by: CallOffBy, reason: string): DecideRe
 
 /** The owner ends his own waiting message while the agent is still busy: only the ask's state moves, exactly as
  *  Stop's call-off does, and the message is never deleted ("taken back" is a mark). Once the agent has started on
- *  it (`claimed` and past) the press says so and nothing changes. */
+ *  it (`claimed` and past, or taken up by the running turn) the press says so and nothing changes. */
 export function takeBack(agentId: string, messageId: string): 'taken-back' | 'started' | 'not-found' {
   return withUnit((): 'taken-back' | 'started' | 'not-found' => {
     const m = getDb().prepare('SELECT role, lane FROM messages WHERE id = ? AND agent_id = ?')
@@ -74,7 +74,7 @@ export function takeBack(agentId: string, messageId: string): 'taken-back' | 'st
     const askId = askIdForMessage(messageId);
     const w = getDb().prepare(`SELECT state, ${abandonedBySql('work', 'owner')} AS his FROM work WHERE id = ?`).get(askId) as { state: string; his: number } | undefined;
     if (w?.state === 'abandoned' && w.his) return 'taken-back';
-    if (!w || w.state !== 'open') return 'started';
+    if (!w || w.state !== 'open' || takenUpByLiveTurn({ id: askId, agent_id: agentId })) return 'started';
     return callOff(askId, OWNER, 'taken back by the owner before the agent started on it').kind === 'decided'
       ? 'taken-back' : 'started';
   });

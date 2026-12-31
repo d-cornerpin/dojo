@@ -62,11 +62,11 @@ export function isMessageAttachmentReady(
   return { ready: true };
 }
 
-export function fetchImessageAttachments(
+export async function fetchImessageAttachments(
   chatDb: Database.Database,
   messageRowid: number,
   agentId: string,
-): ImessageAttachmentResult {
+): Promise<ImessageAttachmentResult> {
   const rows = chatDb.prepare(`
     SELECT a.ROWID, a.filename, a.mime_type, a.transfer_name
     FROM message_attachment_join maj
@@ -95,7 +95,7 @@ export function fetchImessageAttachments(
     const mimeType = given || (category === 'audio' || category === 'video' ? missingMimeType(category, name) : guessMimeType(name));
     let reason = 'it could not be stored';
     try {
-      const stored = copyUpload(agentId, srcPath, name, mimeType);
+      const stored = await copyUpload(agentId, srcPath, name, mimeType);
       if (stored) {
         result.uploadedFiles.push(stored);
         logger.info(`iMessage ${stored.category} attached`, { fileId: stored.fileId, name, size: stored.size, mimeType: stored.mimeType });

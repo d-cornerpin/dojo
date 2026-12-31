@@ -6,10 +6,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../../logger.js';
 import { getDb } from '../../../../db/connection.js';
 import { claimEngineEventByRowid, markServedByRowid } from '../../../../memory/message-store.js';
-import { appendWorkEvent, askIdForMessage, firstServedAt, stampClaimingTurn } from '../../../../work/store.js';
+import { appendWorkEvent, askIdForMessage, stampClaimingTurn } from '../../../../work/store.js';
 import { liftStandDowns } from '../../../../work/ask-settlement.js';
 import { originOfTasks } from '../../../../work/job-origin.js';
-import { turnBoundary } from '../../../turn-state.js';
 import type { TurnContext } from '../../../turn-context.js';
 import { initState } from '../../state.js';
 import type { ChannelInboundContext } from '../../state.js';
@@ -20,6 +19,9 @@ import { resetProactiveSendStreak } from '../../proactive-budget.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { startTurn } from '../../turn-record.js';
 import { declaredPatienceHonestFailTurn } from '../../../shared-state.js';
+import { recordTakenUp } from '../assemble/arrivals.js';
+import { techniquesAreSearched } from '../../../../techniques/index-builder.js';
+import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
 import type { PreflightContext, PreflightScratch } from './index.js';
 
 const logger = createLogger('v2-loop');
@@ -130,14 +132,14 @@ export async function runCounterpartyAndRecord(
   // no await since the number was published, so a Stop never sees the turn without what it took up.
   try {
     if (triggerWorkId) {
-      const wroteAgain = firstServedAt(triggerWorkId) === null;
       stampClaimingTurn(triggerWorkId, turnNumber);
-      if (wroteAgain) liftStandDowns(agentId, triggerWorkId);   // a request of theirs that stood down is served again on its own turn
+      liftStandDowns(agentId, turnCtx.conversationId);
     }
     // A turn serving a job marks the job's task, and holds the request its job started from, claimed at its pickup.
     if (turnCtx.servedJob) appendWorkEvent(turnCtx.servedJob, 'claim_turn', 'engine', { turn_number: turnNumber, agent_id: agentId, how: 'job' });
     const jobOrigin = turnCtx.servedJob ? originOfTasks(agentId, [turnCtx.servedJob]) : null;
     if (jobOrigin?.kind === 'ask') stampClaimingTurn(askIdForMessage(jobOrigin.messageId), turnNumber);
+    recordTakenUp(agentId, turnNumber);
     if (triggerRow) {
       markServedByRowid(triggerRow.rowid, turnNumber);
     }
@@ -160,14 +162,16 @@ export async function runCounterpartyAndRecord(
       sc.claimedWake = { rowid: terminalWakeA2A.rowid, turnNumber };   // given back like an event if nothing came of it
     }
   } catch { /* best effort */ }
+  // Ahead of the replay below, so a restart gives the same tools in the same order.
+  try {
+    if (techniquesAreSearched(agentId)) markToolsLoaded(agentId, ['list_techniques']);
+  } catch { /* best effort */ }
   // Restart rehydration of session tools, once per agent per process, at the turn and never in the
   // assembly read path, where a mutation would break the cached tools prefix.
   try {
     const { rehydrateSessionToolsFromHistory } = await import('../../../../tools/tool-docs.js');
     rehydrateSessionToolsFromHistory(agentId);
   } catch { /* best effort; never break a turn over a cache warm-up */ }
-
-  turnBoundary.set(agentId, turnCtx.pickupSeq ?? 0);   // context assembly excludes user rows written after pick-up
 
   turnCtx.state = initState({
     agentId,

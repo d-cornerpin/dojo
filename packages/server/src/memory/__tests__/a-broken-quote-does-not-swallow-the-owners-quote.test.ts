@@ -22,6 +22,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
 import { OWNER_WORDS_MARK } from '../summary-owner-words.js';
 import { generateSummary } from '../summarize.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-broken-quote';
 const WORDS = 'From now on X';
@@ -41,8 +42,8 @@ describe('a broken quote does not swallow the owner’s quote', () => {
     const answer = `Sam wrote ${OWNER_WORDS_MARK}hello". The owner set ${OWNER_WORDS_MARK}${WORDS}")`;
     script.push(answer);
     const res = await generateSummary({
-      content: `[USER · Sam (email) · Oct 1, 2026, 08:00 AM UTC] hello, I hope the week is going well for everyone there\n`
-        + `[USER · the owner · Oct 1, 2026, 09:00 AM UTC · said:#${seq}] ${WORDS}`,
+      content: longTalk(`[USER · Sam (email) · Oct 1, 2026, 08:00 AM UTC] hello, I hope the week is going well for everyone there\n`
+        + `[USER · the owner · Oct 1, 2026, 09:00 AM UTC · said:#${seq}] ${WORDS}`),
       depth: 0, targetTokens: 500, agentId: AGENT, modelId: 'test-summary-writer',
     });
     expect(res.ok && res.text).toBe(answer);

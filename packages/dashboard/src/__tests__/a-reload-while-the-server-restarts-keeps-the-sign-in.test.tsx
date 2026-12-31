@@ -24,9 +24,14 @@ describe('a reload while the server restarts keeps the sign-in', () => {
       return json(200, { ok: true, data: { authenticated: true, userId: 'admin' } });
     }));
     render(<AuthProvider><Shows /></AuthProvider>);
-    await act(() => vi.advanceTimersByTimeAsync(10));
+    // The next try is only set once the last one has its answer, so each step of the clock waits for that.
+    const answered = () => act(async () => { await (vi.mocked(fetch).mock.results.at(-1)!.value as Promise<unknown>).catch(() => {}); });
+    await answered();
     expect(screen.getByText('waiting')).toBeTruthy();
-    for (let i = 0; i < 10; i++) await act(() => vi.advanceTimersByTimeAsync(2000));
+    for (let i = 0; i < 10; i++) {
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      await answered();
+    }
     expect(screen.getByText('signed in')).toBeTruthy();
     expect(localStorage.getItem('dojo_token')).toBe('a-token');
   });

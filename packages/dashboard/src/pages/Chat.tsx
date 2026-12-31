@@ -38,11 +38,13 @@ import { AttachmentChips } from '../components/AttachmentChips';
 import { TakeBackPill } from '../components/TakeBackPill';
 import { ThinkingBubble } from '../components/ThinkingBubble';
 import { AnswerFooter } from '../components/AnswerFooter';
+import { MacHandover } from '../components/MacHandover';
 import { PurposePicks } from '../components/PurposePicks';
 import { Dojo3Stage } from '../components/Dojo3Stage';
 import { PresenceProvider } from '../components/PresenceProvider';
 import { useAgentState } from '../hooks/useAgentScopedState';
 import { useNowDoing } from '../hooks/useNowDoing';
+import { useYours } from '../hooks/useYours';
 import { useWaitingSends } from '../hooks/useWaitingSends';
 import { backfillUntilRenderable, rowsAbove, toMessage, withSaved } from '../lib/chat-history';
 
@@ -611,6 +613,11 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       if (agentResult.ok && statusFrameSeqRef.current === seq) {
         turnEnded = agentResult.data.status !== 'working';
         setIsWorking(!turnEnded);
+        // The frames a page missed (away, or just opened) are made up for by the answer's own facts.
+        const awaited = agentResult.data.awaited;
+        if (awaited) setTurnUserFacing(awaited.turnForPerson);
+        if (turnEnded) setAwaitingUserReply(false);
+        else if (awaited) setAwaitingUserReply(awaited.turnForPerson || awaited.ownerWaiting);
       }
       // Ask on the way in too (a returner mid-render beats the next lifecycle edge); background
       // half only: turns never emit `agent:jobs` (the latch's clearing edge); a turn latch strands Stop.
@@ -894,27 +901,13 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
             // Carry the turn's conversation key so a finalized tool-only row's chips
             // read background-vs-user live exactly as on reload (null = background run).
             conversationId: e.message.conversationId ?? existing.conversationId,
+            displayKind: e.message.displayKind ?? existing.displayKind,
           };
           // Never tail-move a finalized bubble: a mid-stream user message would sit above its response.
           return updated;
         }
 
-        return [
-          ...prev,
-          {
-            id: e.message.id,
-            role: e.message.role,
-            content: e.message.content,
-            createdAt: e.message.createdAt,
-            // Carry attachments from the WS payload so thumbnails render now,
-            // not only after a reload via the HTTP GET.
-            attachments: e.message.attachments,
-            source: e.message.source ?? null,
-            origin: e.message.origin,
-            inboundMeta: e.message.inboundMeta ?? null,
-            conversationId: e.message.conversationId,
-          },
-        ];
+        return [...prev, toMessage(e.message)];
       });
     });
 
@@ -1009,7 +1002,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
 
   const echoedRef = useRef(new Set<string>());   // user message ids the server has echoed
 
-  const handleSend = async (content: string, attachments?: AttachmentInfo[], reply?: ReplyReference) => {
+  const handleSend = async (content: string, attachments?: AttachmentInfo[], reply?: ReplyReference, id = newMessageId()) => {
     const wasWorking = isWorking; // a send made behind a running turn is the one that can be taken back
     const wasAwaiting = awaitingUserReply;
     const framesAtSend = statusFrameSeqRef.current;
@@ -1028,7 +1021,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
 
     // The bubble has the message's real id from the start: the server stores it under this one.
     const userMsg: ChatMessage = {
-      id: newMessageId(),
+      id,
       pending: true,
       role: 'user',
       content,
@@ -1036,7 +1029,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       attachments,
       inboundMeta: reply && JSON.stringify({ replyTo: reply }),
     };
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, userMsg]));   // a resend may already be shown
 
     const send = () => api.sendMessage(AGENT_ID, outgoing, attachments, userMsg.id, reply?.id);
     let result = await send();
@@ -1053,7 +1046,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       }
       // Take the bubble back out and hand the text (and attachments) to the composer.
       setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
-      setRefused((list) => [...list, { agentId: AGENT_ID, text: content, attachments, reply }]);
+      setRefused((list) => [...list, { agentId: AGENT_ID, text: content, attachments, reply, id: refusedByServer() ? undefined : id }]);
       toast.error(refusedByServer()
         ? `${result.error} Your message was not sent. It goes back in the box for the agent you sent it to, so you can edit and resend.`
         : `${result.error} Your message may or may not have arrived. It goes back in the box for the agent you sent it to: look in the chat before you send it again.`);
@@ -1199,12 +1192,16 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
   const showWorkingUi = isWorking
     && (wordyMode || awaitingUserReply || (turnKind !== 'a2a' && turnUserFacing !== false));
 
-  // underOf gives exactly the rows turnEnds keyed one footer slot; a streaming row waits for its footer.
+  // underOf gives exactly the rows turnEnds keyed one footer slot; a streaming row waits for its footer. The message
+  // that handed him the Mac holds the two buttons for it, whatever turn it ends.
   const newestId = [...messages].reverse().find((m) => m.role === 'user' || m.role === 'assistant')?.id;
   const answerThreads = useAnswerThreads(AGENT_ID);
-  const underOf = (m: ChatMessage): ReactNode =>
-    !ends.has(m.id) || m.isStreaming ? undefined : (
-      <AnswerFooter
+  const yours = useYours();
+  const underOf = (m: ChatMessage): ReactNode => {
+    const handover = yours.find((i) => i.mac && i.id === m.id);
+    return <>
+      {handover && <div className="flex flex-wrap gap-1.5 mt-1.5"><MacHandover item={handover} /></div>}
+      {ends.has(m.id) && !m.isStreaming && <AnswerFooter
         msg={m}
         isNewest={m.id === newestId}
         working={showWorkingUi}
@@ -1212,8 +1209,9 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         calls={ends.get(m.id)!}
         threadIds={answerThreads.get(m.id) ?? []}
         onPick={(s) => { void sendRef.current(s); }}
-      />
-    );
+      />}
+    </>;
+  };
 
   // ── The stop control and the thinking dots come apart here ──
   // showWorkingUi drives the dots/orb and must stay false for a background render, but
@@ -1424,7 +1422,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     return <AssistantBubble stamp={stamp(msg)} key={msg.id} msg={msg} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={outboundChannelByAssistantId.get(msg.id) ?? null} under={underOf(msg)} />;
   };
   const rows = useMemo(() => list.map(row), [ // eslint-disable-line react-hooks/exhaustive-deps -- all that row reads
-    list, wordyMode, modelNames, activeAgentName, agentName, welcome.items, waitingIds, answerThreads, showWorkingUi, liveTurnCutoff,
+    list, wordyMode, modelNames, activeAgentName, agentName, welcome.items, waitingIds, answerThreads, yours, showWorkingUi, liveTurnCutoff,
   ]);
   return (
     <PresenceProvider>
@@ -1459,7 +1457,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
           <div className="first-chat">
             <div className="text-center">
               <h2 className="t-page">Chat with {activeAgentName || agentName || 'your agent'}</h2>
-              {isPrimary && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
+              {isPrimary && primaryId && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
             </div>
           </div>
         )}
@@ -1471,8 +1469,8 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         </div>
         )}
         {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble step={nowDoing} />}
-        {!loading && welcome.items.length > 0 && <Welcome items={welcome.items} />}
-        {!loading && isPrimary && !techSession.active && <BrowserRequest agentId={AGENT_ID}/>}
+        {!loading && welcome.items.length > 0 && <Welcome items={welcome.items} yours={yours} />}
+        {!loading && !techSession.active && <BrowserRequest agentId={AGENT_ID}/>}
         {report}
         </div>
       </div>

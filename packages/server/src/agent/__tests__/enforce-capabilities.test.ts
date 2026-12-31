@@ -19,6 +19,7 @@ vi.mock('../../gateway/ws.js', () => ({
 
 vi.mock('../../services/capabilities.js', () => ({
   getModelCapabilities: (modelId: string) => capabilitiesMock(modelId),
+  lacksCapability: (modelId: string, cap: string) => { const caps: string[] = capabilitiesMock(modelId); return caps.length > 0 && !caps.includes(cap); },
 }));
 
 // enforceModelCapabilities became async (c2d3d0b, 2026-06-04) and now resolves

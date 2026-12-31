@@ -36,13 +36,13 @@ export function callUtteranceText(otherPartyNumber: string, otherPartyDisplay: s
 /** The row an inbound Teams message becomes (`services/teams-watcher.ts`). Outside the fence: the sender's address
  *  and the chat's type and id. The display name and group topic sit inside. The reply line is only for an approved
  *  sender's group message: the engine answers a one-to-one chat itself. */
-export function teamsInboundContent(m: { senderEmail: string | null; senderName: string; chatTopic: string | null; chatType: string; time: string | undefined; body: string; chatId: string; replyInGroup?: boolean }): string {
+export function teamsInboundContent(m: { senderEmail: string | null; senderName: string; chatTopic: string | null; chatType: string; time: string | undefined; body: string; chatId: string; account?: string | null; replyInGroup?: boolean }): string {
   const theirs = [`From: ${m.senderName}`, ...(m.chatTopic ? [`Chat topic: ${m.chatTopic}`] : []), '', m.body].join('\n');
   return [
     `[SOURCE: TEAMS MESSAGE FROM ${m.senderEmail ?? 'a Teams contact'}]`,
     ``,
     `This is an incoming Microsoft Teams message, NOT a message from the dashboard user.`,
-    ...(m.replyInGroup ? ['To reply in this group chat, call teams_send_message with the chat_id shown below.'] : []),
+    ...(m.replyInGroup ? ['To reply in this group chat, call teams_send_message with the chat_id and account shown below.'] : []),
     ``,
     `Chat: ${m.chatType === 'oneOnOne' ? 'a 1:1 chat' : 'a group chat'} (${m.chatType})`,
     `Time: ${m.time}`,
@@ -50,6 +50,7 @@ export function teamsInboundContent(m: { senderEmail: string | null; senderName:
     `Message:`,
     fenceExternal('chat message', `a Teams chat (${m.chatId})`, theirs, { addressedToAgent: true }),
     ``,
+    ...(m.account ? [`Your account it came to: ${m.account}`] : []),
     `Chat ID: ${m.chatId}`,
   ].join('\n');
 }
@@ -205,9 +206,11 @@ export function attachmentFenceTokens(fence: AttachmentFence): number {
   return estimateTokens(JSON.stringify([{ type: 'text', text: head }, { type: 'text', text: end }]));
 }
 
+export const drawnFence = (fence: AttachmentFence): DrawnFence => fenceAttachment(fence.kind, fence.from, codeOf(fence));
+
 export function bracketed(fence: AttachmentFence | null, block: Anthropic.ContentBlockParam): Anthropic.ContentBlockParam[] {
   if (!fence) return [block];
-  const { head, end } = fenceAttachment(fence.kind, fence.from, codeOf(fence));
+  const { head, end } = drawnFence(fence);
   return [{ type: 'text', text: head }, block, { type: 'text', text: end }];
 }
 
@@ -261,6 +264,9 @@ const cal = (what: string): OutsideRead => ({ kind: 'calendar event', from: name
 const OUTSIDE_READS: Readonly<Record<string, OutsideRead>> = {
   web_search: { kind: 'search result', from: (a) => `a web search for "${typeof a.query === 'string' ? a.query : ''}"` },
   web_fetch: { kind: 'web page', from: (a) => (typeof a.url === 'string' ? a.url : 'a web page') },
+  mac_control: { kind: 'document', from: (a) => (a.action === 'display' && !a.app ? 'the screen' : 'the window of a Mac app') },
+  canvas_read: { kind: 'document', from: () => 'the canvas' },
+  applescript_run: { kind: 'document', from: () => 'AppleScript output' },
   web_browse: { kind: 'web page', from: () => 'the page open in web_browse' },   // every action that names the page's title or text marks it
   email_search: { kind: 'email', from: () => 'the connected mailboxes' },
   file_read: { kind: 'document', from: receivedFile },
@@ -277,7 +283,7 @@ const OUTSIDE_READS: Readonly<Record<string, OutsideRead>> = {
   onenote_read_page: doc('a OneNote page'), onenote_list_pages: doc('a OneNote section'),
   onenote_list_sections: doc('a OneNote notebook'), onenote_list_notebooks: doc('OneNote'),
   calendar_agenda: cal('the calendar'), calendar_list: cal('the calendar'), calendar_search: cal('the calendar'),
-  calendar_agenda_ms: cal('the Outlook calendar'), calendar_list_ms: cal('the Outlook calendar'), calendar_search_ms: cal('the Outlook calendar'),
+  calendar_agenda_ms: cal('the Outlook calendar'), calendar_list_ms: cal('the Outlook calendar'), calendar_search_ms: cal('the Outlook calendar'), calendar_read_ms: cal('the Outlook calendar'),
   online_meeting_get: cal('an online meeting'), online_meeting_list: cal('online meetings'),
   teams_read_messages: { kind: 'chat message', from: named('a Teams chat') },
   teams_read_channel_messages: { kind: 'chat message', from: named('a Teams channel') },

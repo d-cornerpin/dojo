@@ -1,12 +1,4 @@
-// ════════════════════════════════════════
-// v3.5 E19b — A KEYSTROKE OR A CLICK THE STOP CUT IS TOLD TO THE OWNER, LIKE EVERY OTHER ACTION.
-//
-// `keyboard_type` and `mouse_click` type and click on the owner's screen, yet they were classed
-// `bookkeeping` (no effectful verb in their names), so when Stop cut one the owner heard nothing,
-// while `mouse_move` and `applescript_run` — the same family — raised the "cut off" notice. The
-// stop race decides "is this an action the owner must hear about" from that class; the class was
-// the reason.
-// ════════════════════════════════════════
+// An act on the Mac's screen that the Stop cut is told to the owner; a look that was cut is not.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ToolCall } from '@dojo/shared';
@@ -38,17 +30,17 @@ async function cutByTheStop(tc: ToolCall): Promise<string | undefined> {
   return told === undefined ? undefined : String(told.error);
 }
 
-describe('E19b — a screen action the Stop cut is told to the owner', () => {
+describe('a screen action the Stop cut is told to the owner', () => {
   it.each([
-    ['keyboard_type', { text: 'hello' }],
-    ['mouse_click', { x: 10, y: 20 }],
-    ['mouse_move', { x: 10, y: 20 }],
-  ] as const)('%s: the owner is told it was cut off and did not finish', async (name, args) => {
+    ['mac_control', { action: 'type', text: 'hello' }],
+    ['mac_control', { action: 'click', x: 10, y: 20 }],
+    ['mac_control', { action: 'hover', x: 10, y: 20 }],
+  ] as const)('%s %o: the owner is told it was cut off and did not finish', async (name, args) => {
     const words = await cutByTheStop({ id: `tc-${name}`, name, arguments: args } as ToolCall);
     expect(words, `the owner heard nothing after ${name} was cut`).toBe(`After you pressed Stop: ${name} was cut off and did not finish.`);
   });
 
   it('CONTROL: a look at the screen is not an action, so nothing is told', async () => {
-    expect(await cutByTheStop({ id: 'tc-shot', name: 'screen_screenshot', arguments: {} } as ToolCall)).toBeUndefined();
+    expect(await cutByTheStop({ id: 'tc-shot', name: 'mac_control', arguments: { action: 'display' } } as ToolCall)).toBeUndefined();
   });
 });

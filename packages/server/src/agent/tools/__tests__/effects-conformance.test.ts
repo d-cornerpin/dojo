@@ -13,7 +13,7 @@ const TWINS = ALL.filter((d) => d.name.startsWith('user_'));
 // Real effects with no resource argument: no field scan reaches them, only the declaration does.
 const ARGUMENTLESS_EFFECTS_PINNED_BY_T0 = [
   'web_search', 'spawn_agent',
-  'mouse_click', 'mouse_move', 'keyboard_type', 'screen_screenshot',
+  'mac_control',
   'imessage_list_contacts', 'teams_send_message', 'broadcast_to_group',
   'credential_add', 'credential_get', 'credential_update', 'credential_delete', 'credential_list',
   'technique_set_placeholder', 'technique_finalize', 'use_technique',

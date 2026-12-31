@@ -11,7 +11,7 @@ export const ALERT_COOLDOWN_MS = 2 * 60 * 60 * 1000;
 export type AlertLedger = Record<string, { lastSentAt: number; active: boolean; failures?: number }>;
 
 export type AlertKey = 'platform_down' | 'platform_missing' | 'platform_restart_failed' | 'auto_rollback' | 'auto_rollback_failed'
-  | 'memory_low' | 'disk_low' | 'db_integrity';
+  | 'disk_low' | 'db_integrity';
 
 export interface WatchdogState {
   lastHeartbeat: string | null;
@@ -196,7 +196,7 @@ export function integrityDue(lastAt: number | null, marker: UpdateMarker | null,
   return !!marker?.confirmedHealthyAt && Date.parse(marker.confirmedHealthyAt) > lastAt;
 }
 
-// A level (memory, disk) changes state only after this many checks in a row, so a reading near its line does not flap.
+// A level (disk space) changes state only after this many checks in a row, so a reading near its line does not flap.
 export const DWELL_CHECKS = 3;
 
 /** One reading of a level: 'low' once the bad run is long enough, 'ok' once the good run is, else null.

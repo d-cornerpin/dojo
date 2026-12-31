@@ -6,7 +6,7 @@ import { createLogger } from '../../logger.js';
 import type { TurnExitReason } from './turn-record.js';
 import { askIdForMessage } from '../../work/store.js';
 // The declared not-an-answer bubbles: one owner, three readers; import it, never retype it.
-import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS, NOT_A_START_ACK } from '../../work/ask-settlement.js';
+import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS, NOT_A_START_ACK, sentToSameContact } from '../../work/ask-settlement.js';
 import { taskScope, tsToMs } from '../../work/tracker-view.js';
 import { setHold, heldExpr } from '../../work/done/hold.js';
 import { workingExpr } from '../../work/terminal-states.js';
@@ -178,9 +178,10 @@ export function answeredPairsForMessages(
 
 /** The question is "is a delivery on the ledger for this turn", never how the text looks: every
  *  door records a receipt. Bubbles are excluded via NOT EXISTS over the declared kinds; a
- *  receipt with no message row still counts; `conversationId` narrows to the addressee. Newest send wins. */
+ *  receipt with no message row still counts; `conversationId` narrows to the addressee, at any
+ *  address of that contact unless `onlyThere`. Newest send wins. */
 export function terminalDeliveryForTurn(
-  agentId: string, turnNumber: number | null | undefined, conversationId?: string | null,
+  agentId: string, turnNumber: number | null | undefined, conversationId?: string | null, onlyThere = false,
 ): string | null {
   if (turnNumber == null) return null;
   const scoped = conversationId != null;
@@ -192,17 +193,17 @@ export function terminalDeliveryForTurn(
         AND d.tool NOT IN (${nonAnsweringToolsSql()})
         AND NOT EXISTS (SELECT 1 FROM messages m
                          WHERE m.id = d.message_id AND m.display_kind IN (${chipKinds})) AND ${NOT_A_START_ACK}
-        ${scoped ? 'AND d.conversation_id = ?' : 'AND d.conversation_id IS NOT NULL'}
+        ${scoped ? 'AND (d.conversation_id = ? OR d.id IN (SELECT value FROM json_each(?)))' : 'AND d.conversation_id IS NOT NULL'}
       ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(...(scoped ? [agentId, turnNumber, conversationId] : [agentId, turnNumber])) as
+  ).get(...(scoped ? [agentId, turnNumber, conversationId, onlyThere ? '[]' : sentToSameContact(agentId, turnNumber, conversationId)] : [agentId, turnNumber])) as
     { id: string } | undefined;
   return r?.id ?? null;
 }
 
 export function turnDeliveredToPerson(
-  agentId: string, turnNumber: number | null | undefined, conversationId?: string | null,
+  agentId: string, turnNumber: number | null | undefined, conversationId?: string | null, onlyThere = false,
 ): boolean {
-  return terminalDeliveryForTurn(agentId, turnNumber, conversationId) !== null;
+  return terminalDeliveryForTurn(agentId, turnNumber, conversationId, onlyThere) !== null;
 }
 
 

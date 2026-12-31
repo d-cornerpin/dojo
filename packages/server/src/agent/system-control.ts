@@ -1,170 +1,12 @@
-// System control tools: mouse, keyboard, screenshot, AppleScript.
-// NO SHELL HERE: every call spawns a program with an argv vector (see `run`), so
-// model-chosen bytes never reach a parser. The vectors are built, PRE-SPLIT where a
-// program takes several arguments, in the pure module `system-control-argv.ts`.
-// One runner binds every spawn to the owner's stop: `runBoundToTheStop`, imported as
-// `run` from `stop-bound-run.ts`; no call here runs unbound.
+// AppleScript, run by `osascript` with an argv vector: no shell, so model-chosen bytes never reach a parser, and bound
+// to the owner's Stop by the one runner.
 
-import { settingsPath } from '@dojo/shared';
-import fs from 'node:fs';
+import { outsideSpan } from '@dojo/shared';
 import { createLogger } from '../logger.js';
-import { askPicture, PictureModelTimeout } from './ask-picture.js';
-import { getEffectiveVisionModel } from '../services/vision-model.js';
-import {
-  clickArgv, moveArgv, keyComboArgv, typeTextArgv,
-} from './system-control-argv.js';
-import { SCREEN_PERMISSION_WORDS, takeScreenPicture } from './screen-picture.js';
-import { runBoundToTheStop as run, programOnPath } from './stop-bound-run.js';   // the one runner, bound to the owner's stop
+import { actingOnScreen, scriptShowsOnScreen } from '../screen-share/work.js';
+import { runBoundToTheStop as run } from './stop-bound-run.js';   // the one runner, bound to the owner's stop
 
 const logger = createLogger('system-control');
-
-// Only a found program is remembered, so installing it is enough: no restart.
-let cliclickFound = false;
-const checkCliclick = (): boolean => (cliclickFound ||= programOnPath('cliclick'));
-
-export async function mouseClick(
-  agentId: string,
-  args: { x: number; y: number; click_type?: string },
-): Promise<string> {
-  if (!checkCliclick()) {
-    return 'Error: cliclick is not installed. Install with: brew install cliclick';
-  }
-
-  const { x, y, click_type = 'left' } = args;
-
-  logger.info('Mouse click', { x, y, click_type }, agentId);
-
-  try {
-    await run('cliclick', clickArgv(x, y, click_type), { agentId, timeout: 5000 });
-    return `Clicked ${click_type} at (${x}, ${y})`;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Mouse click failed', { error: msg }, agentId);
-    return `Error: Mouse click failed: ${msg}`;
-  }
-}
-
-export async function mouseMove(
-  agentId: string,
-  args: { x: number; y: number },
-): Promise<string> {
-  if (!checkCliclick()) {
-    return 'Error: cliclick is not installed. Install with: brew install cliclick';
-  }
-
-  const { x, y } = args;
-
-  logger.info('Mouse move', { x, y }, agentId);
-
-  try {
-    await run('cliclick', moveArgv(x, y), { agentId, timeout: 5000 });
-    return `Mouse moved to (${x}, ${y})`;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Mouse move failed', { error: msg }, agentId);
-    return `Error: Mouse move failed: ${msg}`;
-  }
-}
-
-export async function keyboardType(
-  agentId: string,
-  args: { text?: string; key_combo?: string },
-): Promise<string> {
-  if (!checkCliclick()) {
-    return 'Error: cliclick is not installed. Install with: brew install cliclick';
-  }
-
-  const { text, key_combo } = args;
-
-  if (!text && !key_combo) {
-    return 'Error: Either text or key_combo must be provided';
-  }
-
-  logger.info('Keyboard input', { textLength: text?.length, key_combo }, agentId);
-
-  try {
-    if (key_combo) {
-      const argv = keyComboArgv(key_combo);
-      if (!argv) return `Error: Unknown key combo: ${key_combo}`;
-      await run('cliclick', argv, { agentId, timeout: 5000 });
-      return `Key combo pressed: ${key_combo}`;
-    }
-
-    if (text) {
-      // No escaping: the text is one argv element, so there is no quote to close
-      // and no shell to close it into.
-      await run('cliclick', typeTextArgv(text), { agentId, timeout: 10000 });
-      return `Typed ${text.length} characters.`;
-    }
-
-    return 'Error: No input provided';
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Keyboard input failed', { error: msg }, agentId);
-    return `Error: Keyboard input failed: ${msg}`;
-  }
-}
-
-// Vision-model resolution lives in services/vision-model.ts, one helper for every image route.
-
-export async function screenRead(
-  agentId: string,
-  args: { region?: { x: number; y: number; width: number; height: number }; query?: string },
-): Promise<string> {
-  const { region, query } = args;
-  let screenshotPath: string | null = null;
-  logger.info('Taking screenshot', { region, query }, agentId);
-  try {
-    screenshotPath = await takeScreenPicture({ region, agentId });
-    if (!screenshotPath) return `Error: ${SCREEN_PERMISSION_WORDS}`;
-
-    // Read image as base64
-    const imageData = fs.readFileSync(screenshotPath);
-    const base64Image = imageData.toString('base64');
-
-    // Model choice is `getEffectiveVisionModel`: the agent's own model when it has
-    // vision, else the user's configured platform fallback; null means neither.
-    const visionModel = getEffectiveVisionModel(agentId);
-    if (!visionModel) {
-      return `Screenshot saved to: ${screenshotPath}\nNo vision-capable model is configured. Either set a fallback vision model in ${settingsPath('fallbackVision')}, or switch the calling agent to a vision-capable model in Settings → Models.`;
-    }
-    logger.info('screen_screenshot: model selected', {
-      modelId: visionModel.modelId,
-      apiModelId: visionModel.apiModelId,
-      source: visionModel.source,
-    }, agentId);
-
-    // Build the vision prompt
-    const basePrompt = query
-      ? `You are a screen reader assistant. Look at this screenshot and answer: ${query}\nFor interactive elements (buttons, links, text fields, menus), provide approximate pixel coordinates as [x,y]. Be precise about positions.`
-      : 'You are a screen reader assistant. Describe what you see on the screen. For interactive elements (buttons, links, text fields, menus), provide approximate pixel coordinates as [x,y]. Be precise about positions. List all visible text and UI elements.';
-    // The mouse tools take whole-screen coordinates, so a cut-out's answer is shifted back by its corner.
-    const visionPrompt = region
-      ? `${basePrompt}\nThis picture is the part of the screen whose top-left corner is at [${region.x},${region.y}]: add ${region.x} to every x and ${region.y} to every y you give.`
-      : basePrompt;
-
-    let answer;
-    try {
-      answer = await askPicture(agentId, visionModel,
-        { type: 'base64', media_type: 'image/png', data: base64Image },
-        visionPrompt,
-        'You are a screen reader assistant for a macOS automation platform. Be precise and thorough in describing screen contents.');
-    } catch (callErr) {
-      if (!(callErr instanceof PictureModelTimeout)) throw callErr;
-      throw new Error(`screen_screenshot ${callErr.message}. The screenshot was captured fine; the model call hung. Try again, or pick a different vision model in Settings → Models.`);
-    }
-
-    // Clean up screenshot
-    try { fs.unlinkSync(screenshotPath); } catch { /* best-effort */ }
-
-    return answer.text + answer.cutNote;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Screen read failed', { error: msg }, agentId);
-    if (screenshotPath) fs.rmSync(screenshotPath, { force: true });
-    return `Error: Screen read failed: ${msg}`;
-  }
-}
 
 // Five minutes: an AppleScript driving a large mailbox or a Finder batch is legitimately
 // slow, and its side effects are not transactional, so a wrong cut leaves a half-applied change.
@@ -177,6 +19,7 @@ export async function applescriptRun(
   const { script } = args;
 
   logger.info('Running AppleScript', { scriptLength: script.length }, agentId);
+  if (scriptShowsOnScreen(script)) actingOnScreen(agentId);
 
   try {
     // `osascript -` reads the script from STDIN, so the script text never appears
@@ -193,11 +36,11 @@ export async function applescriptRun(
       ...(args.env === undefined ? {} : { env: args.env }),
     });
 
-    return result.trim() || '(AppleScript completed with no output)';
+    return result.trim() ? outsideSpan(result.trim()) : '(AppleScript completed with no output)';
   } catch (err: unknown) {
-    // The runner's message carries both the reason and what the script wrote to stderr.
+    // The runner's message is its own reason line, then what the script wrote to stderr: that part is outside text.
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('AppleScript failed', { error: msg.slice(0, 500) }, agentId);
-    return `AppleScript error: ${msg.slice(0, 1000)}`;
+    return `AppleScript error: ${msg.slice(0, 1000).replace(/\n([\s\S]+)/, (_, said: string) => `\n${outsideSpan(said)}`)}`;
   }
 }

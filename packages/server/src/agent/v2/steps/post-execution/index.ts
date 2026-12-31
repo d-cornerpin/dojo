@@ -54,8 +54,8 @@ export function runPostExecution(state: AgentTurnState, ctx: PostExecutionContex
         state = persistEngineSteer(state, {
           agentId, turnNumber, floor: 'dead-end', atLoop: state.loopCount,
           content:
-            '[System: Your last calls all came back empty or refused. What you need may not be there, or may not be open to you. ' +
-            `Try responding based on what you already know, or ask ${userWords(currentAddress(agentId))} for clarification.]`,
+            '[System: Your last calls all came back empty or refused. Making the same calls again will not help, and a refused call stays refused. If different search words or another place could have what you need, try that now. ' +
+            `If not, answer with what you found and say what you could not find. Ask ${userWords(currentAddress(agentId))} only for what they alone can tell you.]`,
         }, { broadcast });
         state = advance(state, { deadEndPasses: 0 });
         return continueLoop(state);

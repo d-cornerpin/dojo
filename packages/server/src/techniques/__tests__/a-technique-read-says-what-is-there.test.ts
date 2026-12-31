@@ -51,6 +51,15 @@ describe('a technique read says what is there', () => {
     expect((env.db as Database.Database).prepare('SELECT usage_count AS n FROM techniques WHERE id = ?').get(id)).toEqual({ n: 0 });
   });
 
+  it('a learned technique says so in its banner, whatever part is read; the owner\'s own does not', async () => {
+    const learned = make('learned', { learnedFrom: 'batch-1' }), own = make('own');
+    for (const args of [{}, { action: 'section', section_name: 'learned' }, { action: 'list_files' }]) {
+      const res = await call('agent-main', 'technique_read', { name: learned.id, ...args });
+      expect(res.content.split('\n')[0]).toMatch(/The Dojo learned this technique from past work\. It yields to .+ own techniques: where they differ, those come first\.$/);
+    }
+    expect((await call('agent-main', 'technique_read', { name: own.id })).content).not.toMatch(/learned/);
+  });
+
   it('the help after a missing section names the technique by its id, not a name two can share', async () => {
     const { id } = make('plain', { displayName: 'Shared name' });
     const res = await call('agent-main', 'technique_read', { name: id, action: 'section', section_name: 'nowhere' });

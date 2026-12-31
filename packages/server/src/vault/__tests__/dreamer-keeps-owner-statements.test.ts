@@ -42,7 +42,6 @@ vi.mock('../../agent/v2/counterparty.js', () => ({ rehomeUnclaimedEngineEvents: 
 // The store is the archive/report boundary. The filter never touches it; the
 // mock keeps the maintenance import hermetic.
 const store = vi.hoisted(() => ({
-  getUnprocessedConversations: vi.fn(),
   getUnprocessedConversationMeta: vi.fn(),
   getUnprocessedConversationById: vi.fn(),
   getUnprocessedConversationCount: vi.fn(),

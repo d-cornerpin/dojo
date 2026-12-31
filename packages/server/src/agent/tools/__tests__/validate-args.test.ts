@@ -139,11 +139,8 @@ describe('validateToolArgs is oracle-equivalent to the checkRequired sites it re
       ],
     },
     {
-      tool: 'mouse_click',
-      spec: (a) => [
-        { name: 'x', value: a.x, type: 'number' },
-        { name: 'y', value: a.y, type: 'number' },
-      ],
+      tool: 'mac_control',
+      spec: (a) => [{ name: 'action', value: a.action, type: 'string' }],
     },
     {
       tool: 'vault_update',

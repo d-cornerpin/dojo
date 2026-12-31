@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { plainWords, stripVoiceMarkers, type ActivityFile, type ActivityItem } from '@dojo/shared';
 import { getChatHistory } from '../lib/api';
 import { askedBy, waitingForReply } from '../lib/channel-display';
 import { lastWords } from '../lib/chat-history';
 import { clockTime } from '../lib/dates';
+import { MacHandover } from './MacHandover';
 import { Markdown } from './Markdown';
 import { useRightDock } from './RightDockProvider';
 import { Button, Icon, NewDot, When } from './ui';
@@ -55,14 +57,16 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onRe
   const row = useRef<HTMLElement>(null);
   useLayoutEffect(() => { if (open) row.current?.scrollIntoView?.({ block: 'nearest' }); }, [open]);
   const at = new Date(item.at);
-  const { asks, browser } = item;
+  const { asks, browser, mac } = item;
   const untold = asks?.questions.filter((q) => !plainWords(item.text).includes(q)).join(' · ');
   const waits = asks && <div className="browser-invitation">
     {browser && <Button small kind="main" onClick={()=>{onSeen();dock.open({kind:'browser',agentId:item.agentId,request:browser.id});}}>
       <Icon name="globe" small/>Continue in browser
     </Button>}
-    {asks.questions.length > (browser ? 1 : 0) && <>{!open && <Button small kind={browser ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}
+    {mac && <MacHandover item={item} />}
+    {asks.questions.length > Number(!!browser) + Number(!!mac) && <>{!open && <Button small kind={browser || mac ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}
     <span className="t-desc">{untold ? `${askedBy(asks.channel)}: ${untold}` : browser ? askedBy(asks.channel) : waitingForReply(asks.channel)}</span>
+    {mac && !mac.live && <p className="t-desc w-full">To open this Mac here, turn on Screen Sharing in <Link to="/settings?tab=integrations" className="link">Settings, Integrations</Link>.</p>}
   </div>;
   return (
     <article ref={row} id={`activity-${item.id}`} className={open ? 'arrival arrival--open' : 'arrival'}>

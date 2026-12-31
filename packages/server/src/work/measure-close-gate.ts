@@ -27,7 +27,9 @@ export function measureReadsZero(id: string): { unit: string } | null {
   return r && r.left === 0 && (r.initial ?? 0) > 0 ? { unit: r.unit } : null;
 }
 
-export function measuredItemsLeft(id: string): number {
+/** What a "finished" hand-in still owes its measure: items left, 0 when unmeasured, null when never once counted. */
+export function measuredItemsLeft(id: string): number | null {
+  if (getDb().prepare("SELECT 1 FROM work WHERE id = ? AND kind = 'task' AND measure_json IS NOT NULL AND measure_initial IS NULL").get(id)) return null;
   return lastReading(id)?.left ?? 0;
 }
 

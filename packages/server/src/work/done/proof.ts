@@ -16,16 +16,17 @@ const FINISHED_KINDS: ReadonlySet<ProofKind> = new Set(['file', 'delivery', 'com
 const CANT_BE_DONE_KINDS: ReadonlySet<ProofKind> = new Set(['failure', 'remainder']);
 
 /** The task as the rules read it, with the agent working it; null when there is no such row. A
- *  scheduled task opens at its newest run, so one run's proof never counts for another. */
+ *  scheduled task opens at its newest run, so one run's proof never counts for another; that run's own agent is `ranBy`. */
 function taskOf(workId: string): (ProofTask & { worker: string }) | null {
   const w = getDb().prepare(
-    `SELECT w.id, w.title, MAX(w.opened_at, COALESCE((SELECT MAX(r.opened_at) FROM work r WHERE r.parent_id = w.id AND r.kind = 'occurrence'), 0)) AS opened_at,
-            w.agent_id, 'ask:' || COALESCE(w.source_message_id, p.source_message_id) AS ask_id, a.result_delivery_id AS ask_receipt
+    `SELECT w.id, w.title, MAX(w.opened_at, COALESCE(r.opened_at, 0)) AS opened_at,
+            w.agent_id, r.id AS run_id, COALESCE(r.agent_id, w.agent_id) AS ran_by, 'ask:' || COALESCE(w.source_message_id, p.source_message_id) AS ask_id, a.result_delivery_id AS ask_receipt
        FROM work w LEFT JOIN work p ON p.id = w.parent_id
+       LEFT JOIN work r ON r.id = (SELECT n.id FROM work n WHERE n.parent_id = w.id AND n.kind = 'occurrence' ORDER BY n.opened_at DESC, n.sequence DESC LIMIT 1)
        LEFT JOIN work a ON a.kind = 'ask' AND a.id = 'ask:' || COALESCE(w.source_message_id, p.source_message_id)
       WHERE w.id = ?`,
-  ).get(workId) as { id: string; title: string | null; opened_at: number; agent_id: string; ask_id: string | null; ask_receipt: string | null } | undefined;
-  return w ? { id: w.id, title: w.title, openedAt: w.opened_at, worker: w.agent_id, ask: w.ask_id ? { id: w.ask_id, receipt: w.ask_receipt } : null } : null;
+  ).get(workId) as { id: string; title: string | null; opened_at: number; agent_id: string; run_id: string | null; ran_by: string; ask_id: string | null; ask_receipt: string | null } | undefined;
+  return w ? { id: w.id, title: w.title, openedAt: w.opened_at, worker: w.agent_id, runId: w.run_id, ranBy: w.ran_by, ask: w.ask_id ? { id: w.ask_id, receipt: w.ask_receipt } : null } : null;
 }
 
 function showsFailure(item: ResolvedItem): boolean {
@@ -57,8 +58,11 @@ export function checkProof(
     if (r.ok) resolved.push(r.item);
     else refusals.push({ index, why: `${describe(input, index)} ${r.why}.` });
   });
-  if (refusals.length === 0 && outcome === 'finished' && !resolved.some((i) => FINISHED_KINDS.has(i.kind))) {
-    refusals.push({ index: -1, why: 'A finished hand-in needs at least one file, message to the asker, command, receipt or measure.' });
+  // A form with a field that is not as asked proves no finished task by itself.
+  const partly = (i: ResolvedItem): boolean => !!i.facts.set && !!i.facts.error;
+  if (refusals.length === 0 && outcome === 'finished' && !resolved.some((i) => FINISHED_KINDS.has(i.kind) && !partly(i))) {
+    const left = resolved.find(partly);
+    refusals.push({ index: -1, why: left ? `The form has fields ${left.facts.error}. Set what is missing and read it back, or cite what else shows the work.` : 'A finished hand-in needs at least one file, message to the asker, command, receipt or measure.' });
   }
   if (refusals.length === 0 && outcome === 'cant_be_done' && !resolved.some(showsFailure)) {
     refusals.push({ index: -1, why: "A can't be done hand-in needs proof of why: a failed attempt, a named remainder, a command that did not exit 0, or a receipt carrying an error." });
@@ -70,12 +74,15 @@ type Found = 'delivery' | 'file' | 'receipt' | 'measure';
 type Finder = (workId: string, worker: string, floor: string, ctx: ProofContext) => ProofItemInput[];
 
 const FINDERS: Record<Found, Finder> = {
-  // Only lines whose turn served the task: each turn is asked once, about this task alone.
+  // Only lines whose turn served the task: each turn is asked once, about this task alone. A request to sign in is never
+  // the result of its run: a line counts from the turn that took up the page's return, or once that notice was dropped.
   delivery: (_w, worker, floor, ctx) => (getDb().prepare(
-    `SELECT id, turn_number AS turn FROM deliveries WHERE agent_id = ? AND outcome = 'delivered' AND tool <> 'engine-ack' AND created_at >= ?
+    `SELECT id, agent_id AS agent, turn_number AS turn FROM deliveries d WHERE agent_id IN (?, ?) AND outcome = 'delivered' AND tool <> 'engine-ack' AND created_at >= ?
+        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.run_id = ? AND m.agent_id = d.agent_id AND m.origin_intent = 'browser_return'
+          AND (d.turn_number < m.served_by_turn OR (m.served_by_turn IS NULL AND (m.swept_at IS NULL OR unixepoch(d.created_at) * 1000 <= m.swept_at))))
       ORDER BY created_at, rowid`,
-  ).all(worker, floor) as Array<{ id: string; turn: number | null }>)
-    .filter((d) => turnServedTask(ctx, worker, d.turn)).map((d) => ({ kind: 'delivery', ref: d.id })),
+  ).all(worker, ctx.task.ranBy, floor, ctx.task.runId) as Array<{ id: string; agent: string; turn: number | null }>)
+    .filter((d) => turnServedTask(ctx, d.agent, d.turn)).map((d) => ({ kind: 'delivery', ref: d.id })),
   file: (workId) => (getDb().prepare(
     "SELECT substr(item_key, 6) AS path FROM work_ledger WHERE work_id = ? AND item_key LIKE 'file:%' ORDER BY last_at, item_key",
   ).all(workId) as Array<{ path: string }>).map((f) => ({ kind: 'file', ref: f.path })),
@@ -102,9 +109,16 @@ function found(workId: string, kinds: readonly Found[], byEngine = false, tiedOn
     .flatMap((c) => { const r = resolveItem(ctx, c); return r.ok && counts(r.item) ? [r.item] : []; });
 }
 
+/** What a worker may cite for this task. Its newest acts on a page come first, so a kind named without a ref is one only when nothing else is there. */
+export function onRecord(workId: string): ResolvedItem[] {
+  const all = found(workId, ['delivery', 'file', 'receipt', 'measure']);
+  return [...all.filter((i) => i.facts.set).slice(-10), ...all.filter((i) => !i.facts.set)];
+}
+
 /** THE engine's finder: deliveries to the asker, files the worker wrote that were charged to this task's
- *  ledger, receipts filed against the task, and the measure when it came down to 0. */
-export const proofFor = (workId: string): ResolvedItem[] => found(workId, ['delivery', 'file', 'receipt', 'measure']);
+ *  ledger, receipts filed against the task, and the measure when it came down to 0. A control set on a page is never
+ *  one of them: only its worker can say that the task was no more than that. */
+export const proofFor = (workId: string): ResolvedItem[] => onRecord(workId).filter((i) => !i.facts.set);
 
 /** The newest delivery to the asker tied to this task alone, else the newest tied to it and another (ambiguous): what a
  *  close points at, or null. `byEngine`: the engine's own run close. */
@@ -125,7 +139,7 @@ function summarize(i: ResolvedItem): string {
     case 'file': return `${fact(f, 'path')}, ${fact(f, 'size')} bytes, sha256 ${fact(f, 'sha256').slice(0, 12)}, modified ${fact(f, 'mtime')}`;
     case 'delivery': return `delivery ${i.ref.slice(0, 8)} to ${fact(f, 'recipient')} by ${fact(f, 'channel')} at ${fact(f, 'at')}: "${fact(f, 'excerpt')}"`;
     case 'command': return `${fact(f, 'command')}, exit ${fact(f, 'exit')}`;
-    case 'receipt': return `${fact(f, 'tool')}${f.verified === 1 ? ', confirmed by the provider' : ', not confirmed'}`
+    case 'receipt': return f.set ? `${fact(f, 'tool')}, ${fact(f, 'set').slice(0, 200)}. Read back in place; it does not show that anything was sent or saved` : `${fact(f, 'tool')}${f.verified === 1 ? ', confirmed by the provider' : ', not confirmed'}`
       + `${fact(f, 'recipient') ? `, to ${fact(f, 'recipient')}` : ''}${fact(f, 'error') ? `, error: ${fact(f, 'error')}` : ''}`;
     case 'measure': return `${fact(f, 'left')} ${fact(f, 'unit')} left, from ${fact(f, 'initial')}`;
     case 'remainder': return `${i.ref}: ${fact(f, 'reason')}`;

@@ -42,6 +42,7 @@ const open = async (): Promise<void> => {
   await screen.findByText(CARDS[5]);
   await screen.findByRole('switch', { name: 'Enable Twilio' });
   await screen.findByRole('switch', { name: 'Enable iMessage Bridge' });
+  await waitFor(() => expect(document.querySelector('[data-loading]')).toBeNull());   // every card has its answer
   act(() => settle());
 };
 

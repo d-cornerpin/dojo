@@ -44,11 +44,26 @@ function Roster({ anchor, close }: { anchor: HTMLElement; close: () => void }) {
   );
 }
 
+// Both actions share the existing header slot on a narrow phone.
+function ChooseCanvas({ watch, reopen, title }: { watch: () => void; reopen: () => void; title: string }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  return <>
+    <Button kind="icon" className="recall" tip="Watch Mac or re-open canvas" aria-haspopup="menu"
+      aria-expanded={!!anchor} onClick={e => setAnchor(anchor ? null : e.currentTarget)}><Icon name="screen" /></Button>
+    {anchor && <Popup role="menu" label="Choose a view" anchor={anchor} onClose={() => setAnchor(null)}>
+      <button type="button" role="menuitem" onClick={watch}><Icon name="screen" />Watch Mac</button>
+      <button type="button" role="menuitem" onClick={reopen}><Icon name="canvas" />{title}</button>
+    </Popup>}
+  </>;
+}
+
 /** Brings a folded canvas back, from the header. */
 export function RecallCanvas() {
-  const { dock, collapsed, reopen } = useRightDock();
+  const { dock, collapsed, reopen, watchMac } = useRightDock();
+  const title = collapsed?.title ? 'Re-open canvas: ' + collapsed.title : 'Re-open canvas';
+  if (watchMac && !dock && collapsed) return <ChooseCanvas watch={watchMac} reopen={reopen} title={title} />;
+  if (watchMac) return <Button kind="icon" className="recall" tip="Watch Mac" onClick={watchMac}><Icon name="screen" /></Button>;
   if (dock || !collapsed) return null;
-  const title = collapsed.title ? 'Re-open canvas: ' + collapsed.title : 'Re-open canvas';
   return <Button kind="icon" className="recall" tip={title} onClick={reopen}><Icon name="canvas" /></Button>;
 }
 

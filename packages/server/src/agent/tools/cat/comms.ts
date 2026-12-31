@@ -18,23 +18,26 @@ import { setConfigValue } from '../../../config/config-value.js';
 import { mayUseChannel, mayReachOthersOn } from '../../access/read.js';
 import { writeToolReceipt } from '../../../receipts/store.js';
 import { turnContext } from '../../turn-context.js';
+import { NOTHING_RAN } from '../../engine-lines.js';
 import { refuseSendWithNoRecipient, routedReplyWords, reachablePeople, refuseOutsideGrant } from '../../v2/send-recipient.js';
 import { sharePathGuard } from '../../path-guards.js';
 import { guessMimeType } from '../../../services/email-attachments.js';
 import { auditLog, filesNotCarried, linkReach, permissionDeniedMessage, registerLinkForPerson, withoutLocalLinks } from '../util.js';
 import { appendTeamsSafeSender, appendMailSafeSender } from '../../../services/channel-safe-senders.js';
 import { createPublicShare } from '../../../services/public-share.js';
+import { checkPermission } from '../../permissions.js';
 import { executeSmsSend } from '../../../twilio/sms-outbound.js';
 import { followUpload } from '../../v2/channel-sender.js';
 import { listGoogleAccounts } from '../../../google/accounts.js';
 import { listMicrosoftAccounts } from '../../../microsoft/accounts.js';
-import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
+import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, STOP_DETAIL, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
 import { iMessageListHasHumanOwner } from '../../../services/imessage-owner-gate.js';
 import { sanitizeForIMessage } from '../../../services/imessage-sanitize.js';
 import { getSmsReachability } from '../../../services/capability-registry.js';
 import { checkRaise } from '../../../services/raise/raises.js';
 import { queuePendingAttachments, queueLinkArtifact, type PendingAttachment } from '../../pending-attachments.js';
 import { subjectStands } from '../../../services/watcher-owner-cards.js';
+import { savedForm } from '../../../services/saved-number.js';
 import { syncSafeSenderToContacts } from '../../../contacts/from-safe-senders.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { homeDir } from '../../../home.js';
@@ -219,7 +222,7 @@ export const commsHandlers: ToolHandlerMap = {
       isError = true;
       return { content, isError };
     }
-    const address = addressArg.trim();
+    const address = savedForm(addressArg);
     if (!address) {
       content = 'Error: address is empty.';
       isError = true;
@@ -269,8 +272,7 @@ export const commsHandlers: ToolHandlerMap = {
           auditLog(agentId, 'add_safe_sender', `imessage:${address}`, 'denied', `no owner set; quote: "${auditQuote}"`);
           return { content, isError };
         }
-        const target = address.toLowerCase();
-        if (existing.some(s => s.address.toLowerCase() === target)) {
+        if (findSafeSenderByAddress(existing, address)) {
           content = `${name} (${address}) is already on the iMessage safe-sender list. No change.`;
           isError = false;
           auditLog(agentId, 'add_safe_sender', `imessage:${address}`, 'success', `already on list; quote: "${auditQuote}"`);
@@ -543,7 +545,8 @@ export const commsHandlers: ToolHandlerMap = {
       // A send whose helper stopped answering is not a send that certainly failed: saying nothing went out would
       // push the agent to text the same words a second time. The words the turn's reply would add all claim the
       // text did not go, so this answer stands on its own.
-      content = result.textTimedOut
+      content = result.textWhy === STOP_DETAIL['not-started'] ? `${NOTHING_RAN} iMessage NOT sent: the owner pressed Stop while it waited its turn. Neither words nor files went out.`
+        : result.textTimedOut
         ? 'iMessage NOT confirmed - the send ended at its time limit and was not sent again, so the text may already have gone. Check Messages, or ask the user, before sending the same words again.'
           + (attachmentPaths.length > 0 ? ' None of the files were tried: once you have checked Messages, send them on their own.' : '')
         : (result.fileWhy ? `iMessage NOT sent - nothing went out. The file was not sent: ${result.fileWhy}. `
@@ -610,7 +613,9 @@ export const commsHandlers: ToolHandlerMap = {
     try {
       // Publish the guard-approved absPath (the guard expanded `~`; createPublicShare
       // only accepts absolutes), never the raw source_path.
-      const result = createPublicShare({ sourcePath: publishGuard.absPath, entryFilename });
+      // A page or a folder carries only the files its publisher may open (the main agent may open them all).
+      const mayOpen = (assetPath: string): boolean => checkPermission(agentId, { type: 'file_read', path: assetPath }).allowed;
+      const result = createPublicShare({ sourcePath: publishGuard.absPath, entryFilename, mayOpen });
       auditLog(agentId, 'share_publicly', publishGuard.absPath, 'success', `Slug ${result.slug}, base ${result.baseSource}`);
       queueLinkArtifact(agentId, publishGuard.absPath, { url: result.url });
       const tunnelLine = linkReach(result.url);
@@ -635,6 +640,10 @@ export const commsHandlers: ToolHandlerMap = {
             }
           }
         }
+      }
+      if (result.leftOut.length > 0) {
+        const more = result.leftOut.length > 5 ? `\n  - …and ${result.leftOut.length - 5} more` : '';
+        assetLine = `\n\nLeft out, you may not open them:\n  - ${result.leftOut.slice(0, 5).join('\n  - ')}${more}`;
       }
       content = `Public URL: ${result.url}\n\n${tunnelLine}${assetLine}`;
     } catch (err) {

@@ -2,16 +2,20 @@
 // value shape; an undeclared field is not redacted. The declaration sits beside input_schema, not in it,
 // because input_schema goes to the provider verbatim. Only stored copies change; the executor gets real values.
 
-import { resolveToolAlias } from '../tools/aliases.js';
-import { declaredSecretFieldsByTool } from '../agent/tools/registry.js';
+import { getDb } from '../db/connection.js';
+import { currentToolName } from '../tools/aliases.js';
+import { declaredSecretFieldsByTool, getToolRegistry } from '../agent/tools/registry.js';
 import { openPageAddress } from '../agent/browser.js';
-import { getCredentialByService } from './store.js';
+import { getCredentialByService, openedCredentials } from './store.js';
 // secret-values.ts is a leaf so credentials/tools.ts reaches it without a cycle through the tool registry.
 import {
   REDACTED_CREDENTIAL,
   CREDENTIAL_NAME,
+  canBeNamed,
+  credentialName,
   noteHandedCredentialValues,
   noteFilledValues,
+  noteSavedLogin,
   hasHandedCredentialValues,
   redactHandedCredentials,
 } from './secret-values.js';
@@ -29,22 +33,14 @@ export {
 // itself), vault_remember.content (the vault refuses credential-shaped content).
 let secretFieldMemo: ReadonlyMap<string, readonly string[]> | null = null;
 
-function secretToolFields(): ReadonlyMap<string, readonly string[]> {
+export function getSecretToolFields(): ReadonlyMap<string, readonly string[]> {
   if (!secretFieldMemo) secretFieldMemo = declaredSecretFieldsByTool();
   return secretFieldMemo;
 }
 
-export function getSecretToolFields(): ReadonlyMap<string, readonly string[]> {
-  return secretToolFields();
-}
-
-/** Declared secret fields by canonical name; aliases resolve first. */
+/** Declared secret fields by canonical name; an alias counts as the tool it stands for. */
 export function secretFieldsFor(toolName: string): readonly string[] | undefined {
-  const fields = secretToolFields();
-  const direct = fields.get(toolName);
-  if (direct) return direct;
-  const resolved = resolveToolAlias(toolName, {});
-  return resolved.tombstone ? undefined : fields.get(resolved.name);
+  return getSecretToolFields().get(toolName) ?? getSecretToolFields().get(currentToolName(toolName));
 }
 
 /** Every leaf of a declared secret field becomes the sentinel; structure stays. */
@@ -91,10 +87,28 @@ export function redactDeclaredSecretArgs(
   return out ?? args;
 }
 
+const lengthOf = (v: unknown): unknown => (v == null ? v : `<text, ${(typeof v === 'string' ? v : JSON.stringify(v)).length} characters>`);
+type Shape = Record<string, { items?: { properties?: Shape } } | undefined>;
+
+/** The arguments as a log line or a notice shows them: a declared secret blanked, and for a tool that types into fields
+ *  each typed text, and any argument the tool does not declare, as its length. */
+export function argsForPeople(toolName: string, args: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const shown = redactDeclaredSecretArgs(toolName, args);
+  const def = getToolRegistry().get(currentToolName(toolName))?.def;
+  const typed = Object.entries(def?.fields ?? {}).flatMap(([path, decl]) => (decl.typed ? [path] : []));
+  if (!shown || !def || typed.length === 0) return shown;
+  const lengths = (props: Shape, given: object, at: string): Record<string, unknown> => Object.fromEntries(Object.entries(given).map(([k, v]) => {
+    const inner = props[k]?.items?.properties;
+    if (inner && Array.isArray(v)) return [k, v.map((x) => (x && typeof x === 'object' ? lengths(inner, x, `${k}[].`) : lengthOf(x)))];
+    return [k, inner || !props[k] || typed.includes(at + k) ? lengthOf(v) : v];
+  }));
+  return lengths(def.input_schema.properties as Shape, shown, '');
+}
+
 // The arguments a saved login is filled into: what a command, a web call or typing runs with. Never a stored or sent field.
 const FILLED: Readonly<Record<string, readonly string[]>> = {
   exec: ['argv'], shell: ['script'], applescript_run: ['script'],
-  web_fetch: ['url'], web_browse: ['url', 'text'], keyboard_type: ['text'],
+  web_fetch: ['url'], web_browse: ['url', 'text', 'fields'], mac_control: ['text', 'fields'],
 };
 
 // How a name reads to a child process that takes its value from its own environment instead of the text it runs:
@@ -195,9 +209,9 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
         const text = typeof value === 'string' ? value : JSON.stringify(value);
         // An address binds a name to the address it holds (the value's own when the name is all of it), text typed into
         // a browser page to the page that is open: it fills only on the login's own `site`, so no page draws it off elsewhere.
-        if (k === 'url' || (toolName === 'web_browse' && k === 'text')) {
+        if (k === 'url' || toolName === 'web_browse') {
           const site = typeof cred?.credentials.site === 'string' ? cred.credentials.site : null;
-          const host = hostOf(k === 'text' ? openPageAddress(agentId) ?? '' : v === name ? text : v);
+          const host = hostOf(k !== 'url' ? openPageAddress(agentId) ?? '' : v === name ? text : v);
           const want = site ? hostOf(site) || site.toLowerCase() : '';
           if (!want || (host !== want && !host.endsWith(`.${want}`))) {
             missing ??= { service, field, site };
@@ -240,6 +254,27 @@ export function fillCredentialNames(agentId: string, toolName: string, args: Rec
   if (filled.missing) return { args, run: args, env: undefined, missing: filled.missing, release: () => {} };
   noteHandedCredentialValues(agentId, filled.values);
   return { args: filled.args, run: filled.run, env: filled.env, missing: null, release: noteFilledValues(agentId, filled.values) };
+}
+
+/** At start, the saved logins' secrets are known again for the record of a send, and their values are blanked for the agents
+ *  that handled them: every field for the agent that saved the login, and one field for each agent whose stored calls name it. */
+export function recallHandedCredentials(): void {
+  const agentsNaming = getDb().prepare(
+    `SELECT DISTINCT m.agent_id FROM messages_fts fts CROSS JOIN messages m ON m.rowid = fts.rowid
+      WHERE messages_fts MATCH ? AND m.role = 'assistant' AND instr(m.content, ?) > 0`).pluck();
+  for (const { serviceName, credentials, createdByAgentId } of openedCredentials()) {
+    noteSavedLogin(credentials);
+    for (const [field, value] of Object.entries(credentials)) {
+      if (isPublicField(field)) continue;
+      // The forms a call is filled with: the text, and the text inside an address before and in its path.
+      const text = typeof value === 'string' ? value : JSON.stringify(value);
+      const values = [text, inAddress('', text), inAddress('https://host/', text)];
+      collectLeafStrings(value, values);
+      const name = credentialName(serviceName, field);
+      const naming = canBeNamed(serviceName, field) ? agentsNaming.all(`"${name}"`, name) as string[] : [];
+      for (const agentId of [createdByAgentId, ...naming]) if (agentId) noteHandedCredentialValues(agentId, values);
+    }
+  }
 }
 
 /** Register declared secret values for the value scrub before any persist, index or broadcast; idempotent. */

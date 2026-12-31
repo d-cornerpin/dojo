@@ -72,6 +72,29 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('The Techniques list always matches the state tab, tag filter and search box', () => {
+  it('keeps learned drafts, published learned techniques, imports and the owner\'s own apart', async () => {
+    mocked().request.mockImplementation(async (path: string) => (path === '/techniques/attention' ? { ok: true, data: {} } : { ok: true, data: [
+      make('Owner procedure', 'draft'),
+      { ...make('Import procedure', 'draft'), importedFrom: 'package-id' },
+      { ...make('Suggested one', 'draft'), learnedFrom: 'batch-1' },
+      { ...make('Suggested two', 'published'), learnedFrom: 'batch-1' },
+    ] }) as never);
+    mount();
+    await screen.findByText('Suggested one');
+    const names = () => screen.queryAllByText(/^(Owner|Import|Suggested) /).map((e) => e.textContent);
+    const choose = (value: string) => fireEvent.change(screen.getByLabelText('Technique source'), { target: { value } });
+    choose('review');
+    expect(names()).toEqual(['Suggested one']);
+    expect(screen.getByText('Needs review')).toBeTruthy();
+    expect(screen.getByText('Learned')).toBeTruthy();
+    choose('learned');
+    expect(names()).toEqual(['Suggested one', 'Suggested two']);
+    choose('mine');
+    expect(names()).toEqual(['Owner procedure']);
+    choose('imported');
+    expect(names()).toEqual(['Import procedure']);
+  });
+
   it('⚠ a tab clicked right after opening is not undone by the page\'s own debounced reload', async () => {
     mount();
     fireEvent.click(screen.getByRole('tab', { name: 'Drafts' }));
@@ -99,6 +122,15 @@ describe('The Techniques list always matches the state tab, tag filter and searc
     expect(mocked().request).toHaveBeenCalledWith('/techniques?state=draft&search=alpha');
 
     expect(shown()).toEqual(['Alpha Draft']);
+  });
+
+  it('a search shows the best match first, as the server ordered it, not the newest', async () => {
+    const best = make('Alpha Best', 'published'), newer = { ...make('Beta Newer', 'published'), createdAt: '2026-02-01T00:00:00Z' };
+    mocked().request.mockImplementation(async (path: string) =>
+      ({ ok: true, data: path.includes('search=') ? [best, newer] : [newer, best] }) as never);
+    mount();
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'alpha' } });
+    await waitFor(() => expect(shown()).toEqual(['Alpha Best', 'Beta Newer']), { timeout: 1500 });
   });
 
   it('the Disabled tab shows the techniques that are switched off', async () => {

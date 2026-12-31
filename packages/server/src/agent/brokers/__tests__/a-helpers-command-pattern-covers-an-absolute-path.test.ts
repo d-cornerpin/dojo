@@ -1,6 +1,6 @@
 // A helper granted `sqlite3 *` runs sqlite3 on a file named by its absolute path, on the argv door and the
 // shell door alike: a command pattern's `*` spans any text, slashes included. A program named by its own
-// absolute path matches a pattern that names that path; a bare program name matches only the bare name.
+// absolute path matches a pattern that names that path, or its bare name.
 import { describe, it, expect, vi } from 'vitest';
 import type { PermissionManifest } from '@dojo/shared';
 
@@ -38,7 +38,6 @@ describe('a helper\'s command pattern covers an absolute path', () => {
     expect(argvRuns(['/usr/bin/sqlite3 *'], ['/usr/bin/sqlite3', '/Users/example/data/app.db', 'select 1'])).toBe(true);
     expect(shellRuns(['/usr/bin/sqlite3 *'], '/usr/bin/sqlite3 /Users/example/data/app.db "select 1"')).toBe(true);
     expect(shellRuns(['*/bin/tool'], '/usr/local/bin/tool')).toBe(true);
-    // The pattern is matched on the line or its first word as written, so a bare name does not cover a path.
-    expect(shellRuns(['sqlite3 *'], '/usr/bin/sqlite3 /tmp/a.db "select 1"')).toBe(false);
+    expect(shellRuns(['sqlite3 *'], '/usr/bin/sqlite3 /tmp/a.db "select 1"')).toBe(true);
   });
 });

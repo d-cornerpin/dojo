@@ -6,6 +6,7 @@ import path from 'node:path';
 import { isUtf8 } from 'node:buffer';
 import type unzipper from 'unzipper';
 import { createLogger } from '../logger.js';
+import { PlainError } from '../plain-error.js';
 import { isBinaryFile } from './scrub.js';
 import type { DependencyManifest } from './dependencies.js';
 import { insideFolder } from './technique-folder.js';
@@ -162,7 +163,7 @@ export function ensureFolder(dirPath: string): void {
 
 /** Make a NEW folder; refuses when it already exists. */
 export function makeNewFolder(dirPath: string): void {
-  if (fs.existsSync(dirPath)) throw new Error(`The folder ${dirPath} already exists. Move or remove it, or use another name.`);
+  if (fs.existsSync(dirPath)) throw new PlainError(`The folder ${dirPath} already exists. Move or remove it, or use another name.`);
   fs.mkdirSync(dirPath, { recursive: true });
 }
 

@@ -17,7 +17,7 @@ beforeEach(async () => {
   const d = w.world.db!;
   d.prepare(`INSERT INTO providers (id, name, type, auth_type) VALUES ('lp', 'Provider', 'openai', 'none')`).run();
   d.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, input_cost_per_m, output_cost_per_m) VALUES ('paid', 'lp', 'Paid', 'paid-1', 3, 15)`).run();
-  for (const id of ['t1', 't2']) d.prepare(`INSERT INTO techniques (id, name, state, directory_path) VALUES (?, ?, 'published', ?)`).run(id, id, `/tmp/${id}`);
+  for (const id of ['t1', 't2']) d.prepare(`INSERT INTO techniques (id, name, state, directory_path, published_at) VALUES (?, ?, 'published', ?, '2020-01-01 00:00:00')`).run(id, id, `/tmp/${id}`);
 });
 afterEach(() => { endTurnContext(AGENT); });
 

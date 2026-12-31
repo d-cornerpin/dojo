@@ -1,4 +1,4 @@
-// The gates that can refuse a call before it runs: the start-line hold, the main agent's warn-once hurdle, the routine-makes-routine hold, the send holds (`holdSendOnce`:
+// The gates that can refuse a call before it runs: the room of one answer, the start-line hold, the main agent's warn-once hurdle, the routine-makes-routine hold, the send holds (`holdSendOnce`:
 // each reason holds a call that speaks to a person once; the identical call goes) and the never-mind hold, plus the hoarding advisory, which refuses nothing.
 // A refusal comes back as `{ state, refusal }` and `run-one.ts` returns it as the call's result.
 
@@ -12,13 +12,14 @@ import { isOwnerIMessageRecipient } from '../../../../services/safe-senders.js';
 import { LOADING_GATE_THRESHOLD, isStructuringTool } from '../../classifiers/hoarding.js';
 import { classifyConcurrency } from '../../classifiers/concurrency.js';
 import { persistEngineSteer } from '../../engine-steer.js';
-import type { AgentTurnState } from '../../state.js';
+import { CALLS_PER_ANSWER, type AgentTurnState } from '../../state.js';
 import { steerFired } from '../../steer-queue.js';
 import { replyChannelWords, userWords } from '../../turn-address.js';
 import { personShownALineThisTurn } from '../../person-shown-this-turn.js';
 import { createLogger } from '../../../../logger.js';
 import { getDb } from '../../../../db/connection.js';
-import { SENT_TEXT_MAX_CHARS } from '../../../../receipts/store.js';
+import { receiptWords, startOf } from '../../../../receipts/store.js';
+import { REDACTED_CREDENTIAL, wordsBehind } from '../../../../credentials/secret-values.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
 import { outboundChannelForTool, outboundRecipientForTool, outboundWordsForTool } from '../../outbound.js';
 import { addressesIn } from '../../send-recipient.js';
@@ -39,6 +40,15 @@ import { stopCutOutcome } from './stop-race.js';
 import { techniqueChangeGate } from '../../../../techniques/change-gate.js';
 
 const logger = createLogger('v2-loop');
+
+/** The one call kept past the limit does not run; its result tells the agent of every call that did not. */
+function pastTheAnswersRoom(tc: ToolCall, { toolCalls, callsAsked = toolCalls.length }: ExecuteContext['result']): PendingToolResult | null {
+  if (toolCalls.findIndex((c) => c.id === tc.id) < CALLS_PER_ANSWER) return null;
+  const after = callsAsked - CALLS_PER_ANSWER - 1;
+  return { toolCallId: tc.id, name: tc.name, isError: true,
+    content: `${NOTHING_RAN} This answer asked for ${callsAsked} calls, and only the first ${CALLS_PER_ANSWER} of an answer run: this call${after > 0 ? ` and the ${after} after it` : ''} did not. `
+      + 'Make what you still need of them in your next answer.' };
+}
 
 /** Hurdle, never a block: a main-agent call that could wreck the Mac or the Dojo is warned once; the identical repeat runs. */
 function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: TurnContext['refusedOnceSigs']): PendingToolResult | null {
@@ -63,20 +73,37 @@ function besideWords(tc: ToolCall, refusedOnceSigs: TurnContext['refusedOnceSigs
     content: `${NOTHING_RAN} This call was written inside an answer, so it may be an example. If you meant it, make the call alone, with no other words.` };
 }
 
-/** Loop protection, never a block: a scheduled run's call that opens another repeating schedule is refused once; the repeat goes. */
+/** The runs behind this one, counted up to 4: its job was opened by a run, whose job was opened by a run. */
+const runsBehind = (runId: string): number => (getDb().prepare(
+  `WITH RECURSIVE back(run, n) AS (SELECT ?, 0 UNION ALL SELECT t.root_id, n + 1 FROM back
+     JOIN work r ON r.id = back.run JOIN work j ON j.id = r.parent_id
+     JOIN turns t ON t.agent_id = j.requester_id AND t.turn_number = j.origin_turn AND t.root_kind = 'occurrence' WHERE n < 4)
+   SELECT MAX(n) AS n FROM back`,
+).get(runId) as { n: number }).n;
+
+/** Loop protection, never a block: a scheduled run's call that opens another repeating schedule, or one more timed job
+ *  from the run with exactly three behind it, is refused once; the repeat goes, and the later runs of that chain pass. */
 function routineMakesRoutine(tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: TurnContext['refusedOnceSigs']): PendingToolResult | null {
   const a = (tc.arguments ?? {}) as Record<string, unknown>;
   const sig = `routine|${identicalCallSignature(tc.name, tc.arguments)}`;
-  if (tc.name !== 'work_open' || turnCtx.root?.kind !== 'occurrence' || refusedOnceSigs.has(sig) || !(a.repeat_unit || a.repeat_interval || a.watch)) return null;
+  if (tc.name !== 'work_open' || turnCtx.root?.kind !== 'occurrence' || refusedOnceSigs.has(sig)) return null;
+  const op = toolOpKey(tc.name, tc.arguments);
+  const timed = (op === 'work_open:reminder' && a.when) || (op === 'work_open:task' && a.scheduled_start);
+  const why = a.repeat_unit || a.repeat_interval || a.watch
+    ? "and this call makes another repeating schedule; routines that make routines can multiply."
+    : timed && runsBehind(turnCtx.root.id) === 3
+      ? 'the latest of a chain in which each run set up the next, and this call sets up one more; such a chain can go on without end.'
+      : null;
+  if (why === null) return null;
   refusedOnceSigs.add(sig);
   return { toolCallId: tc.id, name: tc.name, isError: true,
-    content: `${NOTHING_RAN} This turn is a scheduled run, and this call makes another repeating schedule; routines that make routines can multiply. If this run's instructions call for it, repeat the exact same call in this same turn and it will be made.` };
+    content: `${NOTHING_RAN} This turn is a scheduled run, ${why} If this run's instructions call for it, repeat the exact same call in this same turn and it will be made.` };
 }
 
-/** The `sent_text` each send door stores, from the call's arguments; '' for a door that stores none. */
+/** The words each send door gives its receipt, from the call's arguments; '' for a door that stores none. */
 const sentTextOf = (tool: string, a: Record<string, unknown>): string =>
   tool === 'imessage_send' ? String(a.message ?? '') : tool === 'sms_send' ? String(a.body ?? '')
-    : tool === 'gmail_send' || tool === 'outlook_send' ? `${String(a.subject ?? '')}: ${String(a.body ?? '').slice(0, 300)}` : '';
+    : tool === 'gmail_send' || tool === 'outlook_send' ? `${String(a.subject ?? '')}: ${String(a.body ?? '')}` : '';
 
 /** One reason to hold a call that speaks to a person: its sentences and its once-key, or null when it does not apply. */
 type SendHold = (tc: ToolCall, ctx: ExecuteContext) => { why: string; key: string } | null;
@@ -86,7 +113,7 @@ const repeatSend: SendHold = (tc, { agentId, turnCtx }) => {
   const turn = turnCtx.turnNumber;
   const args = (tc.arguments ?? {}) as Record<string, unknown>;
   const tool = tc.name.replace(/^user_/, '');
-  const text = sentTextOf(tool, args).slice(0, SENT_TEXT_MAX_CHARS);
+  const text = startOf(sentTextOf(tool, args));
   const recipient = outboundRecipientForTool(tc.name, args);
   if (turn === undefined || !text || !recipient) return null;
   const served = servedBy(agentId, turn);
@@ -95,13 +122,15 @@ const repeatSend: SendHold = (tc, { agentId, turnCtx }) => {
     .get(run.id) as { channel: string; at: string } | undefined : undefined;
   const requests = takenUp(served);
   const prior = went || requests.length === 0 ? undefined : (getDb().prepare(
-    `SELECT turn_number AS n, recipient FROM tool_receipts WHERE agent_id = ? AND created_at >= datetime('now', '-1 day')
-        AND tool = ? AND sent_text = ? AND turn_number < ? ORDER BY turn_number DESC`,
-  ).all(agentId, tool, text, turn) as Array<{ n: number; recipient: string | null }>)
-    .find((r) => recipientIdsMatch(recipient, r.recipient) && requestsTakenUpBy(agentId, r.n).some((a) => requests.includes(a)));
+    `SELECT id, turn_number AS n, recipient, sent_text AS words FROM tool_receipts WHERE agent_id = ? AND created_at >= datetime('now', '-1 day')
+        AND tool = ? AND sent_text IS NOT NULL AND turn_number < ? ORDER BY turn_number DESC`,
+  ).all(agentId, tool, turn) as Array<{ id: string; n: number; recipient: string | null; words: string }>)
+    .map((r) => ({ ...r, words: startOf(wordsBehind(r.id) ?? r.words) }))
+    .find((r) => (r.words === text || (r.words.includes(REDACTED_CREDENTIAL) && receiptWords(agentId, r.words) === receiptWords(agentId, text)))
+      && recipientIdsMatch(recipient, r.recipient) && requestsTakenUpBy(agentId, r.n).some((a) => requests.includes(a)));
   if (!went && !prior) return null;
   const sent = went ? `This run was already delivered on ${went.channel} at ${renderInstant(went.at) ?? went.at}`
-    : `Turn ${prior!.n} already sent this same message to ${recipient} for this request`;
+    : `Turn ${prior!.n} already sent this same message to ${recipient} for this request${prior!.words.includes(REDACTED_CREDENTIAL) ? ' (its record leaves credentials out, so it may have held another one)' : ''}`;
   return { why: `${sent}.`, key: `repeat|${identicalCallSignature(tc.name, tc.arguments)}` };
 };
 
@@ -207,9 +236,12 @@ export function runRefusalGates(
   const { refusedOnceSigs } = turnCtx;
   refusedOnceSigs.answer = ctx.result.toolCalls;   // every once-key, here or in the tool, is counted against this answer
 
-  // The start-line hold, once per turn: a person who has heard nothing gets the line before this pass's work runs.
-  if (turnCtx.startAckSteersInjected === 2 && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
+  const past = pastTheAnswersRoom(tc, ctx.result);
+  if (past) return { state, refusal: past };
+  // The start-line hold, once per turn: a person who has heard nothing gets the line before this pass's work runs, if it can run.
+  if (turnCtx.startAckSteersInjected === 2 && !turnCtx.toolPhaseEndedByRepeats && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
       && !turnCtx.engineStartAckDeliveredThisTurn && !turnCtx.heldLine && !personShownALineThisTurn(agentId, turnNumber)) {
+    turnCtx.callsHeldForLine = '';
     return { state, refusal: { toolCallId: tc.id, name: tc.name, isError: true, content:
       `${NOTHING_RAN} ${userWords(turnCtx.address, true)} has heard nothing from you yet. Write your one line to them first, as plain text, then make the calls again.` } };
   }

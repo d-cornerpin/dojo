@@ -11,7 +11,7 @@ import { canonicalToolSignature } from '../../classifiers/loop.js';
 import { stableStringify } from '../../repeat-rule.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { createLogger } from '../../../../logger.js';
-import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
+import { argsForPeople } from '../../../../credentials/secret-fields.js';
 import { redactText } from '../../../../inspect/redact.js';
 import type { ToolCall } from '@dojo/shared';
 import type { ExecuteContext, PendingToolResult } from './index.js';
@@ -27,7 +27,7 @@ export async function recordDispatchAndHold(
   const { agentId, db } = ctx;
 
   try {
-    const args = JSON.stringify(redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {}, (_k, v: unknown) => (typeof v === 'string' ? redactText(v, [agentId]) : v));
+    const args = JSON.stringify(argsForPeople(tc.name, tc.arguments) ?? {}, (_k, v: unknown) => (typeof v === 'string' ? redactText(v, [agentId]) : v));
     broadcast({ type: 'chat:tool_call', agentId, tool: tc.name, args: JSON.parse(args) as Record<string, unknown> });
   } catch { /* best effort */ }
   // Flip the structuring flag at dispatch so sibling structuring calls in the same batch satisfy the

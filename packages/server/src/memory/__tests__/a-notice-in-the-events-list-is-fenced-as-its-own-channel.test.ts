@@ -77,7 +77,7 @@ vi.mock('../../config/platform.js', () => ({
 vi.mock('../../agent/spawner.js', () => ({ checkTimeouts: vi.fn() }));
 vi.mock('../../healer/injury-recovery.js', () => ({ onAgentInjured: vi.fn(), onAgentRecovered: vi.fn(), rehydrateInjuredAgents: vi.fn() }));
 vi.mock('../../vault/maintenance.js', () => ({ isContextOverflowError: () => false, recoverDreamerFromContextOverflow: async () => false }));
-vi.mock('../../services/capabilities.js', () => ({ removeCapability: vi.fn(), getModelCapabilities: () => ['tools'] }));
+vi.mock('../../services/capabilities.js', () => ({ removeCapability: vi.fn(), getModelCapabilities: () => ['tools'], lacksCapability: (_m: string, c: string) => c !== 'tools' }));
 vi.mock('../../services/presence.js', () => ({
   getPresence: () => 'present', isImessageConfigured: () => false, setPresence: vi.fn(),
 }));
@@ -102,7 +102,12 @@ import { runMigrations } from '../../db/migrations.js';
 import { submitUserMessage } from '../../gateway/routes/chat.js';
 import { insertInboundMessageIfAbsent } from '../../work/ask-title.js';
 import { recordInboundMeta } from '../../agent/v2/inbound-channel.js';
+import { buildLeafSummaryInput } from '../compaction.js';
+import { getSummariesByAgent } from '../dag.js';
+import { insertMessage } from '../message-store.js';
+import { getMessagesByIds } from '../store.js';
 import { fenceRanges } from '../../tools/external-content.js';
+import { strangerTextNotice } from '../../tools/inbound-fences.js';
 
 const AGENT = 'primary';
 let image: Buffer | null = null;
@@ -209,5 +214,42 @@ describe('a notice in the EVENTS list is fenced as its own channel', () => {
     notice('mail-1', 'email', 'billing@vendor.example', 'From: Billing Desk <billing@vendor.example>\nSubject: QUARTZ invoice\nPreview: QUARTZ invoice is attached.',
       { accountKind: 'user', emailSubject: 'QUARTZ invoice' });
     expect(await fenceHeadOf('QUARTZ invoice')).toContain('[EXTERNAL email ');
+  });
+
+  it('a notice that wakes a turn is read whole there, and its own note keeps those words', async () => {
+    const body = `${'The invoice is attached. '.repeat(12)}WHOLEQUARTZ`;
+    notice('mail-2', 'email', 'billing@vendor.example', `Subject: Invoice\nPreview: ${body}`, { accountKind: 'user', emailSubject: 'Invoice' });
+    const [call] = await turn({ content: '[no-reply]' });
+    expect(call.map(textOf).join('\n')).toContain('WHOLEQUARTZ');
+    expect(buildLeafSummaryInput(getMessagesByIds(['mail-2']))).toContain('WHOLEQUARTZ');
+  });
+
+  it("a stranger's texts that woke turns: a small conversation keeps his sentence, a larger one reaches the writer with his words", async () => {
+    const text = (id: string, sender: string, words: string): void =>
+      notice(id, 'sms', sender, strangerTextNotice(`[SOURCE: SMS FROM ${sender}]`, 'the owner', sender, words));
+    text('small', '+12025550111', `${'I saw the van at the gate. '.repeat(8)}Is it still for SALEQUARTZ?`);
+    await turn({ content: 'Yes, it is.' });
+    for (const n of ['FIRST', 'SECOND']) {
+      text(n, '+12025550122', `${'The door has a dent. '.repeat(45)}${n}QUARTZ`);
+      mockDb.current!.prepare("UPDATE messages SET conversation_id = 'conv-FIRST' WHERE id = ?").run(n);
+      await turn({ content: 'Thank you.' });
+    }
+    const last = insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: 'Good morning.' }).id;
+    const throughSeq = mockDb.current!.prepare('SELECT seq - 1 FROM messages WHERE id = ?').pluck().get(last) as number;
+    seen.length = 0;
+    callModelSpy.mockImplementation(async (p: { messages: Wire[] }) => {
+      seen.push(p.messages);
+      return { content: 'Short summary.', toolCalls: [], usage: {}, stopReason: 'stop' };
+    });
+    const { checkAndCompact } = await vi.importActual<typeof import('../compaction.js')>('../compaction.js');   // the real pass
+    await checkAndCompact(AGENT, 'm', 200_000, { leaving: { cause: 'full', throughSeq, rowsLeaving: 1 }, inTheBackground: true });
+    const notes = getSummariesByAgent(AGENT);
+    const small = notes.find((n) => n.subjectKey === 'conv:conv-small')!.content;
+    const [fence] = fenceRanges(small);
+    expect(small.slice(fence.bodyStart, fence.bodyEnd)).toContain('Is it still for SALEQUARTZ?');
+    const asked = seen.map((call) => call.map(textOf).join('\n'));
+    expect(asked.filter((t) => t.includes('SALEQUARTZ'))).toEqual([]);
+    expect(asked.some((t) => t.includes('FIRSTQUARTZ') && t.includes('SECONDQUARTZ'))).toBe(true);
+    expect(notes.find((n) => n.subjectKey === 'conv:conv-FIRST')!.content).toContain('Short summary.');
   });
 });

@@ -2,6 +2,7 @@ import { serve, type ServerType } from '@hono/node-server';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Server as HttpServer } from 'node:http';
+import type { WebSocketServer } from 'ws';
 import { fileURLToPath } from 'node:url';
 import { createLogger, setLogBroadcast, setLogScrub } from './logger.js';
 import { redactText } from './inspect/redact.js';
@@ -174,6 +175,53 @@ async function main(): Promise<void> {
   // Until the real app is built at the end of boot, every request gets the 503 starting answer.
   let appFetch: ((request: Request, env: unknown) => Response | Promise<Response>) | null = null;
   const server = await bindPortFirst((request, env) => (appFetch ? appFetch(request, env) : startingAnswer(request)));
+  // The stop is listened for as soon as the port is held, so one that arrives during start-up closes what has
+  // started. A step that runs without yielding (a migration, the copy before it) finishes first.
+  let wss: WebSocketServer | undefined = undefined;   // made at the end of start-up
+  let timeoutInterval: ReturnType<typeof setInterval> | undefined = undefined;
+  let shuttingDown = false;
+  const shutdown = (): void => {
+    // A second SIGTERM/SIGINT must not run the whole sequence again (second close, second closeDb).
+    if (shuttingDown) { logger.info('Shutdown already in progress'); return; }
+    shuttingDown = true;
+    logger.info('Shutting down...');
+    clearInterval(timeoutInterval);
+    // STEP 1: stop the work clocks first: during server.close's wait for connections the reaper and
+    // scheduler would keep waking agents and writing rows. Each stop is idempotent and guarded.
+    stopBackgroundClocks();
+    // STEP 2: stop the worker threads: process.exit() joins a worker and nothing preempts a native sqlite
+    // call, so an FTS rebuild would hang the exit until SIGKILL. stopFtsRepair stops at the next chunk
+    // boundary; both no-op when idle.
+    if (stopFtsRepair()) logger.info('asked the background FTS repair to stop; it will be redone on the next boot');
+    void terminateReaderPool();
+    // Tell the video poll loops (up to thirty minutes, mostly asleep) to stand down BEFORE closeDb, so
+    // none wakes on a closed handle. Rows stay open and the next boot's resume adopts them.
+    import('./services/video-poller-lifetime.js').then(m => m.stopVideoJobPoller()).catch(() => {});
+    import('./services/tunnel.js').then(m => m.stopTunnel()).catch(() => {});
+    // STEP 3: close the gateway so server.close() can finish: the ws server owns its clients and an
+    // upgraded socket keeps the http server open, which would stall until the supervisor SIGKILLs before
+    // closeDb (gateway/close-servers.ts). `serve()` is always HTTP/1 here, so the cast is sound.
+    // process.exit(0) is reached on EVERY path.
+    void closeServers(server as unknown as HttpServer, wss)
+      .catch((err) => {
+        logger.error('Closing the gateway failed during shutdown', { error: err instanceof Error ? err.message : String(err) });
+      })
+      .then(async () => {
+        try {
+          const { closeDb } = await import('./db/connection.js');
+          closeDb();
+        } catch (err) {
+          logger.error('Closing the database failed during shutdown', { error: err instanceof Error ? err.message : String(err) });
+        }
+        logger.info('Shutdown complete');
+      })
+      .catch(() => {})
+      .finally(() => process.exit(0));
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
   // Stamped only by the process that holds the port, so a second copy never names itself as the server.
   writeBootStamp();
   keepMacAwake();
@@ -198,20 +246,10 @@ async function main(): Promise<void> {
     }
   })();
 
-  // One-shot technique-dependency audit: messages the trainer once (config flag) to verify the files named
-  // in TECHNIQUE.md and populate dependencies.json. Deferred so the trainer is initialized.
+  // Deferred so it runs after migrations and seeds.
   setTimeout(() => {
     void (async () => {
-      try {
-        const { runTechniqueDependencyAuditOnce } = await import('./techniques/audit-migration.js');
-        await runTechniqueDependencyAuditOnce();
-      } catch (err) {
-        logger.warn('Technique dependency audit dispatch failed (non-fatal)', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      // One-time notice: Google accounts on the pre-broker OAuth client need a reconnect (after migrations
-      // and seeds).
+      // One-time notice: Google accounts on the pre-broker OAuth client need a reconnect.
       try {
         const { notifyGoogleReauthOnce } = await import('./google/reauth-notice.js');
         notifyGoogleReauthOnce();
@@ -257,6 +295,16 @@ async function main(): Promise<void> {
   }
   runMigrations();
 
+  // Before any agent runs: what an agent is shown blanks the saved logins it handled before this start.
+  try {
+    (await import('./credentials/secret-fields.js')).recallHandedCredentials();
+  } catch (err) {
+    logger.warn('Saved logins could not be read for blanking', { error: err instanceof Error ? err.message : String(err) });
+  }
+
+  await (await import('./agent/effects/transcode.js')).sweepRecordings()
+    .catch(error => logger.warn('Could not remove old recordings', { error: String(error) }));
+
   // 3b. One-shot cleanup: dangling model pointers and held-call cards nothing waits on. After the port bind
   // (a duplicate instance must not rewrite the running box's rows) and after the migrations.
   try {
@@ -289,6 +337,18 @@ async function main(): Promise<void> {
 
   // 3a-c. One time: an upgraded box keeps its owner (services/owner-star-upgrade.ts).
   await (await import('./services/owner-star-upgrade.js')).starTheOwnersAtBoot();
+
+  // Phone numbers saved before in the one saved form, and doubled contacts joined. After the migrations (and their
+  // backup) and the owner's star, before any channel reads its list.
+  try {
+    (await import('./services/saved-number.js')).rewriteSavedLists();
+    const joined = (await import('./contacts/join-doubled.js')).joinDoubledContacts();
+    if (joined) logger.info('Doubled contacts joined', { joined });
+  } catch (err) {
+    logger.warn('Saved phone numbers could not be brought to one form', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 
   try {
     await (await import('./agent/main-model-floor.js')).moveAgentsOffSmallModels();   // an agent on a too-small model is moved, the owner told once
@@ -380,29 +440,10 @@ async function main(): Promise<void> {
     // Every boot: an ask left claimed by a turn that ended is settled again; one whose reply is still queued waits.
     try {
       const { healStuckClaims } = await import('./work/ask-remediation.js');
-      const { counts } = healStuckClaims();
+      const counts = healStuckClaims();
       if (counts.candidates > 0) logger.warn('Boot: asks left claimed by an ended turn were settled again', counts);
     } catch (err) {
       logger.warn('Boot ask heal failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
-    }
-    // 4b1c. One-shot ask-ledger remediation (a `config` row disarms it). Position is load-bearing: AFTER
-    // the staleness sweep (its handed-back rows are never met by the reboot-swarm guard) and BEFORE the
-    // owed clock armed below (the same boot that hands an ask back serves it).
-    try {
-      const { runArmedAskRemediation } = await import('./work/ask-remediation.js');
-      const remediation = runArmedAskRemediation();
-      if (remediation) {
-        logger.warn(
-          'Boot: ask-ledger remediation ran: '
-          + `stuck-claimed ${remediation.stuckClaimed.candidates} (closed ${remediation.stuckClaimed.closed}, held ${remediation.stuckClaimed.held}, handed back ${remediation.stuckClaimed.reopened}); `
-          + `answered-then-abandoned corrected ${remediation.answeredThenAbandoned.corrected}; `
-          + `compile-pending flags cleared ${remediation.compilePendingOrphans.cleared}/${remediation.compilePendingOrphans.candidates}; `
-          + `chip receipts ${remediation.chipReceipts.candidates} (re-pointed ${remediation.chipReceipts.repointed}, handed back ${remediation.chipReceipts.reopened}, ambiguous ${remediation.chipReceipts.handedUp}). `
-          + `${remediation.reopenedIds.length} ask(s) are owed again and the owed clock serves them.`,
-        );
-      }
-    } catch (err) {
-      logger.warn('Boot ask-ledger remediation failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
     }
   }
 
@@ -598,50 +639,6 @@ async function main(): Promise<void> {
     })();
   }
 
-  // 4j-bis. Mirror the safe-sender lists (all channels) into the contacts store so every trusted sender
-  // resolves by name. Idempotent, additive and fast, so inline (see backfillSafeSenderContacts for the
-  // dropped-flag tradeoff).
-  try {
-    const { backfillSafeSenderContacts } = await import('./services/channel-safe-senders.js');
-    const r = backfillSafeSenderContacts();
-    if (r.created || r.updated) {
-      logger.info('Safe-sender contacts reconcile complete', { created: r.created, updated: r.updated });
-    }
-  } catch (err) {
-    logger.warn('Safe-sender contacts reconcile failed', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-
-  // 4k. Refresh model pricing in the background from providers whose API exposes it (mainly OpenRouter);
-  // prices the API omits keep their stored values.
-  {
-    void (async () => {
-      try {
-        const { syncAllProviderPricing } = await import('./services/pricing-sync.js');
-        await syncAllProviderPricing();
-      } catch (err) {
-        logger.warn('Pricing sync failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    })();
-  }
-
-  // 4l. Refresh Anthropic/OpenAI/DeepSeek pricing from the LiteLLM price index; status persists in config.
-  {
-    void (async () => {
-      try {
-        const { syncLitellmPricing } = await import('./services/litellm-pricing-sync.js');
-        await syncLitellmPricing();
-      } catch (err) {
-        logger.warn('LiteLLM pricing sync failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    })();
-  }
-
   // 4m-0. Close media job rows nobody owns: failed with a reason, never deleted (services/job-orphans.ts).
   // BEFORE the video resume below: only here can no row belong to a process in THIS one. The notice rides
   // along because a closed row cannot announce itself.
@@ -678,19 +675,14 @@ async function main(): Promise<void> {
   });
 
   // 6. Boot is done: hand the already-listening socket its real handler (it answered 503 until now).
-  const { app, injectWebSocket, wss } = createServer();
+  const { app, injectWebSocket, wss: gatewaySockets } = createServer();
+  wss = gatewaySockets;
   appFetch = app.fetch;
   injectWebSocket(server);
   logger.info('Dojo Agent Platform is serving');
 
   // The server is listening: for a self-update boot, arm the ~90s timer that flips the marker to healthy.
   scheduleUpdateHealthConfirm();
-
-  const { removeAbandonedPartFiles } = await import('./gateway/routes/upload.js');
-  const { pruneKeptVersions } = await import('./agent/effects/kept-versions.js');
-  setInterval(() => { removeAbandonedPartFiles(); pruneKeptVersions(); }, 24 * 60 * 60 * 1000);
-  const { runDailyDatabaseUpkeep } = await import('./db/daily-upkeep.js');
-  setInterval(() => { void runDailyDatabaseUpkeep(); }, 24 * 60 * 60 * 1000);
 
   // Warm the reader pool now so no user's first search pays the spawn; best-effort, since a box without
   // worker threads runs searches on the serving thread.
@@ -699,9 +691,7 @@ async function main(): Promise<void> {
   // FTS health check: never boot-blocking, because scheduleFtsHealthCheck returns immediately and touches
   // no database; the repair runs on its own thread and search uses the bounded fallback until it finishes.
   scheduleFtsHealthCheck();
-  removeAbandonedPartFiles(); // Run once on startup
-  pruneKeptVersions();
-  void runDailyDatabaseUpkeep();
+  (await import('./services/daily-work.js')).startDailyWork();
 
   setTimeout(async () => {
     try {
@@ -805,55 +795,11 @@ async function main(): Promise<void> {
     logger.warn('Runtime sweeps failed to start', { error: err instanceof Error ? err.message : String(err) });
   }
 
-  const timeoutInterval = setInterval(() => {
+  timeoutInterval = setInterval(() => {
     try { checkTimeouts(); } catch (err) {
       logger.error('Timeout checker failed', { error: err instanceof Error ? err.message : String(err) });
     }
   }, 30_000);
-
-  let shuttingDown = false;
-  const shutdown = (): void => {
-    // A second SIGTERM/SIGINT must not run the whole sequence again (second close, second closeDb).
-    if (shuttingDown) { logger.info('Shutdown already in progress'); return; }
-    shuttingDown = true;
-    logger.info('Shutting down...');
-    clearInterval(timeoutInterval);
-    // STEP 1: stop the work clocks first: during server.close's wait for connections the reaper and
-    // scheduler would keep waking agents and writing rows. Each stop is idempotent and guarded.
-    stopBackgroundClocks();
-    // STEP 2: stop the worker threads: process.exit() joins a worker and nothing preempts a native sqlite
-    // call, so an FTS rebuild would hang the exit until SIGKILL. stopFtsRepair stops at the next chunk
-    // boundary; both no-op when idle.
-    if (stopFtsRepair()) logger.info('asked the background FTS repair to stop; it will be redone on the next boot');
-    void terminateReaderPool();
-    // Tell the video poll loops (up to thirty minutes, mostly asleep) to stand down BEFORE closeDb, so
-    // none wakes on a closed handle. Rows stay open and the next boot's resume adopts them.
-    import('./services/video-poller-lifetime.js').then(m => m.stopVideoJobPoller()).catch(() => {});
-    import('./services/tunnel.js').then(m => m.stopTunnel()).catch(() => {});
-    import('./voice/stt-service.js').then(m => m.stopWhisperServer()).catch(() => {});   // its child would outlive this process
-    // STEP 3: close the gateway so server.close() can finish: the ws server owns its clients and an
-    // upgraded socket keeps the http server open, which would stall until the supervisor SIGKILLs before
-    // closeDb (gateway/close-servers.ts). `serve()` is always HTTP/1 here, so the cast is sound.
-    // process.exit(0) is reached on EVERY path.
-    void closeServers(server as unknown as HttpServer, wss)
-      .catch((err) => {
-        logger.error('Closing the gateway failed during shutdown', { error: err instanceof Error ? err.message : String(err) });
-      })
-      .then(async () => {
-        try {
-          const { closeDb } = await import('./db/connection.js');
-          closeDb();
-        } catch (err) {
-          logger.error('Closing the database failed during shutdown', { error: err instanceof Error ? err.message : String(err) });
-        }
-        logger.info('Shutdown complete');
-      })
-      .catch(() => {})
-      .finally(() => process.exit(0));
-  };
-
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
 }
 
 main().catch((err) => {

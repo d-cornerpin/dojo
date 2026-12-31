@@ -27,6 +27,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
 import { OWNER_WORDS_MARK } from '../summary-owner-words.js';
 import { generateSummary } from '../summarize.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-standing-instruction';
 const MODEL = 'test-summary-writer';
@@ -55,7 +56,7 @@ describe('the owner’s standing instruction survives any summary', () => {
   it('a model that cites the owner’s row as cmt:#N still yields his words word for word', async () => {
     const seq = storeOwner(INSTRUCTION, 'owner-1');
     script.push({ content: `The owner asked for PDF invoices [cmt:#${seq}].`, stopReason: 'end_turn' });
-    const res = await generateSummary({ content: inputLine(seq, INSTRUCTION), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(inputLine(seq, INSTRUCTION)), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).toContain(`${OWNER_WORDS_MARK}${INSTRUCTION}")`);
@@ -65,7 +66,7 @@ describe('the owner’s standing instruction survives any summary', () => {
   it('a model that cites the owner’s row with the right said:#N yields his words exactly once', async () => {
     const seq = storeOwner(INSTRUCTION, 'owner-1');
     script.push({ content: `The owner asked for PDF invoices [said:#${seq}].`, stopReason: 'end_turn' });
-    const res = await generateSummary({ content: inputLine(seq, INSTRUCTION), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(inputLine(seq, INSTRUCTION)), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).toBe(`The owner asked for PDF invoices [${OWNER_WORDS_MARK}${INSTRUCTION}")].`);
@@ -74,7 +75,7 @@ describe('the owner’s standing instruction survives any summary', () => {
   it('a model that writes no cite at all gets his standing instruction on an added line', async () => {
     const seq = storeOwner(INSTRUCTION, 'owner-1');
     script.push({ content: 'The owner asked for PDF invoices.', stopReason: 'end_turn' });
-    const res = await generateSummary({ content: inputLine(seq, INSTRUCTION), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(inputLine(seq, INSTRUCTION)), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text.split('\n')).toContain(`The owner's standing instruction ${OWNER_WORDS_MARK}${INSTRUCTION}")`);
@@ -92,7 +93,7 @@ describe('the owner’s standing instruction survives any summary', () => {
   it('the owner’s plain small talk the model cites by nothing is not added', async () => {
     const seq = storeOwner('Thanks, that is all for today.', 'owner-1');
     script.push({ content: 'Small talk only; nothing was asked.', stopReason: 'end_turn' });
-    const res = await generateSummary({ content: inputLine(seq, 'Thanks, that is all for today.'), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(inputLine(seq, 'Thanks, that is all for today.')), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).not.toContain(OWNER_WORDS_MARK);
@@ -106,7 +107,7 @@ describe('the owner’s standing instruction survives any summary', () => {
     } as never);
     const seq = seqOf('contact-1');
     script.push({ content: 'A contact asked to be called Sam.', stopReason: 'end_turn' });
-    const res = await generateSummary({ content: `[CONTACT · ${CONTACT} · said:#${seq}] from now on, call me Sam`, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    const res = await generateSummary({ content: longTalk(`[CONTACT · ${CONTACT} · said:#${seq}] from now on, call me Sam`), depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.text).not.toContain(OWNER_WORDS_MARK);

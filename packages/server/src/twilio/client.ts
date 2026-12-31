@@ -6,6 +6,7 @@ import { createLogger } from '../logger.js';
 import { getTwilioCreds } from './auth.js';
 import { formatForPlainTextChannel } from '@dojo/shared';
 import { recordAtDoor, recordedId } from '../agent/v2/outbound.js';
+import { isARecordedSend } from '../receipts/store.js';
 import { recipientKind } from '../services/safe-senders.js';
 
 const logger = createLogger('twilio-client');
@@ -61,9 +62,12 @@ async function twilioPost<T>(path: string, params: Record<string, string>, signa
 
 // ── SMS ──
 
-/** The message Twilio already holds with these words to this number since `since`, undefined when it holds none, null
- *  when the list could not be reached. */
-async function smsSentSince(to: string, from: string, body: string, since: number): Promise<TwilioSmsResponse | null | undefined> {
+/** Whose text a later try looks for, and since when. */
+interface SentLook { agentId: string; ms: number }
+
+/** The message Twilio already holds with these words to this number since then, leaving out one that is another
+ *  recorded send; undefined when it holds none, null when the list could not be reached. */
+async function smsSentSince(to: string, from: string, body: string, since: SentLook): Promise<TwilioSmsResponse | null | undefined> {
   const creds = getTwilioCreds();
   if (!creds) return undefined;
   try {
@@ -73,7 +77,7 @@ async function smsSentSince(to: string, from: string, body: string, since: numbe
     if (!res.ok) return res.status === 429 || res.status >= 500 ? null : undefined;
     const { messages } = await res.json() as { messages?: TwilioSmsResponse[] };
     // Twilio dates to the second, by its own clock: a few seconds of slack.
-    return messages?.find((m) => m.body === body && m.status !== 'failed' && m.status !== 'canceled' && Date.parse(m.date_created) >= since - 5000);
+    return messages?.find((m) => m.body === body && m.status !== 'failed' && m.status !== 'canceled' && Date.parse(m.date_created) >= since.ms - 5000 && !isARecordedSend(since.agentId, m.sid));
   } catch {
     return null;
   }
@@ -162,8 +166,8 @@ export async function sendSms(
   // A retry resumes at the part that failed; splitting is unchanged, so part numbers stay the same.
   fromPart = 0,
   // Set on a later try: the part it resumes at is not posted again when Twilio holds it since this time.
-  since?: number,
-): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number; nextPart?: number; final?: boolean }> {
+  since?: SentLook,
+): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number; nextPart?: number; went?: number[]; final?: boolean }> {
   if (!to.trim() || !body.trim() || !from.trim()) {
     return { ok: false, error: 'to, body, and from are all required.' };
   }
@@ -214,7 +218,9 @@ export async function sendSms(
   }), 'twilio: SMS door crossing', { to: recipientKind(to) });
   if (error !== null) {
     logger.warn('Twilio SMS send failed', { to: recipientKind(to), from, error, status: failedStatus });
-    return { ok: false, error, status: failedStatus, nextPart: failedIndex, final: dropped !== null };
+    // The parts, counted from 1, that Twilio took and did not report as dropped.
+    const went = taken.map((_, i) => fromPart + i + 1).filter((part) => part !== failedIndex + 1);
+    return { ok: false, error, status: failedStatus, nextPart: failedIndex, went, final: dropped !== null };
   }
   // Every part went, so the first part has data.
   logger.info('Twilio SMS sent', { sid: first?.sid, to: recipientKind(to), from, parts: parts.length });

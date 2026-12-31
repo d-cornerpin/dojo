@@ -111,7 +111,7 @@ describe('a hand-in waits while the PM asks', () => {
       expect(r.isError, r.content).toBe(false);
     });
     expect(report, 'every answer is in: the hand-in is the PM\'s again').toContain(TASK);
-    expect(report, 'a card with no request of its requester behind it').not.toContain('The request this was opened for');
+    expect(report, 'a card with no request of its requester behind it').not.toContain('Request receipt');
     for (const words of ['were the March rows included?', 'the export failed', 'Did the March export finish', 'I stopped it', 'Did the owner ask for March', 'The owner wants March included.']) {
       expect(report, 'the review shows the whole exchange').toContain(words);
     }
@@ -173,7 +173,15 @@ describe('a hand-in waits while the PM asks', () => {
     const sent = recordDelivery({ agentId: MAIN, tool: 'dashboard', channel: 'dashboard', outcome: 'delivered', conversationId: 'conv-dash', messageId: 'm-reply', recipientDisplay: 'the owner' });
     endTurnContext(MAIN);
     expect(sent.kind).toBe('applied');
-    expect(await review()).toMatch(/The request this was opened for: answered to the owner at .+ UTC[+-]\d{2}:\d{2} \(delivery .+\)/);
+    const report = await review();
+    expect(report).toContain('A receipt proves delivery');
+    expect(report).toMatch(/Asked for:\n\[EXTERNAL chat message [^\n]*\nMake me a beach packing list\n/);
+    expect(report.indexOf('Asked for:')).toBeLessThan(report.indexOf('Goal:'));
+    expect(report.indexOf('Goal:')).toBeLessThan(report.indexOf('Proof'));
+    expect(report.indexOf('Proof')).toBeGreaterThan(-1);
+    expect(report.indexOf('Request receipt:')).toBeLessThan(report.indexOf('Worker note:'));
+    expect(report.indexOf('Proof')).toBeLessThan(report.indexOf('Worker note:'));
+    expect(report).toMatch(/Request receipt: message to the owner at .+ UTC[+-]\d{2}:\d{2} \(delivery .+\)/);
   });
 
   it('a request stood down unanswered releases its card to the PM', async () => {
@@ -181,6 +189,6 @@ describe('a hand-in waits while the PM asks', () => {
     askIs('blocked');
     const report = await review();
     expect(report).toContain(`[${TASK}]`);
-    expect(report).toContain('The request this was opened for: not answered');
+    expect(report).toContain('Request receipt: none recorded');
   });
 });

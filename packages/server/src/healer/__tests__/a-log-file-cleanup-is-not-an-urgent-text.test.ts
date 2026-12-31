@@ -1,5 +1,5 @@
 // The urgency of a held Healer change comes from the held call itself: a log-file cleanup stays on the
-// dashboard, while a call touching the Dojo's data or naming an agent in error or paused reaches the owner.
+// dashboard, while a call touching the Dojo's data or naming an injured agent reaches the owner.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../../db/connection.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).connectionMock());
@@ -34,9 +34,11 @@ describe('a held Healer call decides its own urgency', () => {
     expect(heldActionSeverity(JSON.stringify({ script: 'sqlite3 ~/.dojo/data/dojo.db "DELETE FROM messages WHERE id = 1"' }))).toBe('critical');
   });
 
-  it('a call naming a paused agent is critical, the same call naming an idle one is not', () => {
+  it('a call naming an agent stopped by a fault is critical; one paused on purpose or idle is not', () => {
     doneDb().prepare("INSERT INTO agents (id, name, status, config) VALUES ('agent-broken', 'broken one', 'paused', '{}')").run();
     const call = JSON.stringify({ argv: ['rm', '-rf', '/Users/example/work/agent-broken/scratch'] });
+    expect(heldActionSeverity(call)).toBe('warning');
+    doneDb().prepare("INSERT INTO error_loop_state (agent_id, kind, at_ms, detail) VALUES ('agent-broken', 'paused', 1, '{}')").run();
     expect(heldActionSeverity(call)).toBe('critical');
     doneDb().prepare("UPDATE agents SET status = 'idle' WHERE id = 'agent-broken'").run();
     expect(heldActionSeverity(call)).toBe('warning');

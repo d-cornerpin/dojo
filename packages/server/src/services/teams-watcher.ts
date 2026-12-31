@@ -1,6 +1,7 @@
 // Teams watcher: polls for new incoming Teams messages and notifies the primary agent every 15 seconds.
+//   - Every agent account with Teams is read in turn, each with its own saved places and health.
 //   - Fetch the chat list with each chat's newest message time, read only chats newer than their saved cursor
-//     (all cursors live in one config row) and filter by timestamp client-side (Graph delta queries are NOT
+//     (one config row per account) and filter by timestamp client-side (Graph delta queries are NOT
 //     supported for chatMessage).
 //   - A chat's member list is fetched when a sender is not in it yet, with no $select: userId lives on the derived
 //     aadUserConversationMember type, not the base conversationMember type.
@@ -21,8 +22,7 @@ import { getAgentRuntime } from '../agent/runtime.js';
 import { msGraphRead } from '../microsoft/client.js';
 import { readAllPages, teamsMessageText } from '../microsoft/graph-pages.js';
 import { teamsInboundContent } from '../tools/inbound-fences.js';
-import { isMicrosoftEnabled, isMicrosoftConnected, getEnabledMsServices } from '../microsoft/auth.js';
-import { getPrimaryMicrosoftAccount } from '../microsoft/accounts.js';
+import { listMicrosoftAccountViews, type MicrosoftAccountView } from '../microsoft/auth.js';
 import { type WatcherStatus, type RecentNotification, pushRecent, maybeAlertOnFailure, maybeAlertOnRecovery, normalizeError, watcherFailingOnRecord } from './watcher-status.js';
 
 const logger = createLogger('teams-watcher');
@@ -45,45 +45,53 @@ const status: WatcherStatus = {
   lastNotifiedAt: null,
   recentNotifications: [],
 };
-let alreadyAlerted = false;
-let notificationsSinceFailureAlert = 0;
+
+/** The agent's accounts, the first one first. */
+const agentAccounts = (): MicrosoftAccountView[] => listMicrosoftAccountViews().filter((a) => a.kind === 'agent');
+// A personal Microsoft account has no Teams.
+const hasTeams = (a: MicrosoftAccountView): boolean => a.services.teams && a.accountType !== 'msa';
 
 export function getTeamsWatcherStatus(): WatcherStatus {
-  status.enabled = isMicrosoftEnabled() && getEnabledMsServices().teams;
-  status.connected = isMicrosoftConnected();
+  const accounts = agentAccounts();
+  status.enabled = accounts.some((a) => a.enabled && hasTeams(a));
+  status.connected = accounts.some((a) => a.connected);
   status.running = pollTimer !== null;
   return { ...status, recentNotifications: [...status.recentNotifications] };
 }
 
-function recordPollSuccess(): void {
-  status.lastPollAt = new Date().toISOString();
-  status.lastPollOk = true;
-  status.lastPollError = null;
-  status.consecutiveFailures = 0;
-  status.firstFailureAt = null;
-  if (alreadyAlerted || watcherFailingOnRecord('teams')) {
-    logger.info('Teams watcher recovered: sending recovery alert');
-    alreadyAlerted = maybeAlertOnRecovery({
-      name: 'teams', alreadyAlerted, totalNotificationsSinceFailure: notificationsSinceFailureAlert,
+function recordPollSuccess(account: MicrosoftAccountView, w: Watched): void {
+  Object.assign(w, { error: null, consecutiveFailures: 0, firstFailureAt: null });
+  if (w.alreadyAlerted || watcherFailingOnRecord('teams', w.card)) {
+    logger.info('Teams watcher recovered: sending recovery alert', { accountId: account.id });
+    w.alreadyAlerted = maybeAlertOnRecovery({
+      name: 'teams', accountId: w.card, accountEmail: account.email, alreadyAlerted: w.alreadyAlerted, totalNotificationsSinceFailure: w.notificationsSinceFailureAlert,
     });
-    notificationsSinceFailureAlert = 0;
+    w.notificationsSinceFailureAlert = 0;
   }
 }
 
-function recordPollFailure(rawMsg: string): void {
-  const msg = normalizeError(rawMsg);
-  const nowIso = new Date().toISOString();
-  status.lastPollAt = nowIso;
-  status.lastPollOk = false;
-  status.lastPollError = msg;
-  status.consecutiveFailures++;
-  if (!status.firstFailureAt) status.firstFailureAt = nowIso;
-  alreadyAlerted = maybeAlertOnFailure({
+function recordPollFailure(account: MicrosoftAccountView, w: Watched, rawMsg: string): void {
+  w.error = normalizeError(rawMsg);
+  w.consecutiveFailures++;
+  w.firstFailureAt ??= new Date().toISOString();
+  w.alreadyAlerted = maybeAlertOnFailure({
     name: 'teams',
-    consecutiveFailures: status.consecutiveFailures,
-    firstFailureAt: status.firstFailureAt,
-    alreadyAlerted,
+    accountId: w.card,
+    accountEmail: account.email,
+    consecutiveFailures: w.consecutiveFailures,
+    firstFailureAt: w.firstFailureAt,
+    alreadyAlerted: w.alreadyAlerted,
   });
+}
+
+/** The one health shown: failed when any account failed, and with more than one account it says which. */
+function showRound(round: Array<{ account: MicrosoftAccountView; w: Watched }>): void {
+  const failing = round.filter((r) => r.w.error !== null);
+  status.lastPollAt = new Date().toISOString();
+  status.lastPollOk = failing.length === 0;
+  status.lastPollError = failing.map((r) => (round.length > 1 ? `${r.account.email}: ${r.w.error}` : r.w.error)).join('; ') || null;
+  status.consecutiveFailures = Math.max(...round.map((r) => r.w.consecutiveFailures));
+  status.firstFailureAt = round.flatMap((r) => r.w.firstFailureAt ?? []).sort()[0] ?? null;
 }
 
 function recordPollSkip(reason: string): void {
@@ -94,24 +102,37 @@ function recordPollSkip(reason: string): void {
 
 function recordNotification(n: RecentNotification): void {
   status.totalNotifications++;
-  if (alreadyAlerted) notificationsSinceFailureAlert++;
   status.lastNotifiedAt = n.at;
   status.recentNotifications = pushRecent(status.recentNotifications, n);
 }
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let polling = false;   // one poll at a time: a slow one is not joined by the next tick
-let ownUserId: string | null = null;
+let lastRoundAt = new Date().toISOString();
 
 // One saved time per chat (its newest message handled) and the start of the last poll that read every moved chat,
-// the baseline for a chat not seen yet. Kept in one config row, so a message sent while the Dojo restarts is read after it.
+// the baseline for a chat not seen yet. Kept in a config row, so a message sent while the Dojo restarts is read after it.
 const CURSORS_KEY = 'teams_chat_cursors';
 interface TeamsCursors { since: string; chats: Record<string, string> }
-let cursors: TeamsCursors = { since: new Date(0).toISOString(), chats: {} };
 
-function loadCursors(): TeamsCursors | null {
+// What is kept for each watched account. The agent's first account has the unsuffixed saved-place row and the card
+// name `teams`; every other account's carry its id.
+interface Watched {
+  key: string;
+  card: string;
+  ownUserId: string | null;
+  cursors: TeamsCursors;
+  error: string | null;
+  consecutiveFailures: number;
+  firstFailureAt: string | null;
+  alreadyAlerted: boolean;
+  notificationsSinceFailureAlert: number;
+}
+const watched = new Map<string, Watched>();
+
+function loadCursors(key: string): TeamsCursors | null {
   try {
-    const row = getDb().prepare('SELECT value FROM config WHERE key = ?').get(CURSORS_KEY) as { value: string } | undefined;
+    const row = getDb().prepare('SELECT value FROM config WHERE key = ?').get(key) as { value: string } | undefined;
     const c = row ? JSON.parse(row.value) as Partial<TeamsCursors> : null;
     return c && typeof c.since === 'string' && c.chats && typeof c.chats === 'object' ? { since: c.since, chats: c.chats } : null;
   } catch { return null; }
@@ -123,15 +144,13 @@ const userEmails = new Map<string, string>();
 const POLL_INTERVAL_MS = 15_000;
 const TEAMS_BODY_MAX = 4_000;   // a longer message is cut here and says so
 
-// ── Own user ID (cached) ──
+// ── Own user ID ──
 
 async function getOwnUserId(accountId: string): Promise<string | null> {
-  if (ownUserId) return ownUserId;
   const result = await msGraphRead('me?$select=id', 'system', 'Teams Watcher', 'teams_watcher_me', {}, accountId);
   if (!result.ok) return null;
   const me = result.data as { id?: string };
-  ownUserId = me?.id ?? null;
-  return ownUserId;
+  return me?.id ?? null;
 }
 
 // ── Fetch chat members to build userId → email map ──
@@ -182,37 +201,101 @@ async function readChatSince(chatId: string, lastSeenAt: string, accountId: stri
 
 async function pollForNewMessages(): Promise<void> {
   status.totalPolls++;
-  // A disconnect leaves the card with no mailbox, and Teams switched off is not a gap to answer later: both drop the
-  // saved places, so the next read starts from now.
-  const teamsOn = getEnabledMsServices().teams;
-  if (!teamsOn || (!isMicrosoftConnected() && !getPrimaryMicrosoftAccount('agent')?.email)) {
-    cursors = { since: new Date().toISOString(), chats: {} };
-    getDb().prepare('DELETE FROM config WHERE key = ?').run(CURSORS_KEY);
-  }
-  if (!isMicrosoftEnabled() || !isMicrosoftConnected()) {
-    recordPollSkip(!isMicrosoftEnabled() ? 'Microsoft integration disabled in Settings' : 'Microsoft not connected, re-auth in Settings');
-    return;
-  }
-
-  if (!teamsOn) {
-    recordPollSkip('Teams service disabled in Settings → Channels (the Microsoft cards)');
-    return;
-  }
-
-  // The watched account is the agent's first Microsoft account, the one the checks above read.
-  const accountId = getPrimaryMicrosoftAccount('agent')?.id;
-  if (!accountId) {
-    recordPollSkip('Microsoft not connected. Sign in again in Settings → Channels (the Microsoft cards).');
-    return;
-  }
-
-  try {
-    const myId = await getOwnUserId(accountId);
-    if (!myId) {
-      logger.warn('Teams watcher: could not determine own user ID, skipping poll');
-      recordPollFailure('Could not determine own user ID');
-      return;
+  const previousRoundAt = lastRoundAt;
+  lastRoundAt = new Date().toISOString();
+  const accounts = agentAccounts();
+  const round: Array<{ account: MicrosoftAccountView; w: Watched }> = [];
+  for (const [i, account] of accounts.entries()) {
+    const key = i === 0 ? CURSORS_KEY : `${CURSORS_KEY}_${account.id}`;
+    // A disconnect leaves no mailbox, and Teams switched off is not a gap to answer later: both drop the saved
+    // places, so the next read starts from now.
+    if (!account.services.teams || (!account.connected && !account.email)) {
+      watched.delete(account.id);
+      getDb().prepare('DELETE FROM config WHERE key = ?').run(key);
+      continue;
     }
+    if (!hasTeams(account)) continue;
+    let w = watched.get(account.id);
+    if (!w) {
+      w = {
+        key, card: i === 0 ? 'teams' : account.id, ownUserId: null,
+        cursors: loadCursors(key) ?? { since: previousRoundAt, chats: {} },
+        error: null, consecutiveFailures: 0, firstFailureAt: null, alreadyAlerted: false, notificationsSinceFailureAlert: 0,
+      };
+      watched.set(account.id, w);
+    }
+    if (account.enabled && account.connected) round.push({ account, w });
+  }
+  if (round.length === 0) {
+    recordPollSkip(!accounts.some((a) => a.enabled) ? 'Microsoft integration disabled in Settings'
+      : !accounts.some((a) => a.connected) ? 'Microsoft not connected, re-auth in Settings'
+      : 'Teams service disabled in Settings → Channels (the Microsoft cards)');
+    return;
+  }
+
+  // Every account's own id is known before any chat is read: in a chat two of them are in, what one of them said is
+  // the agent's own message to the other. The id is on the account's record from its sign-in, so a signed-out account's
+  // is known too; only an account without one is asked.
+  const myIds = new Set(accounts.flatMap((a) => (a.email && a.graphUserId) || []));
+  for (const { account, w } of round) {
+    try {
+      w.ownUserId = account.graphUserId ?? w.ownUserId ?? await getOwnUserId(account.id);
+    } catch (err) {
+      logger.warn('Teams watcher: own user ID lookup failed', { accountId: account.id, error: err instanceof Error ? err.message : String(err) });
+    }
+    if (w.ownUserId) myIds.add(w.ownUserId);
+    else {
+      logger.warn('Teams watcher: could not determine own user ID, skipping the account', { accountId: account.id });
+      recordPollFailure(account, w, 'Could not determine own user ID');
+    }
+  }
+
+  const notifiedKey = 'teams_notified_ids';
+  let notifiedIds: Set<string>;
+  try {
+    const row = getDb().prepare('SELECT value FROM config WHERE key = ?').get(notifiedKey) as { value: string } | undefined;
+    notifiedIds = new Set(row?.value ? JSON.parse(row.value) : []);
+  } catch {
+    notifiedIds = new Set();
+  }
+
+  let totalNewCount = 0;
+  let wakeCount = 0;
+  for (const { account, w } of round) {
+    if (!w.ownUserId) continue;
+    const got = await pollAccount(account, w, myIds, notifiedIds);
+    totalNewCount += got.stored;
+    wakeCount += got.woken;
+  }
+
+  if (totalNewCount > 0) {
+    // Persist notified IDs (last 200)
+    const recentIds = [...notifiedIds].slice(-200);
+    setConfigValue(notifiedKey, JSON.stringify(recentIds));
+  }
+
+  // Wake the agent once for the new messages from him or approved senders; the rest wait for its next turn.
+  if (wakeCount > 0) {
+    const summary = wakeCount === 1
+      ? '[SOURCE: TEAMS MESSAGE] New Teams message. Details above: act on it as the framing there indicates.'
+      : `[SOURCE: TEAMS MESSAGE] ${wakeCount} new Teams messages. Details above: act on each as the framing there indicates.`;
+    getAgentRuntime().handleMessage(getPrimaryAgentId(), summary).catch(err => {
+      logger.error('Failed to trigger runtime for Teams notification', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }
+
+  showRound(round);
+}
+
+/** One account's chats: stores what is new and returns how many messages were stored and how many of them wake. */
+async function pollAccount(account: MicrosoftAccountView, w: Watched, myIds: Set<string>, notifiedIds: Set<string>): Promise<{ stored: number; woken: number }> {
+  const accountId = account.id;
+  const cursors = w.cursors;
+  let totalNewCount = 0;
+  let wakeCount = 0;
+  try {
     const pollStartIso = new Date().toISOString();
 
     // Step 1: Get the chats, newest activity first, each with the time of its newest message, page by page until one
@@ -223,25 +306,12 @@ async function pollForNewMessages(): Promise<void> {
       (got) => got.some((c) => !!c.lastMessagePreview?.createdDateTime && c.lastMessagePreview.createdDateTime <= cursors.since),
     );
     if (!chats.ok) {
-      logger.warn('Teams watcher: chat list error', { error: chats.error });
-      recordPollFailure(chats.error);
-      return;
+      logger.warn('Teams watcher: chat list error', { accountId: account.id, error: chats.error });
+      recordPollFailure(account, w, chats.error);
+      return { stored: 0, woken: 0 };
     }
 
-    const db = getDb();
     const primaryId = getPrimaryAgentId();
-
-    const notifiedKey = 'teams_notified_ids';
-    let notifiedIds: Set<string>;
-    try {
-      const row = db.prepare('SELECT value FROM config WHERE key = ?').get(notifiedKey) as { value: string } | undefined;
-      notifiedIds = new Set(row?.value ? JSON.parse(row.value) : []);
-    } catch {
-      notifiedIds = new Set();
-    }
-
-    let totalNewCount = 0;
-    let wakeCount = 0;
 
     // Only chats whose newest message is newer than what was handled are read; a chat with no preview is read.
     const moved = chats.value.filter((chat) => {
@@ -271,7 +341,7 @@ async function pollForNewMessages(): Promise<void> {
       let newestMessageAt = lastSeenAt;
 
       for (const msg of read.messages) {
-        if (msg.from?.user?.id === myId) continue;                // own message
+        if (myIds.has(msg.from?.user?.id ?? '')) continue;        // own message
         if (msg.messageType && msg.messageType !== 'message') continue; // system events
         if (notifiedIds.has(msg.id)) continue;                    // deduplicate
 
@@ -293,7 +363,7 @@ async function pollForNewMessages(): Promise<void> {
 
         // The owner and the people on the Teams approved list wake the agent; anyone else waits for its next turn.
         const wakes = senderWakes('teams', null, senderEmail ?? '');
-        const content = teamsInboundContent({ senderEmail, senderName, chatTopic: chat.topic ?? null, chatType: chat.chatType, time: msg.createdDateTime, body, chatId: chat.id, replyInGroup: wakes && chat.chatType !== 'oneOnOne' });
+        const content = teamsInboundContent({ senderEmail, senderName, chatTopic: chat.topic ?? null, chatType: chat.chatType, time: msg.createdDateTime, body, chatId: chat.id, account: account.email, replyInGroup: wakes && chat.chatType !== 'oneOnOne' });
 
         const msgId = uuidv4();
         // Conversation identity is the Teams chat id.
@@ -319,10 +389,11 @@ async function pollForNewMessages(): Promise<void> {
           chatId: chat.id,
           chatType: (isDm ? 'dm' : 'group') as 'dm' | 'group',
           recipientAddress: senderEmail ?? undefined,
+          teamsAccount: account.email ?? undefined,   // the reply leaves from the account the message came to
         };
         // Channel, sender and the group/DM auth verdict are stamped in the write from this watcher's own meta,
         // never re-derived; `insertInboundMessageIfAbsent` keeps the external_message_id de-duplication.
-        insertInboundMessageIfAbsent({
+        const stored = insertInboundMessageIfAbsent({
           id: msgId,
           agentId: primaryId,
           role: 'user',
@@ -333,6 +404,7 @@ async function pollForNewMessages(): Promise<void> {
           senderId: inboundMetaObj.sender,
           authorized: inboundMetaObj.authorized,
         });
+        if (stored === null) continue;   // already stored: another account is in this chat too
         recordInboundMeta(msgId, inboundMetaObj);
 
         broadcast({
@@ -360,6 +432,7 @@ async function pollForNewMessages(): Promise<void> {
         notifiedIds.add(msg.id);
         totalNewCount++;
         if (wakes) wakeCount++;
+        if (w.alreadyAlerted) w.notificationsSinceFailureAlert++;
         recordNotification({
           at: new Date().toISOString(),
           from: senderLabel,
@@ -378,36 +451,19 @@ async function pollForNewMessages(): Promise<void> {
       cursors.chats[chat.id] = previewAt && previewAt > newestMessageAt ? previewAt : newestMessageAt;
     }
 
-    if (totalNewCount > 0) {
-      // Persist notified IDs (last 200)
-      const recentIds = [...notifiedIds].slice(-200);
-      setConfigValue(notifiedKey, JSON.stringify(recentIds));
-    }
-
-    // Wake the agent once for the new messages from him or approved senders; the rest wait for its next turn.
-    if (wakeCount > 0) {
-      const summary = wakeCount === 1
-        ? '[SOURCE: TEAMS MESSAGE] New Teams message. Details above: act on it as the framing there indicates.'
-        : `[SOURCE: TEAMS MESSAGE] ${wakeCount} new Teams messages. Details above: act on each as the framing there indicates.`;
-      getAgentRuntime().handleMessage(primaryId, summary).catch(err => {
-        logger.error('Failed to trigger runtime for Teams notification', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-    }
-
     // The start point waits while a moved chat is unread: the chat list is read only back to it.
     if (unread === 0) cursors.since = pollStartIso;
-    setConfigValue(CURSORS_KEY, JSON.stringify(cursors));
+    setConfigValue(w.key, JSON.stringify(cursors));
 
     // One unreadable chat is only logged; when none could be read, no Teams message is arriving.
-    if (unread > 0 && unread === moved.length) recordPollFailure(readError);
-    else recordPollSuccess();
+    if (unread > 0 && unread === moved.length) recordPollFailure(account, w, readError);
+    else recordPollSuccess(account, w);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Teams poll cycle failed', { error: msg });
-    recordPollFailure(msg);
+    logger.error('Teams poll cycle failed', { accountId: account.id, error: msg });
+    recordPollFailure(account, w, msg);
   }
+  return { stored: totalNewCount, woken: wakeCount };
 }
 
 // ── Start / Stop ──
@@ -418,8 +474,9 @@ export function startTeamsWatcher(): void {
     return;
   }
 
-  cursors = loadCursors() ?? { since: new Date().toISOString(), chats: {} };
-  logger.info('Starting Teams watcher', { pollInterval: POLL_INTERVAL_MS, since: cursors.since });
+  lastRoundAt = new Date().toISOString();
+  watched.clear();   // every saved place is read again from its row
+  logger.info('Starting Teams watcher', { pollInterval: POLL_INTERVAL_MS });
 
   // The timer always runs: each poll skips while Teams is off or disconnected, so a later switch or repair is watched.
   // The first poll is the first tick, staggered behind the Outlook watcher's 10s delay.
@@ -438,7 +495,7 @@ export function stopTeamsWatcher(): void {
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
-    ownUserId = null;
+    watched.clear();
     userEmails.clear();
     logger.info('Teams watcher stopped');
   }

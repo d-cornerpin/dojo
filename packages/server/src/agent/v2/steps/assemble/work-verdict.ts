@@ -2,7 +2,6 @@
 // The pause side at turn end reads it.
 
 import { getDb } from '../../../../db/connection.js';
-import { isDreamerAgent, isHealerAgent, isPMAgent } from '../../../../config/platform.js';
 import type { TurnContext } from '../../../turn-context.js';
 import { createLogger } from '../../../../logger.js';
 import { inboundIsWork } from '../../classifiers/inbound-routing.js';
@@ -23,8 +22,7 @@ export async function recordWorkVerdict(input: WorkVerdictInput): Promise<void> 
   const { agentId, loopCount, turnCtx, lastUserMessageContent, personSaid } = input;
 
   // Engine classifies rather than trusting prompt instructions: first loop with a real user message.
-  // PM/Healer/Dreamer skip: their engine-synthetic rows are not user asks; the Healer has no tracker tools.
-  if (loopCount === 1 && lastUserMessageContent && !isPMAgent(agentId) && !isHealerAgent(agentId) && !isDreamerAgent(agentId)) {
+  if (loopCount === 1 && lastUserMessageContent) {
     try {
       const db = getDb();
       // Skip a creation prompt: it is byte-identical to a system row (the bootstrap twin).

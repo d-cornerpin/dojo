@@ -2,10 +2,11 @@
 // is set aside: `num-ctx-calculator.ts` never sizes another local model into it and `agent/local-model-fit.ts`
 // never offers it to an agent model.
 
+import os from 'node:os';
 import { getDb } from '../db/connection.js';
 import { fetchModelArchInfo } from './num-ctx-calculator.js';
 import { kvBytesPerTokenOf } from './kv-bytes.js';
-import { STANDARD_WRITER_MODEL, STANDARD_DECISION_MODEL, standardModelRowId } from './local-standard.js';
+import { STANDARD_FLOOR_BYTES, STANDARD_WRITER_MODEL, STANDARD_DECISION_MODEL, standardModelRowId } from './local-standard.js';
 import { utilityDial, utilityNumCtx, utilityOutputCap, MIN_UTILITY_NUM_CTX } from '../agent/utility-dial.js';
 import { CHARS_PER_TOKEN } from '../memory/budget.js';
 import { MEASURED_CHARS_PER_TOKEN } from './token-density.js';
@@ -45,9 +46,17 @@ export function writerAssignedSummaries(): boolean {
     && !!db.prepare("SELECT 1 FROM agents WHERE (model_id IS NULL OR model_id IN ('', 'auto', '__auto__')) AND status != 'terminated' LIMIT 1").get();
 }
 
+/** How long the writer stays after a job: 30 minutes, or 5 on a small Mac while no agent may answer with it. */
+export function writerKeepAlive(assigned = writerAssignedSummaries()): `${number}m` {
+  return assigned || os.totalmem() > STANDARD_FLOOR_BYTES ? `${LONG_REST_MINUTES}m` : '5m';
+}
+export const LONG_REST_MINUTES = 30;
+/** The decision model stays for ever where there is room; on a small Mac it rests. */
+export const decisionKeepAlive = (): -1 | `${number}m` => os.totalmem() > STANDARD_FLOOR_BYTES ? -1 : `${LONG_REST_MINUTES}m`;
+
 /** The writer's reserved room in tokens: the summary window if summaries are assigned to it, else the smallest. */
-export async function writerReservedWindowTokens(configuredNumCtx: number | null): Promise<number> {
-  return writerAssignedSummaries() ? writerJobWindowTokens(configuredNumCtx) : MIN_UTILITY_NUM_CTX;
+export async function writerReservedWindowTokens(configuredNumCtx: number | null, assigned = writerAssignedSummaries()): Promise<number> {
+  return assigned ? writerJobWindowTokens(configuredNumCtx) : MIN_UTILITY_NUM_CTX;
 }
 
 export async function writerWorkingBytes(baseUrl: string): Promise<number> {

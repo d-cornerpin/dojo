@@ -18,8 +18,9 @@ import { broadcastTaskSettled } from '../../tracker/schema.js';
 import { deleteEntry } from '../../vault/store.js';
 import { findUnreadArchiveMessages, removeArchiveMessage } from '../../vault/archive-store.js';
 import { archiveNewMessagesHolding } from '../../vault/archive.js';
-import { routeFailure } from './route-failure.js';
+import { routeFailure, noteRouteFailure } from './route-failure.js';
 import type { SearchResultsResponse, SummaryDetail } from '@dojo/shared';
+import { PlainError } from '../../plain-error.js';
 
 const logger = createLogger('memory-routes');
 export const memoryRouter = new Hono();
@@ -73,9 +74,7 @@ memoryRouter.get('/:agentId/dag', (c) => {
 
     return c.json({ ok: true, data: { summaries, links } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to fetch DAG', { agentId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The memory could not be loaded. Reload the page.' });
   }
 });
 
@@ -96,9 +95,7 @@ memoryRouter.get('/:agentId/summary/:summaryId', (c) => {
 
     return c.json({ ok: true, data: summaryDetail(summary) });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to fetch summary detail', { summaryId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'That memory note could not be loaded. Reload the page.' });
   }
 });
 
@@ -120,9 +117,7 @@ memoryRouter.delete('/:agentId/summary/:summaryId', (c) => {
     purgeSummary(summaryId);
     return c.json({ ok: true, data: { deleted: summaryId } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to delete summary', { summaryId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'That memory note was not deleted. Try again.' });
   }
 });
 
@@ -149,9 +144,7 @@ memoryRouter.put('/:agentId/summary/:summaryId', async (c) => {
     editSummary(summary, body.content);
     return c.json({ ok: true, data: summaryDetail(getSummary(summaryId)!) });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to update summary', { summaryId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The memory note was not saved. Try again.' });
   }
 });
 
@@ -175,9 +168,7 @@ memoryRouter.get('/:agentId/search', async (c) => {
 
     return c.json({ ok: true, data });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Memory search failed', { agentId, queryChars: q.length, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The search did not work. Try again.' });
   }
 });
 
@@ -210,9 +201,7 @@ memoryRouter.get('/:agentId/briefing', (c) => {
 
     return c.json({ ok: true, data: briefing });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to fetch briefing', { agentId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The briefing could not be loaded. Reload the page.' });
   }
 });
 
@@ -242,9 +231,7 @@ memoryRouter.put('/:agentId/briefing', async (c) => {
     updateBriefing(agentId, body.content);
     return c.json({ ok: true, data: { updated: true } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to update briefing', { agentId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The briefing was not saved. Try again.' });
   }
 });
 
@@ -276,9 +263,7 @@ memoryRouter.post('/:agentId/briefing/regenerate', async (c) => {
 
     return c.json({ ok: true, data: briefing });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to regenerate briefing', { agentId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'A new briefing could not be written. Check the model in Settings, then try again.' });
   }
 });
 
@@ -306,9 +291,7 @@ memoryRouter.post('/:agentId/compact', async (c) => {
       data: { leafSummariesCreated: result.leafCreated },
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Manual compaction failed', { agentId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The memory could not be shortened just now. Check the model in Settings, then try again.' });
   }
 });
 
@@ -319,7 +302,7 @@ memoryRouter.get('/embeddings/status', (c) => {
   try {
     return c.json({ ok: true, data: getEmbeddingStatus() });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The memory status could not be loaded. Reload the page.' });
   }
 });
 
@@ -339,7 +322,7 @@ memoryRouter.get('/vector-search', async (c) => {
     });
     return c.json({ ok: true, data: results });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The search did not work. Try again.' });
   }
 });
 
@@ -520,7 +503,7 @@ memoryRouter.post('/forensic-purge', async (c) => {
   const held = items.map(item => stillHolds(item.kind, item.id, like));
   for (const [i, item] of items.entries()) {
     try {
-      if (!held[i]) throw new Error('changed since the search');
+      if (!held[i]) throw new PlainError('changed since the search');
       switch (item.kind) {
         case 'vault':
           deleteEntry(item.id);
@@ -552,7 +535,7 @@ memoryRouter.post('/forensic-purge', async (c) => {
           // The hit id joins the archive id and the message id with one colon.
           const sep = item.id.indexOf(':');
           if (!removeArchiveMessage(item.id.slice(0, sep), item.id.slice(sep + 1))) {
-            throw new Error('already read or gone');
+            throw new PlainError('already read or gone');
           }
           break;
         }
@@ -566,8 +549,9 @@ memoryRouter.post('/forensic-purge', async (c) => {
         kind: item.kind,
         id: item.id,
         deleted: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: err instanceof PlainError ? err.message : 'This one could not be deleted. Try again.',
       });
+      noteRouteFailure(c, logger, err);
     }
   }
 

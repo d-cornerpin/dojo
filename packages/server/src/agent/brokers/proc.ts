@@ -15,7 +15,7 @@ import {
   privilegedInnerCommands,
 } from './sudo-policy.js';
 import { SUDO_UNPLACEABLE_REASON } from './sudo-copy.js';
-import { SHELL_INTERPRETERS, execSimpleCommands, withoutDataBodies } from '../exec-grammar.js';
+import { ASSIGNMENT_RE, SHELL_INTERPRETERS, commandWords, execSimpleCommands, withoutDataBodies } from '../exec-grammar.js';
 import {
   evaluateRules, matchCommandPattern, matchCommandDenyPattern, type Grant,
 } from './grants.js';
@@ -25,8 +25,7 @@ import { allow, deny, type Verdict } from './types.js';
 /** Hard-coded, NOT a grant rule: the floor for every agent but the main one, read inside sudo too. */
 const GLOBAL_EXEC_DENY: readonly string[] = ['rm -rf /', 'rm -rf ~', 'chmod 777 *'];
 
-/** The same line with its PROGRAM spelled as a basename: an absolute path is the same program, so
- *  the deny asks both spellings. Only DENY normalises; a wider allow is the owner's capability call. */
+/** The same line with its PROGRAM spelled as a basename: an absolute path is the same program. */
 function basenameNormalized(trimmed: string): string | null {
   const firstSpace = trimmed.search(/\s/);
   const head = firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace);
@@ -34,6 +33,16 @@ function basenameNormalized(trimmed: string): string | null {
   const base = path.basename(head);
   if (!base || base === head) return null;
   return base + (firstSpace === -1 ? '' : trimmed.slice(firstSpace));
+}
+
+/** A line as a command list names it: without its leading settings, a program at a full location by its name. */
+function asListed(line: string): string {
+  let rest = line;
+  for (const word of commandWords(line)) {
+    if (!ASSIGNMENT_RE.test(word)) break;
+    rest = rest.slice(word.length).trimStart();
+  }
+  return (path.isAbsolute(rest) && basenameNormalized(rest)) || rest;
 }
 
 /** Deny over ONE spelling. */
@@ -112,6 +121,8 @@ function authorizeOneCommand(grant: Grant, command: string, kind: 'proc' | 'shel
       : (lexable || pattern === '*') && matchCommandPattern(pattern, trimmed, baseCommand));
 
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
+  const listed = verdict.decided ? trimmed : asListed(trimmed);
+  if (listed !== trimmed) return authorizeOneCommand(grant, listed, kind, runs);
   if (verdict.decided && !verdict.allowed) {
     const prefix = verdict.pattern.endsWith(' *') ? verdict.pattern.slice(0, -2) : null;
     return deny(

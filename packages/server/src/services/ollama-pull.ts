@@ -27,7 +27,7 @@ export interface PullProgress {
 
 export type PullOutcome =
   | { ok: true; status: string }
-  | { ok: false; error: string; httpError?: boolean; stalled?: boolean };
+  | { ok: false; error: string; httpError?: boolean };
 
 /**
  * Pull `model` from the Ollama at `baseUrl`, reporting cumulative progress across every layer.
@@ -119,7 +119,7 @@ export async function pullOllamaModel(
     if (bound) {
       const error = OLLAMA_PULL_CUT[bound];
       report({ model, status: 'error', completed: 0, total: 0, layers: 0, error });
-      return { ok: false, error, stalled: true };
+      return { ok: false, error };
     }
     throw err;
   } finally {

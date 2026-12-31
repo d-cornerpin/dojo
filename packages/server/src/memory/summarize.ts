@@ -12,6 +12,7 @@ import { noteSummaryCallFailed } from '../agent/failed-call.js';
 import { summaryConversationLabel, LabelFacts } from './summary-subject.js';
 import { renderInstant } from './message-stamp.js';
 import { writeWhole } from './summary-whole.js';
+import { KEPT_AS_WRITTEN_TOKENS } from './summary-target.js';
 import { modelCharsPerToken } from '../services/token-density.js';
 import type { Summary } from './dag.js';
 
@@ -178,11 +179,17 @@ function unusableOutput(text: string, abortSignal?: AbortSignal): string | null 
   return null;
 }
 
-/** The one door: every summary call's outcome is settled against its writer (`writer.ts`); each owed line of a
+/** What a first-level input at or under `KEPT_AS_WRITTEN_TOKENS` is kept as: itself, secrets blanked. Null for a larger one. */
+export const keptAsWritten = (content: string, agentId: string): string | null =>
+  estimateTokens(content) <= KEPT_AS_WRITTEN_TOKENS ? redactText(content, [agentId]) : null;
+
+/** The one door. A small first-level input is kept as written (`keptAsWritten`) and no writer is asked. Else every summary call's outcome is settled against its writer (`writer.ts`); each owed line of a
  *  written summary then carries its work state from the spine (`summary-obligations.ts`), each relative date its
  *  input's real day (`summary-dates.ts`); and the finished text is redacted here, so no secret, in the model's
  *  words or the owner's pasted ones, ever reaches a stored summary. */
 export async function generateSummary(params: Parameters<typeof writeSummary>[0]): Promise<SummaryResult> {
+  const kept = params.depth === 0 ? keptAsWritten(params.content, params.agentId) : null;
+  if (kept !== null) return { ok: true, text: kept, tokenCount: estimateTokens(kept) };
   const r = settleSummaryCall(await writeSummary(params), params.agentId, params.modelId, params.abortSignal);
   if (!r.ok) return r;
   const pasted = settleSummaryDates(pasteOwnerWords(await annotateSummaryObligations(r.text, params.agentId), params.content, params.agentId, params.depth === 0), params.content);

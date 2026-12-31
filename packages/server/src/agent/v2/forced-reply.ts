@@ -1,12 +1,14 @@
-import { openRequest } from '../browser/handoff.js';
+import { macRequests, openRequest, returnedHand } from '../browser/handoff.js';
 import { broadcast } from '../../gateway/ws.js';
 import { owedAtTurnEnd } from '../../work/ask-settlement.js';
 import { DELIVERABLE_OWING_TASK_KINDS } from '../../work/deliverable-declaration.js';
 import type { TurnContext } from '../turn-context.js';
 import { turnDeliveredToPerson } from './answered-edge.js';
 import { inboundAsksNothing } from './classifiers/inbound-routing.js';
-import { heardBeside, personShownALineThisTurn, startLineHeard } from './person-shown-this-turn.js';
+import { quoteOf } from './steps/post-call-classify/closeout-floors.js';
+import { answerHeardSince, heardBeside, personShownALineThisTurn, startLineHeard } from './person-shown-this-turn.js';
 import { persistEngineSteer } from './engine-steer.js';
+import { mayHold } from './steer-queue.js';
 import { turnParkedTheJob } from './engine-exit.js';
 import { advance } from './state.js';
 import { userWords } from './turn-address.js';
@@ -26,47 +28,56 @@ export const onLiveCall = (latestUserSource: string | null, inboundChannel: stri
 
 interface AskAt { agentId: string; turnNumber: number; latestUserSource: string | null; counterpartyIsAgentSender: boolean }
 
-/** The start line that is all the person has; null when there is none, or a reply was written and held after it. */
-const lineAlone = (turnCtx: TurnContext, p: AskAt): string | null => (turnCtx.state?.replyHeld ? null : startLineHeard(p.agentId, p.turnNumber));
+/** The line that is all the person has: the start line, else the answer they were given since they wrote, unless an event
+ *  or another agent started this turn, words of it still wait to go or its silence needs no question. Null: none, or a reply is held. */
+function lineAlone(turnCtx: TurnContext, p: AskAt): string | null {
+  if (turnCtx.state?.replyHeld) return null;
+  const start = startLineHeard(p.agentId, p.turnNumber);
+  if (start !== null || turnCtx.triggerMessageId || turnCtx.deferredUserReplyWithTools || silenceIsAnAnswer(turnCtx, p.counterpartyIsAgentSender)) return start;
+  const answer = answerHeardSince(p.agentId, turnCtx.root);
+  return answer && quoteOf(answer);
+}
 
 /** Does a silent end get its one question: the required reply (never on a live call, nor where silence is an answer), or
- *  whether a start line, or on a phone call the words spoken beside a tool call, said it all. */
+ *  whether a start line, an answer given since they wrote, or on a phone call the words spoken beside a tool call, said it all. */
 export const silenceIsAsked = (turnCtx: TurnContext, p: AskAt, inboundChannel: string | null): boolean =>
   (!onLiveCall(p.latestUserSource, inboundChannel) && !silenceIsAnAnswer(turnCtx, p.counterpartyIsAgentSender)) || lineAlone(turnCtx, p) !== null
     || (turnCtx.phoneStreamFlushedAny && !!turnCtx.deferredUserReplyWithTools && !turnCtx.state?.replyHeld);
 
 /** The required reply: a turn ending silent with someone owed makes one more call, steered so the model writes the answer; after a
- *  start line it is asked with that line quoted, and may choose silence. Armed spent first, so it never arms twice; it re-enters past the gates. */
+ *  start line, or an answer given since the message was written, it is asked with those words quoted, and may choose silence. Armed spent first, so it never arms twice; it re-enters past the gates. */
 export async function forcedReplyDue(
   turnCtx: TurnContext,
   p: AskAt,
 ): Promise<boolean> {
   const state = turnCtx.state!;
-  if (turnCtx.forcedReplySpent || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
-  const line = lineAlone(turnCtx, p);
+  if (!mayHold(state.steerQueue, 'forced-reply') || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
+  // A line just written may still be on its way to a text channel; what a caller heard is known at once.
+  const line = lineAlone(turnCtx, p) ?? (onLiveCall(p.latestUserSource, state.inboundChannel) ? null : turnCtx.callsHeldForLine || null);
   // Words beside a call may be the answer or only a working line: the agent is asked, with all a caller heard quoted.
   const beside = state.replyHeld ? '' : await heardBeside(p.agentId, turnCtx, line);
   const told = [line, beside].filter(Boolean).join(' ') || null;
   if (state.lastAssistantTextForIM || (told === null && !turnCtx.phoneStreamFlushedAny && (turnCtx.deferredUserReplyWithTools || (!state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)))) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
-  if (!silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
+  if ((told !== null && turnCtx.commandOut) || !silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence' && !runHasCall(turnCtx.root.id, 'pending')
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '');
   const aPersonWaits = owedAtTurnEnd(p.agentId, p.turnNumber).length > 0;
-  const browserWaits = openRequest(p.agentId)?.turn === p.turnNumber;
-  const returned=turnCtx.triggerMessageId?.startsWith('browser-return:');
-  if (!aPersonWaits && !owesItsDeliverable && !browserWaits && !returned) return false;
-  if (!browserWaits&&!returned&&await inboundAsksNothing(turnCtx)) return false;
+  const macWaits = macRequests().some((r) => r.agentId === p.agentId && r.turn === p.turnNumber);
+  const handAsked = macWaits || openRequest(p.agentId)?.turn === p.turnNumber;
+  const returned = returnedHand(turnCtx.triggerMessageId);
+  if (!aPersonWaits && !owesItsDeliverable && !handAsked && !returned) return false;
+  if (!handAsked&&!returned&&!turnCtx.callsHeldForLine&&await inboundAsksNothing(turnCtx)) return false;
   const kind = turnCtx.servedWork?.taskKind === 'notify' ? 'message' : turnCtx.servedWork?.taskKind;
   const owed = aPersonWaits ? `${userWords(turnCtx.address)} is waiting for your answer to their message`
-    : returned ? 'the owner returned the browser and needs the result or the next step'
-    : browserWaits ? 'the browser waits for the owner, and nothing tells them what to do there yet'
+    : returned ? `the owner returned the ${returned} and needs the result or the next step`
+    : handAsked ? `the ${macWaits ? 'Mac' : 'browser'} waits for the owner, and nothing tells them what to do there yet`
     : `this run is due to deliver its ${kind} and has said nothing yet`;
   turnCtx.forcedReplySpent = true;
   turnCtx.state = persistEngineSteer(advance(state, { phase: 'preCallGates' }), {
-    agentId: p.agentId, turnNumber: p.turnNumber, floor: 'forced-reply', atLoop: state.loopCount,
+    agentId: p.agentId, turnNumber: p.turnNumber, floor: 'forced-reply', atLoop: state.loopCount, key: told === null ? undefined : 'asked',
     content: told === null ? `[Engine: ${owed}. Write it now.]`
-      : `[Engine: all ${userWords(turnCtx.address)} has from you on their message is this line: "${told}" If it only says you are starting or looking, they still have nothing: `
-        + 'write the answer or the result now. If it already confirms what they asked for, they need nothing more: reply [no-reply], do not confirm it again.]',
+      : `[Engine: all ${userWords(turnCtx.address)} has from you since their message is this: "${told}" If it only says you are starting or looking, or leaves out what that message asks, they still have nothing: `
+        + (turnCtx.callsHeldForLine && !turnCtx.toolPhaseEndedByRepeats ? 'the calls you made before it did not run, so unless it asks them something, make those calls again now, finish the work and then ' : '') + 'write the answer or the result now. If it already answers them or confirms what they asked for, they need nothing more: reply [no-reply], do not confirm it again.]',
   }, { broadcast });
   turnCtx.forceReplyPending = told === null;
   if (told !== null) { turnCtx.startLineWasAnswer = 'asked'; turnCtx.deferredDeliveredByAck = false; }

@@ -222,16 +222,16 @@ describe('seam 3 — the use_technique door', () => {
     expect(out).toContain('is not available (state: draft)');
   });
 
-  it('`list_techniques` offers only what `use_technique` would open', () => {
+  it('`list_techniques` offers only what `use_technique` would open', async () => {
     agent('narrow', (g) => { g.techniques = ['alpha']; });
-    const out = executeListTechniques('narrow', 'apprentice', {});
+    const out = await executeListTechniques('narrow', 'apprentice', {});
     expect(out).toContain('Alpha Procedure');
     expect(out).not.toContain('Beta Procedure');
   });
 
-  it('and an agent granted nothing is told so rather than shown a list', () => {
+  it('and an agent granted nothing is told so rather than shown a list', async () => {
     agent('none', (g) => { g.techniques = []; });
-    expect(executeListTechniques('none', 'apprentice', {})).toContain('No techniques available');
+    expect(await executeListTechniques('none', 'apprentice', {})).toContain('No techniques available');
   });
 });
 

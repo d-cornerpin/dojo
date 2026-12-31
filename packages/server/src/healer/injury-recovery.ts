@@ -7,11 +7,11 @@ import { createLogger } from '../logger.js';
 import { sendAlert } from '../services/imessage-bridge.js';
 import { classifyProviderErrorText } from '../agent/provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../agent/stream-patience.js';
+import { injuredSql } from '../agent/error-loop-state.js';
 import { broadcast } from '../gateway/ws.js';
 import { clearAgentLastError, setAgentStatus } from '../agent/agent-status.js';
 import { isDeclaredPatienceText, isTransientProviderError } from './diagnostic.js';
-import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
-import { workingExpr } from '../work/terminal-states.js';
+import { stuckTask, tasksLeftWith } from '../work/stuck-task.js';
 import { healerRepairs } from './healer-mode.js';
 import * as told from './owner-notices.js'; // once per condition, and the owner's cards
 import { brokenWords, noteNoticeOnce, readNotice } from '../agent/agent-owner-cards.js';
@@ -204,7 +204,7 @@ function maybeRecordProviderPattern(agentId: string): string | null {
       JOIN providers p ON p.id = m.provider_id
       WHERE p.name = ?
         AND a.id != ?
-        AND a.status IN ('error', 'paused') AND instr(COALESCE(a.last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(a.last_error, ''), '[no_model_fits]') != 1
+        AND ${injuredSql('a')}
         AND a.last_error IS NOT NULL
         AND a.last_error_at > datetime('now', '-${lookbackSec} seconds')
     `).all(row.provider_name, agentId) as Array<{ last_error: string }>).filter((p) => isTransientProviderError(p.last_error)).length;
@@ -466,9 +466,9 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
   try {
     const db = getDb();
 
-    const agent = db.prepare('SELECT id, name, status, classification, last_error FROM agents WHERE id = ?')
+    const agent = db.prepare(`SELECT id, name, status, classification, last_error FROM agents a WHERE id = ? AND ${injuredSql('a')}`)
       .get(agentId) as { id: string; name: string; status: string; classification: string; last_error: string | null } | undefined;
-    if (!agent || (agent.status !== 'error' && agent.status !== 'paused')) {
+    if (!agent) {
       logger.debug('Agent recovered before healer notification fired, skipping', { agentId });
       return;
     }
@@ -507,12 +507,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
     const errorClass = classifyError(agent.last_error ?? errorMessage);
     const errorSnippet = (agent.last_error ?? errorMessage).slice(0, 400);
 
-    interface StalledTask { id: string; title: string; status: string }
-    const stalledTasks = db.prepare(`
-      SELECT w.id AS id, w.title AS title, ${STATE_TO_STATUS_SQL('w.state')} AS status FROM work w
-      WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w', true)}
-      ORDER BY w.updated_at DESC LIMIT 5
-    `).all(agentId) as StalledTask[];
+    const left = tasksLeftWith(agentId);
 
     const parts: string[] = [];
     parts.push(`[INJURY ALERT] ${agent.name} (${agent.classification}, ID: ${agentId}) is injured and has not recovered on its own within the grace period.`);
@@ -521,11 +516,12 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
     parts.push(`Error type: ${errorClass}`);
     parts.push(`Error: ${errorSnippet}`);
 
-    if (stalledTasks.length > 0) {
+    if (left.length > 0) {
       parts.push('');
       parts.push('Tasks stalled on this agent:');
-      for (const t of stalledTasks) {
-        parts.push(`  - ${t.title} (${t.status}, ID: ${t.id.slice(0, 8)})`);
+      for (const id of left) {
+        const task = stuckTask(id);
+        if (task) parts.push(`  - ${task.title} [${id.slice(0, 8)}] ${task.words}`);
       }
     }
 
@@ -578,7 +574,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
         injuredAgentId: agentId,
         injuredName: agent.name,
         errorClass,
-        stalledTaskCount: stalledTasks.length,
+        stalledTaskCount: left.length,
       });
       broadcastInjuryEvent(
         agentId,
@@ -777,16 +773,13 @@ function auditSessionResetBypass(
 
 /**
  * Called at server startup to pick up agents injured before a restart: timers are lost on restart, so scan the DB
- * for error/paused agents and schedule Healer notifications for each.
+ * for injured agents (a crash can leave `last_error` NULL) and schedule Healer notifications for each.
  */
 export function rehydrateInjuredAgents(): void {
   try {
     const db = getDb();
-    // No last_error filter: error/paused is itself the durable record that a dispatch is owed, and a crash can leave
-    // a NULL last_error.
     const injured = db.prepare(`
-      SELECT id, last_error, recovery_attempts FROM agents
-      WHERE status IN ('error', 'paused') AND instr(COALESCE(last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(last_error, ''), '[no_model_fits]') != 1  -- a parked agent is not an injury
+      SELECT id, last_error, recovery_attempts FROM agents a WHERE ${injuredSql('a')}
     `).all() as Array<{ id: string; last_error: string | null; recovery_attempts: number | null }>;
 
     if (injured.length > 0) {

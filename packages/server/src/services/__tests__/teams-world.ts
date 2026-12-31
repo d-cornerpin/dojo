@@ -6,6 +6,9 @@ export interface TeamsMsg { id: string; email: string; text: string; at: string;
 export const chat = { type: 'oneOnOne' as 'oneOnOne' | 'group', messages: [] as TeamsMsg[], members: [] as string[], membersFail: false, messagesFail: false };
 const MEMBERS = ['colleague@example.com', 'stranger@example.com', 'owner@example.com'];
 
+/** The agent's one connected Microsoft account, which has Teams. */
+export const agentOnTeams = (): Promise<void> => w.addMailbox('outlook', 'agent', 'desk@example.com', 'agent', null, false);
+
 export function serveTeams(): void {
   chat.type = 'oneOnOne';
   chat.messages = [];

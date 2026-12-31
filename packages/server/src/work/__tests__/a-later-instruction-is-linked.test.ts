@@ -153,7 +153,7 @@ vi.mock('../../vault/maintenance.js', () => ({
 }));
 vi.mock('../../services/capabilities.js', () => ({
   removeCapability: vi.fn(),
-  getModelCapabilities: () => ['tools'],
+  getModelCapabilities: () => ['tools'], lacksCapability: (_m: string, c: string) => c !== 'tools',
 }));
 vi.mock('../../services/presence.js', () => ({
   getPresence: () => 'present',
@@ -178,6 +178,7 @@ import { insertMessage } from '../../memory/message-store.js';
 import { writeTaskLog } from '../../tracker/task-log.js';
 import { estimateTokens } from '../../memory/budget.js';
 import { buildWorkBoardLane } from '../../memory/work-board-lane.js';
+import { roomOf } from '../../memory/__tests__/helpers/room-of.js';
 import { stoppedAgents, pendingWakeups } from '../../agent/shared-state.js';
 
 const PRIMARY = 'primary';
@@ -421,11 +422,9 @@ describe('t145 A1 — a later owner message that updates an open task is linked 
       ownerSays(`msg-l${i}`, `Further change number ${i}: ${'detail '.repeat(40)}`);
       writeTaskLog({ taskId: id, fromEntity: 'engine', entryKind: 'newer_instruction', reason: `msg-l${i}` });
     }
-    // a small window: the list gets what the loop's own later appends leave of 2,825 tokens
-    const list = (await buildWorkBoardLane(PRIMARY, {
-      availableTokens: 2825, emitted: [], blocks: [], liveRows: [],
-    })).activeTasks ?? '';
-    expect(estimateTokens(list)).toBeLessThanOrEqual(2825);
+    const small = roomOf(519);
+    const list = (await buildWorkBoardLane(PRIMARY, small)).activeTasks ?? '';
+    expect(estimateTokens(list)).toBeLessThanOrEqual(small.availableTokens);
     expect(list).toMatch(/\[\d+ older later messages? sent while this task was open[^\]]*the newest of them is message msg-l\d+; history_get\(id="msg-l\d+"\) returns it\]/);
     // a waiting task prints no later messages (it is not current work): pointer only
     setHold(id, 'paused', 'waiting on the owner to answer the question I asked', PRIMARY);
@@ -457,10 +456,10 @@ describe('t145 A1 — a later owner message that updates an open task is linked 
     writeTaskLog({ taskId: id, fromEntity: 'engine', entryKind: 'newer_instruction', reason: 'msg-blue' });
     // a tight view: room for roughly a thousand characters of words
     let proved = false;
-    for (const available of [1825, 1975, 2125, 2275, 2425, 2625]) {
-      const list = (await buildWorkBoardLane(PRIMARY, { availableTokens: available, emitted: [], blocks: [], liveRows: [] })).activeTasks ?? '';
+    for (const room of [-481, -331, -181, -31, 119, 319]) {
+      const list = (await buildWorkBoardLane(PRIMARY, roomOf(room))).activeTasks ?? '';
       if (list.includes('history_get(id="msg-big")') && !list.includes('BIGASK-END')) {
-        expect(list, `room ${available}: the newest words must be whole`).toContain('Actually, use blue. USE-BLUE-END');
+        expect(list, `room ${room}: the newest words must be whole`).toContain('Actually, use blue. USE-BLUE-END');
         proved = true;
       }
     }

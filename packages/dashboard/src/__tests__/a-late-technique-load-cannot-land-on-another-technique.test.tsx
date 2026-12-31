@@ -47,8 +47,7 @@ describe('the technique session', () => {
     getChatHistory.mockResolvedValue({ ok: false, error: 'down' });
     request.mockResolvedValue({ ok: true, data: {} });
     mount();
-    await waitFor(() => expect(getSetting).toHaveBeenCalled());
-    await act(async () => { await Promise.resolve(); });
+    await waitFor(() => expect(latest.trainerAgentId).toBe('trainer-1'));
     act(() => latest.start('new'));
     await waitFor(() => expect(latest.ready).toBe(true));
     expect(request.mock.calls.some((c) => c[0] === '/chat/trainer-1/new-session')).toBe(false);
@@ -58,7 +57,7 @@ describe('the technique session', () => {
     getChatHistory.mockResolvedValue({ ok: true, data: [{ role: 'user', content: 'something else' }, { role: 'assistant', content: 'x' }] });
     request.mockResolvedValue({ ok: true, data: {} });
     mount();
-    await act(async () => { await Promise.resolve(); });
+    await waitFor(() => expect(latest.trainerAgentId).toBe('trainer-1'));
     act(() => latest.start('new'));
     await waitFor(() => expect(latest.ready).toBe(true));
     expect(request.mock.calls.some((c) => c[0] === '/chat/trainer-1/new-session')).toBe(true);

@@ -9,7 +9,7 @@
 //
 // Driven through the real stop race, the real tool handlers (`tools/cat/hid.ts`) and the real Stop
 // door for waiters (`notifyUserStop`, which `stopAgent` calls), against real processes: stand-ins
-// for `cliclick` and `osascript` on PATH that record their pid and sleep.
+// for the Mac helper and `osascript` that record their pid and sleep.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
@@ -40,16 +40,17 @@ const GRANDCHILD = path.join(BIN, 'grandchild');
 const ORIGINAL_PATH = process.env.PATH;
 
 beforeAll(() => {
-  for (const program of ['cliclick', 'osascript']) {
+  for (const program of ['mac-helper', 'osascript']) {
     const p = path.join(BIN, program);
     // E19_FORK: the stand-in starts a child of its own first (an AppleScript's `do shell script` job).
-    fs.writeFileSync(p, '#!/bin/sh\necho $$ >> "$E19_PIDS"\n'
+    fs.writeFileSync(p, '#!/bin/sh\n' + (program === 'mac-helper' ? 'read line\ncase "$line" in *release*) echo \'{"id":2,"status":"released"}\'; exit;; esac\n' : '') + 'echo $$ >> "$E19_PIDS"\n'
       + 'if [ -n "$E19_FORK" ]; then sleep 30 & echo $! > "$E19_FORK"; fi\n'
       + 'sleep "${E19_SLEEP:-5}"\n');
     fs.chmodSync(p, 0o755);
   }
   process.env.PATH = `${BIN}:${ORIGINAL_PATH}`;
   process.env.E19_PIDS = PIDS;
+  vi.stubEnv('DOJO_TEST_SIMULATOR', path.join(BIN, 'mac-helper'));
 });
 
 afterEach(() => {
@@ -81,7 +82,7 @@ async function until(cond: () => boolean, ms: number): Promise<boolean> {
 
 /** One tool call through the real stop race, with the owner pressing Stop `stopAtMs` in, once the
  *  child is running (or never). */
-async function callAndStop(name: 'keyboard_type' | 'applescript_run', args: Record<string, unknown>, stopAtMs: number | null) {
+async function callAndStop(name: 'mac_control' | 'applescript_run', args: Record<string, unknown>, stopAtMs: number | null) {
   const tc = { id: `call-${name}`, name, arguments: args } as unknown as ToolCall;
   const press = stopAtMs === null ? null : (async () => {
     const t0 = Date.now();
@@ -102,7 +103,7 @@ const cutOffNotices = (): string[] => cards
 
 describe('E19: Stop cancels an in-flight screen-control call', () => {
   for (const [name, args] of [
-    ['keyboard_type', { text: 'the crate count is forty-two' }],
+    ['mac_control', { action: 'type', text: 'the crate count is forty-two' }],
     ['applescript_run', { script: 'return "the crate count"' }],
   ] as const) {
     it(`${name}: Stop ends the wait before the child finishes and kills the child`, async () => {
@@ -114,8 +115,7 @@ describe('E19: Stop cancels an in-flight screen-control call', () => {
       expect(await until(() => !alive(pids()[0]), 2_000), 'the child is gone').toBe(true);
       if (raced.stopped) expect(raced.result.content, 'the model is told it may have acted').toContain('may already have happened');
       // The owner's "cut off" notice follows the tool's display class (stop-race.ts `followAbandoned`).
-      // Both are effectful actions: `keyboard_type` (and `mouse_click`) became one in E19b, so a
-      // keystroke the Stop cut is told to the owner like every other action.
+      // Both are actions, so a keystroke the Stop cut is told to the owner like every other one.
       expect(await until(() => cutOffNotices().length === 1, 2_000), 'the owner is told it was cut off').toBe(true);
       expect(cutOffNotices()[0]).toContain(name);
       expect(stopWaiterCount(AGENT), 'no wait is left open').toBe(0);
@@ -134,9 +134,9 @@ describe('E19: Stop cancels an in-flight screen-control call', () => {
 
   it('a call that completes before Stop is unaffected', async () => {
     process.env.E19_SLEEP = '0';
-    const { raced } = await callAndStop('keyboard_type', { text: 'done' }, null);
+    const { raced } = await callAndStop('applescript_run', { script: 'return 1' }, null);
     expect(raced.stopped).toBe(false);
-    if (!raced.stopped) expect(JSON.stringify(raced.outcome)).toContain('Typed 4 characters.');
+    if (!raced.stopped) expect(JSON.stringify(raced.outcome)).toContain('AppleScript completed');
     notifyUserStop(AGENT);   // a later Stop finds nothing of this call to cut
     expect(cutOffNotices()).toEqual([]);
     expect(stopWaiterCount(AGENT)).toBe(0);

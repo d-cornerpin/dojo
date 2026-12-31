@@ -76,6 +76,7 @@ vi.mock('../../providers/anthropic-sdk.js', async (importOriginal) => ({
 import { runMigrations } from '../../db/migrations.js';
 import { generateSummary } from '../summarize.js';
 import { getContextWindow } from '../../agent/model.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-t140-summariser';
 const SMALL = 'm-small-16k';
@@ -113,7 +114,7 @@ const CHUNK = '[USER] How many crates are on the north dock?\n\n---\n\n'
 
 describe('t140 W3 — a toolless dial on a small window is not charged tools it never sends', () => {
   it('RED at 00a2b34d: the summariser on a 16K model computes a boundary budget of zero and writes nothing', async () => {
-    const r = await generateSummary({ content: CHUNK, depth: 0, targetTokens: 500, agentId: AGENT, modelId: SMALL });
+    const r = await generateSummary({ content: longTalk(CHUNK), depth: 0, targetTokens: 500, agentId: AGENT, modelId: SMALL });
     expect(r.ok, `the summary must be written (got: ${r.ok ? 'ok' : r.reason})`).toBe(true);
     expect(provider.requests.length, 'the summariser must actually reach its provider').toBe(1);
   });
@@ -125,7 +126,7 @@ describe('t140 — a model row declaring context_window = 0 resolves to the docu
   });
 
   it('RED at 00a2b34d: a summariser dial on that row is refused at the boundary for a budget of zero', async () => {
-    const r = await generateSummary({ content: CHUNK, depth: 0, targetTokens: 500, agentId: AGENT, modelId: ZERO });
+    const r = await generateSummary({ content: longTalk(CHUNK), depth: 0, targetTokens: 500, agentId: AGENT, modelId: ZERO });
     expect(r.ok, `the summary must be written (got: ${r.ok ? 'ok' : r.reason})`).toBe(true);
     expect(provider.requests.length).toBe(1);
   });

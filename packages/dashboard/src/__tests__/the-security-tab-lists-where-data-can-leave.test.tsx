@@ -32,7 +32,8 @@ describe('The Security tab lists where data can leave this Mac', () => {
     mocked().getDataExits.mockResolvedValue({ ok: true, data: TWO_EXITS } as never);
     render(<SecurityTab />);
 
-    await screen.findByText('Where your data can leave this Mac');
+    await screen.findByText('https://model.example.test');
+    expect(screen.getByText('Where your data can leave this Mac')).toBeTruthy();
     expect(screen.getByText('Read-only. Change these under Providers, Channels, Integrations, Voice, Models or Dojo.')).toBeTruthy();
     expect(screen.getByText('https://model.example.test')).toBeTruthy();
     expect(screen.getByText('Chat text sent to your model provider')).toBeTruthy();

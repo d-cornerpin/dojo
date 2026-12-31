@@ -125,8 +125,8 @@ function appendTurn(large: boolean, bodyRepeat = 1): void {
     content: `[a${turnNo}] ${large ? LARGE : `Bay four, beside the ramp; the seal is intact. ${'The weight is on the sheet. '.repeat(bodyRepeat)}`}`,
   });
 }
-function seedACut(): void {
-  for (let t = 1; t <= 14; t++) appendTurn(false);
+function seedACut(bodyRepeat = 1): void {
+  for (let t = 1; t <= 14; t++) appendTurn(false, bodyRepeat);
   appendTurn(true);
 }
 
@@ -263,7 +263,7 @@ describe('t140 round 6 — a turn never waits on another compaction\'s lock', ()
 // turn that will not wait leaves the running job alone; its real summaries land.
 describe('t140 round 7 — a turn never cancels a background summary it is not going to wait for', () => {
   it('the reviewer\'s probe: a 20 s writer is replacing notes in the background when new rows leave the view — its summaries land, and the turn still goes on at once', async () => {
-    seedACut();
+    seedACut(30);
     const through = (db().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(AGENT) as { s: number }).s - 20;
     expect(writeUncondensedPlaceholders(AGENT, through), 'precondition: notes to replace').toBeGreaterThan(0);
     writers.mode = { [OWN]: 'slow:20000' };

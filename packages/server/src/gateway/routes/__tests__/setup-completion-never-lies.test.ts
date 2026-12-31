@@ -110,8 +110,7 @@ describe('without a primary agent, completion REFUSES', () => {
     expect(res.status).toBe(400);
     const body = await res.json() as { ok: boolean; error: string };
     expect(body.ok).toBe(false);
-    // The message has to name the door, or a caller cannot act on it.
-    expect(body.error).toMatch(/provision-agent/);
+    // The message has to say what is missing, so the person can act on it.
     expect(body.error).toMatch(/primary agent/i);
 
     // THE CLAUSE THAT MAKES IT RECOVERABLE: first-run is still open, so the caller can provision

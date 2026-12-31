@@ -44,8 +44,7 @@ export enum MessageSlot {
   // 400, 500, 600, 800 and 1050 moved to RecalledMemory and the *Tail slots below.
   ScaffoldingAck = 1000, // assistant beat closing the scaffolding block
   FreshTail = 1100,
-  TechniqueStrong = 1200, // strong-match procedure (engine message)
-  TechniqueWeak = 1300, // weak technique hint
+  TechniqueStrong = 1200, // the saved techniques close to the request (engine message)
   ContextGap = 1400, // "ask the user" hint
   Attachments = 1600, // image/PDF content blocks
   PendingNudge = 1700, // steering nudge
@@ -92,9 +91,8 @@ export interface AssemblyContext {
   modelChange?: { from: string; to: string } | null;
 
   techniqueStrong?: string | null;
-  /** The id of the technique `techniqueStrong` inlines, for counting the use; no system render reads it. */
+  /** The id of the technique whose steps `techniqueStrong` holds whole, for counting the use; no system render reads it. */
   techniqueStrongId?: string | null;
-  techniqueWeakHint?: string | null;
   /** Rendered deliveries lane; the loop computes it because its dedup needs the in-flight array. */
   deliveriesLane?: string | null;
   /** Rendered recall lane, appended by the loop past `volatileFrom`; retrieved per ask, so volatile. */
@@ -125,7 +123,6 @@ export const VOLATILE_TURN_FIELDS = [
   'modelChange',
   'techniqueStrong',
   'techniqueStrongId',
-  'techniqueWeakHint',
   'deliveriesLane',
   'recallLane',
   'ownerWishes',

@@ -11,6 +11,7 @@ import { bubble, PERSON_INBOUND, ROW_COLS, ownerWords } from '../tracker/owner-w
 import { agentUploadDir } from '../gateway/upload-store.js';
 import { sharedFileIdOf } from '../agent/tools/util.js';
 import { broadcast } from '../gateway/ws.js';
+import { isScreenShareEnabled } from '../screen-share/manager.js';
 import { OWNER_ID } from '../work/done/record.js';
 import { answeredAt, doneAt, waitsOnOwner, type OwnerTask } from '../work/owner-task.js';
 import { OWNER_TASK } from '../work/store.js';
@@ -68,7 +69,7 @@ const OPEN = `(${NEW} OR ${ASKS_HIM})`;
 type Asked = Parameters<typeof ownerWords>[0];
 interface Row {
   id: string; seq: number; agentId: string; agentName: string; status: string; text: string; at: number; seenAt: number | null;
-  attachments: string | null; turnNumber: number | null; own: number; asked: number; missed: number; askedBy: string | null; asks?: OwnerTask[];
+  attachments: string | null; turnNumber: number | null; own: number; his: number; missed: number; askedBy: string | null; asks?: OwnerTask[];
 }
 
 /** Said to a contact, not to the owner: what it answers is a trusted sender's message that is not his own. */
@@ -87,13 +88,13 @@ function* found(where = '1', params: Record<string, unknown> = {}): Generator<Ro
   const asked = `m.id IN (SELECT root_id FROM work WHERE root_kind = '${OWNER_TASK}')`;   // once, ended or not
   const rows = getDb().prepare(`
     SELECT m.id, m.seq, m.agent_id AS agentId, a.name AS agentName, a.status, m.content AS text, m.created_at AS at,
-           m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' THEN m.turn_number END AS turnNumber, ${OWN} AS own, ${asked} AS asked, ${MISSED} AS missed,
+           m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' THEN m.turn_number END AS turnNumber, ${OWN} AS own, (${asked} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}') AS his, ${MISSED} AS missed,
            COALESCE(t.source_message_id, CASE WHEN m.root_kind = 'ask' THEN m.root_id END) AS askedBy
       FROM ${FROM}
      WHERE ${bubble('m')} AND (${OWN} OR ${asked}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), asked: JSON.stringify([...asks.keys()]), owner: OWNER_ID, system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
   for (const row of rows) {
     row.asks = asks.get(row.id);
-    if (row.asked || !forAContact(row)) yield row;
+    if (row.his || !forAContact(row)) yield row;
   }
 }
 
@@ -140,7 +141,8 @@ function toItems(rows: Array<{ row: Row; files: ActivityFile[] }>): ActivityItem
     // Words that name no message are the reply only where the question alone brought it here.
     repliedAt: replied.get(r.id) ?? (r.own ? null : answeredAt(r.id)), doneAt: doneAt(r.id),
     ...(r.asks && { asks: { questions: r.asks.map((q) => q.question), channel: r.asks[0].channel } }),
-    ...r.asks?.filter((q) => q.browser).map((q) => ({ browser: { id: q.id, reason: q.question } }))[0],
+    ...r.asks?.filter((q) => q.hand === 'browser').map((q) => ({ browser: { id: q.id, reason: q.question } }))[0],
+    ...(r.asks?.some((q) => q.hand === 'mac') && { mac: { live: isScreenShareEnabled() } }),
   }));
 }
 

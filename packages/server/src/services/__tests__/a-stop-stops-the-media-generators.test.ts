@@ -582,7 +582,7 @@ describe('§6 a stop cuts a transcription in flight', () => {
     ).run(MODEL);
     const { transcribeAudio } = await import('../transcription.js');
     const inFlight = transcribeAudio({
-      agentId: AGENT, audio: Buffer.from('audio-bytes'), mimeType: 'audio/mpeg', filename: 'memo.mp3',
+      agentId: AGENT, audio: { path: 'memo.mp3', blob: new Blob(['audio-bytes']) }, mimeType: 'audio/mpeg', filename: 'memo.mp3',
     });
     await untilDialled();
     const cut = await stopNow();
@@ -719,7 +719,7 @@ describe('§8 only the USER\'S stop reaches a background media job', () => {
 
     const bg = generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     const turn = transcribeAudio({
-      agentId: AGENT, audio: Buffer.from('audio-bytes'), mimeType: 'audio/mpeg', filename: 'memo.mp3',
+      agentId: AGENT, audio: { path: 'memo.mp3', blob: new Blob(['audio-bytes']) }, mimeType: 'audio/mpeg', filename: 'memo.mp3',
     });
     await untilDialled(2);
 

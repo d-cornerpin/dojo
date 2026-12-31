@@ -27,7 +27,7 @@ const HEADER = [
  *  are marked; over the allowance the oldest unmarked lines go first and the friction stays. */
 function timelineOf(task: FrictionTask, allowanceTokens: number): string {
   const friction = new Set(task.eventIds);
-  const lines = timeline({ task_id: task.taskId }, getDb()).split('\n').filter((l) => l.startsWith('[')).map((l) => {
+  const lines = timeline({ task_id: task.taskId, whole: true }, getDb()).split('\n').filter((l) => l.startsWith('[')).map((l) => {
     const id = /\bwork_events #(\d+)\b/.exec(l)?.[1];
     const marked = id !== undefined && friction.has(Number(id));
     return { marked, line: marked ? `${l}  <- friction` : l };

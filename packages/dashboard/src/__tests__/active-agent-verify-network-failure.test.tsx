@@ -30,7 +30,13 @@ const Probe = () => {
 const tree = () => <MemoryRouter><ActiveAgentProvider><Probe /></ActiveAgentProvider></MemoryRouter>;
 const mount = () => render(tree());
 const reconnect = async (r: ReturnType<typeof render>) => { ws.reconnectCount += 1; r.rerender(tree()); await settle(); };
-const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+// The clock moves, then every question asked has its answer on the page; an answer can lead to one more question.
+const answered = () => act(async () => { await Promise.all([...getAgent.mock.results, ...getSetting.mock.results].map((r) => r.value)); });
+const settle = async (ms = 0) => {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await answered();
+  await answered();
+};
 const stored = () => localStorage.getItem(ACTIVE_AGENT_STORAGE_KEY);
 const live = { ok: true, data: { id: 'a7', name: 'Dock Desk', status: 'idle', agentType: 'standard' } };
 

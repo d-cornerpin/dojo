@@ -1,7 +1,6 @@
 // The row label: every row the model reads says WHEN and WHICH conversation it belongs to, as a LABEL on the row
-// and never a narrower view. A pure function of STORED columns (conversation, thread, insert-time subject_kind,
-// inbound_meta, root, turn record), never of the turn rendering it or the clock, so an email wake and the owner's
-// next turn render shared rows identically. Text rows and tool CALLS are labelled; a tool RESULT stays bare.
+// and never a narrower view. Read from stored rows, never the clock; only an agent thread's header also follows the
+// turn in flight (whose work the thread is, `threadOwnership`). Text rows and tool CALLS are labelled, not RESULTS.
 import type { Message } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { getOwnerName } from '../config/platform.js';
@@ -58,7 +57,8 @@ export const THREAD_PEER_SQL = `SELECT a.name FROM messages m JOIN agents a ON a
 const REQUEST_MARK: Partial<Record<Standing, string>> = { called_off: ' · called off by the owner: do not do this', ended: ' · ended: do not do this' };
 
 /** Per-assembly lookups, cached: one keyed read per conversation / thread / turn / request.
- *  Every one reads the STORE, never the tail in hand, so a label is a function of the row. */
+ *  Each reads the store, `servedThread` the turn in flight too; none reads the tail in hand, so a label does not
+ *  move with the window. */
 export class LabelFacts {
   private readonly convs = new Map<string, string | null>();
   private readonly threads = new Map<string, string>();
@@ -276,6 +276,16 @@ export function labelRows(agentId: string, rows: Message[]): Map<string, string>
   return out;
 }
 
+const MODEL_RAN = `(t.exit_reason IN ('answered', 'no_reply_intended') OR EXISTS (SELECT 1 FROM messages o
+  WHERE o.agent_id = t.agent_id AND o.turn_number = t.turn_number AND o.role IN ('assistant', 'tool')))`;
+
+/** Was this notice ever read whole? It was if a turn it woke ran its model (`turns.source_message_id`), or if a turn
+ *  took it as its engine event (`served_by_turn`). */
+export function wasShownWhole(messageId: string): boolean {
+  return getDb().prepare(`SELECT 1 FROM messages n WHERE n.id = ? AND (n.served_by_turn IS NOT NULL OR EXISTS (
+    SELECT 1 FROM turns t WHERE t.agent_id = n.agent_id AND t.source_message_id = n.id AND ${MODEL_RAN}))`).get(messageId) !== undefined;
+}
+
 /** EVENTS' HANDLED line: the trigger (`seq`) of the last finished turn that SHOWS EVENTS and whose model RAN on
  *  that view (it answered, declined, or wrote its own rows); a turn that died before assembly or whose calls all
  *  failed saw nothing. A notice at or before the trigger was in that view; one landing mid-turn stays NEW. */
@@ -284,8 +294,7 @@ export function lastViewedTriggerSeq(agentId: string): number | null {
     const row = getDb().prepare(
       `SELECT m.seq FROM turns t JOIN messages m ON m.id = t.source_message_id
         WHERE t.agent_id = ? AND t.ended_at IS NOT NULL AND (t.kind IS NULL OR t.kind = 'user')
-          AND (t.exit_reason IN ('answered', 'no_reply_intended') OR EXISTS (SELECT 1 FROM messages o
-                 WHERE o.agent_id = t.agent_id AND o.turn_number = t.turn_number AND o.role IN ('assistant', 'tool')))
+          AND ${MODEL_RAN}
         ORDER BY t.turn_number DESC LIMIT 1`,
     ).get(agentId) as { seq: number } | undefined;
     return row?.seq ?? null;

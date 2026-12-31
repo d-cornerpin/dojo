@@ -32,6 +32,7 @@ function seedLivedIn(): void {
 
 const rows = (): Array<{ id: string; outcome: string; detail: string | null; attempts: number; payload_json: string | null; next_attempt_at: number | null }> =>
   doneDb().prepare('SELECT id, outcome, detail, attempts, payload_json, next_attempt_at FROM deliveries ORDER BY id').all() as never;
+const shape = (): unknown => doneDb().prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all();
 const hasDueIndex = (): boolean => !!doneDb().prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_deliveries_due'").get();
 
 describe('upgrade day leaves no old row pending', () => {
@@ -45,10 +46,13 @@ describe('upgrade day leaves no old row pending', () => {
   it.each([
     ['the last Stable (001 to 199 and 900)', (f: string) => f < '200' || f.startsWith('900_')],
     ['the last test build (001 to 209 and 900)', (f: string) => f < '210' || f.startsWith('900_')],
-  ])('a box at %s: old pending rows end failed with their words, the rest stand', (_level, applied) => {
+  ])('a box at %s: old pending rows end failed with their words, the shape is a fresh one', (_level, applied) => {
+    boxAt(() => true);
+    const fresh = shape();
     boxAt(applied);
     seedLivedIn();
     runMigrations();
+    expect(shape()).toEqual(fresh);
 
     expect(hasDueIndex()).toBe(true);
     expect(rows().map(({ id, outcome, detail, attempts }) => ({ id, outcome, detail, attempts }))).toEqual([

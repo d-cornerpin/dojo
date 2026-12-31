@@ -91,13 +91,19 @@ describe('the technique page', () => {
 
   it('after Clear, saves a new technique and not over the one the Trainer had made', async () => {
     await open();
-    await act(async () => { emitFrame('chat:tool_call', { agentId: 'trainer-1', tool: 'save_technique', args: { name: 'first', display_name: 'First' } }); });
+    // Sent again until the Mat shows it: the Mat hears it only once it has learned which agent is the Trainer.
+    await waitFor(() => {
+      act(() => emitFrame('chat:tool_call', { agentId: 'trainer-1', tool: 'save_technique', args: { name: 'first', display_name: 'First' } }));
+      expect(name().value).toBe('First');
+    });
     request.mockImplementation(async (path: string) => path === '/techniques/first' ? { ok: false, error: 'offline' } : { ok: true, data: { id: 'second' } });
     await act(async () => { emitFrame('technique:created', { data: { id: 'first' } }); });
+    await screen.findByText(/could not be loaded/);
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     fireEvent.change(name(), { target: { value: 'Second' } });
     request.mockClear();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^save/i })); });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Save draft' }) as HTMLButtonElement).disabled).toBe(false));
     expect(request.mock.calls.map(([path, init]) => `${init?.method} ${path}`)).toEqual(['POST /techniques']);
   });
 

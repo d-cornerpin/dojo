@@ -52,7 +52,7 @@ const { broadcasts, transport, memory, runtime } = vi.hoisted(() => ({
   broadcasts: [] as Array<Record<string, unknown>>,
   transport: [] as string[],
   /** Free memory as `vm_stat` reports it, MB of a 16 GB box. */
-  memory: { freeMb: 8000 },
+  memory: { freeMb: 8000, level: 1 },
   /** What the agent runtime does when the rate-limit ladder retries: still limited, or through. */
   runtime: { limited: true },
 }));
@@ -71,6 +71,7 @@ vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage: vi.fn(async 
 vi.mock('node:child_process', async (importOriginal) => {
   const orig = await importOriginal<typeof import('node:child_process')>();
   const record = (...a: unknown[]): string => {
+    if (a[0] === '/usr/sbin/sysctl') return `${memory.level}\n`;
     if (a[0] === 'vm_stat') {
       const usedPages = Math.round(((16384 - memory.freeMb) * 1024 * 1024) / 16384);
       return `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages active: ${usedPages}.\nPages wired down: 0.\nPages occupied by compressor: 0.\n`;
@@ -137,7 +138,7 @@ beforeEach(async () => {
   transport.length = 0;
   account.openrouter = 50;
   account.googleToken = 'ok';
-  memory.freeMb = 8000;
+  memory.level = 1;
   runtime.limited = true;
   vi.stubGlobal('fetch', vi.fn(fakeFetch));
   d.prepare(`INSERT INTO config (key, value) VALUES ('imessage_approved_senders', ?)`)
@@ -360,11 +361,11 @@ describe('ruling 3: the clearing is noticed on the existing clocks', () => {
 
   it('the scheduler\'s tick re-measures memory while it is low: recovery ends the card with no spawn needed', async () => {
     const m = await boot();
-    memory.freeMb = 300;
+    memory.level = 4;
     m.resources.canSpawnAgent();
-    const words = (await m.cards()).find((c) => c.words.includes('512 MB'))?.words;
+    const words = (await m.cards()).find((c) => c.words.includes('critically short of memory'))?.words;
     expect(words).toBeDefined();
-    memory.freeMb = 6000;
+    memory.level = 1;
     await m.tick();
     expect(ended()).toContain(words);
     expect(await m.cards()).toEqual([]);

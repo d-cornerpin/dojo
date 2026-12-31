@@ -1,3 +1,4 @@
+import { held } from '../agent/idle-close.js';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -94,8 +95,8 @@ function startPhonon(onGone: () => void): Promise<Phonon> {
 
 let phonon: Promise<Phonon> | null = null;
 
-/** Phonon, loaded and kept: downloaded first when it is not on disk, started again after it ended. */
-export function loadPhonon(): Promise<Phonon> {
+/** Phonon, loaded: downloaded first when it is not on disk, started again after it ended. */
+function speaker(): Promise<Phonon> {
   if (phonon) return phonon;
   const loading: Promise<Phonon> = (async () => {
     if (!isPhononDownloaded()) await downloadPhonon();
@@ -108,6 +109,18 @@ export function loadPhonon(): Promise<Phonon> {
     if (phonon === loading) phonon = null;
   });
   return loading;
+}
+
+function withSpeaker<T>(run: (p: Phonon) => Promise<T>): Promise<T> {
+  return held('speaker', 90_000, async () => {
+    const last = phonon;
+    phonon = null;
+    (await last)?.stop();
+  }, async () => run(await speaker()));
+}
+
+export function loadPhonon(): Promise<void> {
+  return withSpeaker(async () => {});
 }
 
 export function isPhononLoaded(): boolean {
@@ -136,7 +149,7 @@ export async function speakWithPhonon(text: string, voice: string, speed: number
     throw new Error(notOnDisk);
   }
   try {
-    const speech = await (await loadPhonon()).say(text, voice, paceOf(speed));
+    const speech = await withSpeaker(p => p.say(text, voice, paceOf(speed)));
     return /[,;:]$/.test(text) ? commaPause(speech) : speech;
   } catch (err) {
     // A refusal that names the voice's own file: the file is damaged, so it goes and is fetched again.

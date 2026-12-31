@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../server.js';
 import { activityItem, activitySummary, listActivity, markAllSeen, markBeforeHim, markGreeted, markOpened } from '../../services/activity.js';
+import { returnMac } from '../../agent/browser/handoff.js';
 import { doneByOwner } from '../../work/owner-task.js';
 import { invalidBody } from './route-failure.js';
 
@@ -39,7 +40,7 @@ activityRouter.post('/seen', async (c) => {
   return c.json({ ok: true, data: null });
 });
 
-activityRouter.post('/:id/done', async (c) => (await doneByOwner(c.req.param('id'))
+activityRouter.post('/:id/:how{done|return}', async (c) => (await (c.req.param('how') === 'done' ? doneByOwner : returnMac)(c.req.param('id'))
   ? c.json({ ok: true, data: null }) : c.json({ ok: false, error: 'Nothing waits on you at this message any more.' }, 404)));
 
 activityRouter.post('/greeted', async (c) => {

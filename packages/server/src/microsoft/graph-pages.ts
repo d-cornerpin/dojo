@@ -45,4 +45,4 @@ export function teamsBodyShown(body: string): string {
   return body.length > 500 ? `${body.slice(0, 500)}… [truncated; ${body.length} chars]` : body;
 }
 
-export type TeamsMessage = { id: string; from?: { user?: { displayName: string } }; body: { content: string; contentType: string }; createdDateTime: string; attachments?: Array<{ contentType?: string }> };
+export type TeamsMessage = { id: string; from?: { user?: { displayName: string } }; body: { content: string; contentType: string }; createdDateTime: string; attachments?: Array<{ contentType?: string }>; replies?: TeamsMessage[] };

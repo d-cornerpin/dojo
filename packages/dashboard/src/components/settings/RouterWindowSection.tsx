@@ -31,15 +31,25 @@ export const RouterWindowSection = ({ routerWindow }: { routerWindow: RouterWind
   const stored = useRef(routerWindow?.tokens ?? 0);
   useEffect(() => { stored.current = routerWindow?.tokens ?? 0; setValue(routerWindow?.tokens ?? 0); }, [routerWindow?.tokens]);
 
+  // The position last released; one save runs at a time and takes it up again if the handle moved meanwhile.
+  const wanted = useRef(0);
+  const saving = useRef(false);
+
   const save = async (): Promise<void> => {
-    if (routerWindow === null || value === stored.current) return;
-    setError(null); setSaved(false);
-    // At the top the window is unset (the server reads '' as unset and follows the floor), so a release
-    // that returns here keeps "unset = the top" instead of pinning today's floor as a fixed number.
-    const next = value >= routerWindow.floorTokens ? '' : String(value);
-    const res = await api.setSetting('router.context_window', next);
-    if (res.ok) { stored.current = value; setSaved(true); setTimeout(() => setSaved(false), 1500); }
-    else { setError(res.error); setValue(stored.current); }
+    if (routerWindow === null) return;
+    wanted.current = value;
+    if (saving.current) return;
+    saving.current = true;
+    while (wanted.current !== stored.current) {
+      const sent = wanted.current;
+      setError(null); setSaved(false);
+      // At the top the window is unset (the server reads '' as unset and follows the floor), so a release
+      // that returns here keeps "unset = the top" instead of pinning today's floor as a fixed number.
+      const res = await api.setSetting('router.context_window', sent >= routerWindow.floorTokens ? '' : String(sent));
+      if (!res.ok) { setError(res.error); setValue(stored.current); break; }
+      stored.current = sent; setSaved(true); setTimeout(() => setSaved(false), 1500);
+    }
+    saving.current = false;
   };
 
   return (

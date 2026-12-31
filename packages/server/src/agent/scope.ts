@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import type { PermissionManifest } from '@dojo/shared';
-import { DEFAULT_SUBAGENT_PERMISSIONS } from '@dojo/shared';
+import { APPLESCRIPT_GRANTS, DEFAULT_SUBAGENT_PERMISSIONS } from '@dojo/shared';
 import { withArtifactPaths, artifactPathFor } from './manifest.js';
 
 // 'none' is valid on read/write fields: the validator must not refuse a manifest the platform wrote itself.
@@ -86,7 +86,7 @@ function controlSubset(child: unknown, parent: unknown): boolean {
   // A parent '*' in its list covers every category except applescript, which must be named.
   const parentHasStar = p.includes('*');
   return c.every((entry) =>
-    p.includes(entry) || (parentHasStar && entry !== 'applescript' && entry !== 'applescript_run'));
+    p.includes(entry) || (parentHasStar && !APPLESCRIPT_GRANTS.includes(entry)));
 }
 
 // Every way child exceeds parent, named: a refusal must say which field to fix, or a model can't act.

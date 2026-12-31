@@ -20,6 +20,8 @@ const logger = createLogger('costs');
 export type PricingUnit = 'token' | 'megapixel' | 'second' | 'character' | 'minute' | 'item';
 
 export interface RecordCostParams {
+  /** Names the row for work charged before its end is known: recording the same id again restates its cost. */
+  id?: string;
   agentId: string;
   modelId: string;
   providerId: string;
@@ -162,11 +164,12 @@ export function clipCharge(modelId: string, seconds?: number, text?: string): { 
   return { units, costUsd: unit !== 'token' && costPerUnit !== null && units ? units * costPerUnit : null };
 }
 
-/** What the media jobs still open, of one agent or of all, will cost: each at its known price, else one flat call. */
+/** What the media jobs still open, of one agent or of all, will cost beyond the ledger: each at its known price, else one flat call. */
 export function openMediaUsd(agentId?: string): number {
   const open = `status NOT IN (${TERMINAL_JOB_STATUS_SQL}) AND agent_id = COALESCE(@agentId, agent_id)`;
   const jobs = getDb().prepare(`
     SELECT model_id AS modelId, duration_seconds AS seconds, NULL AS text FROM video_jobs WHERE ${open}
+      AND NOT EXISTS (SELECT 1 FROM cost_records c WHERE c.id = video_jobs.id AND c.cost_usd > 0)
     UNION ALL SELECT model_id, NULL, prompt FROM generation_jobs WHERE ${open}
   `).all({ agentId: agentId ?? null }) as Array<{ modelId: string; seconds: number | null; text: string | null }>;
   return jobs.reduce((sum, j) => sum + (costsNothing(j.modelId) ? 0
@@ -240,8 +243,9 @@ export function recordCost(params: RecordCostParams): void {
                                 estimated_input_tokens, estimator_chars_per_token,
                                 call_purpose, turn_number, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(id) DO UPDATE SET cost_usd = excluded.cost_usd
     `).run(
-      uuidv4(),
+      params.id ?? uuidv4(),
       agentId,
       modelId,
       providerId,
@@ -260,8 +264,8 @@ export function recordCost(params: RecordCostParams): void {
       turn?.turnNumber ?? null,
     );
 
-    // A free call changes no total: the spend cache and the budget alerts are left alone.
-    if (costUsd > 0) invalidateDailySpendCache();
+    // A free call changes no total: the spend cache is left alone, unless it restates a named charge.
+    if (costUsd > 0 || params.id) invalidateDailySpendCache();
 
     // Self-calibration: the estimate beside the billed count is the divisor the estimator should have used.
     // A no-op below the sample floor, and never allowed to fail a recorded cost.

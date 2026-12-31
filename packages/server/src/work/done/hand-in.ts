@@ -3,7 +3,7 @@
 //   - the row is board work in open, claimed or sent_back;
 //   - a worker hand-in comes from the row's worker (its assignee, else the agent holding it); an engine
 //     hand-in names that same worker and says why;
-//   - the note is non-empty, a measured task handed in as finished has its measure at 0, and
+//   - the note is non-empty, a measured task handed in as finished has been counted and has none left, and
 //     `checkProof` passes every item.
 // A refused proof appends `hand_in_refused` with the reasons (the durable count the ladder reads); a call
 // on the wrong row or by the wrong agent moves nothing and counts nothing. A good hand-in is one unit:
@@ -93,7 +93,8 @@ export function handIn(input: HandInInput): HandInResult {
   if (row.kind === 'project' && input.outcome === 'finished' && row.open_tasks > 0) {
     whys.push(`Its ${row.open_tasks} open task${row.open_tasks === 1 ? ' is' : 's are'} not finished; a project is done when its tasks are. Hand it in as can't be done to close them with it.`);
   }
-  if (left > 0) whys.push(`Its measure still lists ${left} item${left === 1 ? '' : 's'}, so it is not finished. Finish them, or hand it in as can't be done with a remainder item naming them and why.`);
+  if (left === null) whys.push("Its measure has never been counted, so it cannot be shown finished. Check the measure's folder or search, or hand it in as can't be done with a remainder item saying why it could not be counted.");
+  else if (left > 0) whys.push(`Its measure still lists ${left} item${left === 1 ? '' : 's'}, so it is not finished. Finish them, or hand it in as can't be done with a remainder item naming them and why.`);
   const proof = checkProof(row.id, row.worker, input.outcome, input.items, engine);
   if (!proof.ok) whys.push(...proof.refusals.map((r) => r.why));
   else if (judgedForItsRun(row.id, proof.items)) whys.push("This line was already judged for this run and no decider sent it back; cite another line or hand it in as can't be done.");
@@ -136,11 +137,13 @@ export function engineHandIn(
   const worker = workerOf(workId);
   const by: HandInBy = { kind: 'engine', onBehalfOf: worker, because };
   const items = opts.items ?? (opts.outcome === 'cant_be_done' ? [] : proofFor(workId).map(({ kind, ref }) => ({ kind, ref })));
-  const finished = opts.outcome !== 'cant_be_done' && items.length > 0 && measuredItemsLeft(workId) === 0
+  const left = measuredItemsLeft(workId);
+  const lacks = left === null ? 'its measure has never been counted' : 'no proof on record';
+  const finished = opts.outcome !== 'cant_be_done' && items.length > 0 && left === 0
     && checkProof(workId, worker, 'finished', items, true).ok;
   if (finished) return handIn({ workId, by, outcome: 'finished', items, note: because, scope: opts.scope });
-  if (opts.outcome === 'finished') return { kind: 'refused', text: `Refused: the engine found no proof on record for ${workId}.` };
-  const reason = opts.outcome === 'cant_be_done' ? because : `no proof on record, so it is handed in as can't be done: ${because}`;
+  if (opts.outcome === 'finished') return { kind: 'refused', text: `Refused: ${workId} is not handed in as finished: ${lacks}.` };
+  const reason = opts.outcome === 'cant_be_done' ? because : `${lacks}, so it is handed in as can't be done: ${because}`;
   const record: ProofItemInput = { kind: 'remainder', ref: 'engine record', facts: { reason } };
   return handIn({ workId, by, outcome: 'cant_be_done', items: [...(opts.outcome === 'cant_be_done' ? items : []), record], note: because, scope: opts.scope });
 }

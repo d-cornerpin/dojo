@@ -8,7 +8,6 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import type { ExportManifest } from '@dojo/shared';
-import unzipper from 'unzipper';
 import Database from 'better-sqlite3';
 import { closeDb, getDb } from '../db/connection.js';
 import { migrationAheadOfBuild } from '../db/migrations.js';
@@ -22,6 +21,7 @@ import { putBackOwnBackup, acquireImportLock } from './import-safety.js';
 import { runPostMigrationChecks, setLastManifest, type PostMigrationCheck } from './checks.js';
 import { createLogger } from '../logger.js';
 import { homeDir, DOJO_SET_ASIDE } from '../home.js';
+import { PlainError } from '../plain-error.js';
 
 const logger = createLogger('migration-import');
 
@@ -41,15 +41,15 @@ const readableManifest = z.object({
 // Takes a PATH to the zip. unzipper's seek-based reader pulls only the small manifest.json, so a multi-GB
 // export is never read whole (a whole-file read caps at 2^31-1 bytes).
 export async function readManifestFromZip(zipPath: string): Promise<ExportManifest> {
-  const dir = await unzipper.Open.file(zipPath);
+  const dir = await (await import('unzipper')).default.Open.file(zipPath);
   const manifestEntry = dir.files.find((f) => f.path === 'manifest.json');
   if (!manifestEntry) {
-    throw new Error('Invalid export file: no manifest.json found');
+    throw new PlainError('Invalid export file: no manifest.json found');
   }
   const buf = await manifestEntry.buffer();
   const manifest = JSON.parse(buf.toString('utf-8')) as ExportManifest;
   if (!readableManifest.safeParse(manifest).success) {
-    throw new Error('Invalid export file: manifest.json is incomplete');
+    throw new PlainError('Invalid export file: manifest.json is incomplete');
   }
   return manifest;
 }
@@ -65,10 +65,10 @@ export async function verifyArchive(
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-verify-'));
   const payloadPath = path.join(tmpDir, 'payload.enc');
   try {
-    const outerDir = await unzipper.Open.file(zipPath);
+    const outerDir = await (await import('unzipper')).default.Open.file(zipPath);
     const payloadEntry = outerDir.files.find((f) => f.path === 'payload.enc');
     if (!payloadEntry) {
-      throw new Error('Invalid export file: no encrypted payload found');
+      throw new PlainError('Invalid export file: no encrypted payload found');
     }
     const hash = crypto.createHash('sha256');
     await pipeline(
@@ -145,10 +145,10 @@ async function runImport(
   try {
     // Stream the encrypted payload to disk, hashing as it flows so the checksum needs no buffering.
     broadcastProgress('decrypt', 12, 'Reading encrypted payload...');
-    const outerDir = await unzipper.Open.file(zipPath);
+    const outerDir = await (await import('unzipper')).default.Open.file(zipPath);
     const payloadEntry = outerDir.files.find((f) => f.path === 'payload.enc');
     if (!payloadEntry) {
-      throw new Error('Invalid export file: no encrypted payload found');
+      throw new PlainError('Invalid export file: no encrypted payload found');
     }
     const payloadPath = path.join(tmpDir, 'payload.enc');
     const hash = crypto.createHash('sha256');
@@ -168,7 +168,7 @@ async function runImport(
     const expectedChecksum = manifest.checksum.replace('sha256:', '');
     const actualChecksum = hash.digest('hex');
     if (expectedChecksum !== actualChecksum) {
-      throw new Error('Archive corrupted: checksum mismatch');
+      throw new PlainError('Archive corrupted: checksum mismatch');
     }
     logger.info('Checksum verified');
 
@@ -194,14 +194,14 @@ async function runImport(
       );
     } catch (err) {
       // Bad PKCS padding at decipher.final() ⇒ wrong password (or corruption).
-      throw new Error('Wrong password or corrupted archive');
+      throw new PlainError('Wrong password or corrupted archive');
     }
     fs.rmSync(payloadPath, { force: true });
 
     // Extract the inner zip, streaming each entry to disk.
     broadcastProgress('extract', 35, 'Extracting files...');
     fs.mkdirSync(extractRoot, { recursive: true });
-    const innerDir = await unzipper.Open.file(innerZipPath);
+    const innerDir = await (await import('unzipper')).default.Open.file(innerZipPath);
     // Links are made last, so no entry is ever written through one.
     const links: Array<[target: string, dest: string]> = [];
     for (const file of innerDir.files) {
@@ -228,11 +228,11 @@ async function runImport(
 
     // A database a newer Dojo changed cannot be read by this build: refuse before anything is stopped.
     const snapshot = path.join(extractRoot, 'data', 'dojo.db');
-    if (!fs.existsSync(snapshot)) throw new Error('This export file holds no database, so there is nothing to restore from it. Nothing was changed.');
+    if (!fs.existsSync(snapshot)) throw new PlainError('This export file holds no database, so there is nothing to restore from it. Nothing was changed.');
     const sdb = new Database(snapshot, { readonly: true });
     let ahead: string | null;
     try { ahead = migrationAheadOfBuild(sdb); } finally { sdb.close(); }
-    if (ahead) throw new Error(`This export's data holds a change (${ahead}) this version of Dojo does not have, so it cannot read it. Update this Dojo first, then import it. Nothing was changed.`);
+    if (ahead) throw new PlainError(`This export's data holds a change (${ahead}) this version of Dojo does not have, so it cannot read it. Update this Dojo first, then import it. Nothing was changed.`);
 
     broadcastProgress('services', 45, 'Stopping services...');
     servicesStopped = true;
@@ -337,7 +337,7 @@ async function runImport(
     if (stuck === null && servicesStopped) { try { resumeAfterFailure?.(); } catch (e) { logger.error('Could not resume the agents a failed import stopped', { error: String(e) }); } }
     fs.rmSync(tmpDir, { recursive: true, force: true });
     fs.rmSync(STAGED_DIR, { recursive: true, force: true });
-    if (stuck !== null) throw new Error(`${err instanceof Error ? err.message : String(err)} ${stuck}`, { cause: err });
+    if (stuck !== null) throw Object.assign(new Error(`${err instanceof Error ? err.message : String(err)} ${stuck}`, { cause: err }), { stuck });
     throw err;
   }
 }

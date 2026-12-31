@@ -1,6 +1,6 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { v4 as uuidv4 } from 'uuid';
-import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
+import { UPLOAD_FILE_CAP_BYTES } from '@dojo/shared';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -10,7 +10,7 @@ import { inlineHtmlAssets, canvasMayRead, DISPLAY_CSP } from '../../services/can
 import { renderOfficeToHtml, isOfficeRenderable } from '../../services/office-render.js';
 import { routeFailure } from './route-failure.js';
 import { insideFolder } from '../../techniques/technique-folder.js';
-import { UPLOAD_DIR, agentUploadDir, storeUnder, saveUpload, storedUpload, type UploadedFile } from '../upload-store.js';
+import { UPLOAD_DIR, agentUploadDir, storeUnder, storedUpload, type UploadedFile } from '../upload-store.js';
 
 const logger = createLogger('upload');
 
@@ -37,8 +37,6 @@ export async function fileResponse(request: Request, filePath: string, headers: 
   return new Response(body, { status: outside ? 416 : asked ? 206 : 200, headers: out });
 }
 
-// Hono's formData() buffers the whole body in memory before our handler runs (a 1 GB upload stages 1 GB of
-// RAM); tunnel uploads use the chunked endpoints below to stay under Cloudflare's 100 MB per-request body limit.
 const CHUNK_SESSION_IDLE_MS = 60 * 60 * 1000;   // sessions auto-expire after 1h idle
 
 // An unfinished chunked upload is named with a sign no stored upload can have (`storeUnder` replaces it).
@@ -71,54 +69,14 @@ uploadRouter.post('/window-picture', async (c) => {
   }
 });
 
-// POST /upload/:agentId: upload files for a chat message
-uploadRouter.post('/:agentId', async (c) => {
-  const agentId = c.req.param('agentId');
+uploadRouter.post('/:agentId', c => c.json({ ok: false, error: 'Reload this page to send files with the updated Dojo.' }, 410));
 
-  try {
-    const formData = await c.req.formData();
-    const files = formData.getAll('files') as File[];
-
-    if (!files || files.length === 0) {
-      return c.json({ ok: false, error: 'No files provided' }, 400);
-    }
-
-    let totalSize = 0;
-    for (const file of files) {
-      if (file.size > UPLOAD_FILE_CAP_BYTES) {
-        return c.json({ ok: false, error: `File "${file.name}" exceeds the ${UPLOAD_FILE_CAP_BYTES / (1024 * 1024 * 1024)}GB single-file limit. For uploads through the tunnel, use the chunked upload path instead.` }, 400);
-      }
-      totalSize += file.size;
-    }
-    if (totalSize > UPLOAD_MESSAGE_CAP_BYTES) {
-      return c.json({ ok: false, error: `Total upload size exceeds ${UPLOAD_MESSAGE_CAP_BYTES / (1024 * 1024 * 1024)}GB per message.` }, 400);
-    }
-
-    const uploaded: UploadedFile[] = [];
-
-    for (const file of files) {
-      const saved = await saveUpload(agentId, file.name, file.type || 'application/octet-stream', Buffer.from(await file.arrayBuffer()));
-      if (!saved) return c.json({ ok: false, error: 'invalid path' }, 400);
-      uploaded.push(saved);
-
-      logger.info('File uploaded', { agentId, fileId: saved.fileId, filename: file.name, size: saved.size, category: saved.category });
-    }
-
-    return c.json({ ok: true, data: uploaded });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Upload failed', { agentId, error: msg });
-    return c.json({ ok: false, error: `Upload failed: ${msg}` }, 500);
-  }
-});
-
-// Chunked upload, for files the dashboard splits up (so tunnel requests stay under Cloudflare's 100 MB
-// cap). Flow: POST /upload/start/:agentId {filename, mimeType, size} allocates a session and returns
-// {uploadId}; POST /upload/chunk/:agentId/:uploadId/:chunkIndex appends the bytes to the session's unfinished
-// file (chunks must arrive in order, one at a time); POST /upload/finish/:agentId/:uploadId checks the
-// assembled size against the declared one, renames it to the final stored name, registers the
-// attachment and returns the same UploadedFile shape as the one-shot endpoint. Idle sessions drop after 1h,
-// and an unfinished file left by a disconnect is removed a week later by `removeAbandonedPartFiles`.
+// The one way a file is uploaded: in raw pieces, streamed to disk, each under Cloudflare's 100 MB per-request
+// cap. POST /upload/start/:agentId {filename, mimeType, size} answers {uploadId}; POST
+// /upload/chunk/:agentId/:uploadId/:chunkIndex adds the next piece to the session's unfinished file (in order, one
+// at a time). The piece that brings the last declared byte renames the file to its stored name and answers its
+// UploadedFile. Idle sessions drop after 1h, and an unfinished file left by a disconnect is removed a week later
+// by `removeAbandonedPartFiles`.
 interface ChunkSession {
   agentId: string;
   filename: string;
@@ -127,8 +85,7 @@ interface ChunkSession {
   partPath: string;
   bytesWritten: number;
   expectedNextChunk: number; // sequential index, 0-based
-  writing: boolean;          // a chunk is on its way to disk: no second one, and no finish, until it is there
-  createdAt: number;
+  writing: boolean;          // a chunk is on its way to disk: no second one until it is there
   lastActivityAt: number;
 }
 
@@ -137,7 +94,7 @@ const chunkSessions = new Map<string, ChunkSession>();
 function reapStaleChunkSessions(): void {
   const now = Date.now();
   for (const [id, session] of chunkSessions) {
-    if (now - session.lastActivityAt > CHUNK_SESSION_IDLE_MS) {
+    if (!session.writing && now - session.lastActivityAt > CHUNK_SESSION_IDLE_MS) {
       try { if (fs.existsSync(session.partPath)) fs.unlinkSync(session.partPath); } catch { /* ignore */ }
       chunkSessions.delete(id);
       logger.info('Chunk session expired', { uploadId: id, agentId: session.agentId });
@@ -148,10 +105,12 @@ function reapStaleChunkSessions(): void {
 // POST /upload/start/:agentId: register a chunked upload session.
 uploadRouter.post('/start/:agentId', async (c) => {
   const agentId = c.req.param('agentId');
-  const body = await c.req.json().catch(() => null) as
-    | { filename?: string; mimeType?: string; size?: number }
-    | null;
-  if (!body?.filename || typeof body.size !== 'number') {
+  // Small files carry the same start metadata in a header and the only piece in the body.
+  const header = c.req.header('X-Dojo-File');
+  let body: { filename?: string; mimeType?: string; size?: number } | null;
+  try { body = header ? JSON.parse(decodeURIComponent(header)) : await c.req.json(); }
+  catch { body = null; }
+  if (!body?.filename || typeof body.filename !== 'string' || (body.mimeType != null && typeof body.mimeType !== 'string') || typeof body.size !== 'number' || !Number.isSafeInteger(body.size) || body.size < 0) {
     return c.json({ ok: false, error: 'filename and size are required' }, 400);
   }
   if (body.size > UPLOAD_FILE_CAP_BYTES) {
@@ -174,20 +133,28 @@ uploadRouter.post('/start/:agentId', async (c) => {
     bytesWritten: 0,
     expectedNextChunk: 0,
     writing: false,
-    createdAt: Date.now(),
     lastActivityAt: Date.now(),
   });
 
   logger.info('Chunk session started', { uploadId, agentId, filename: body.filename, size: body.size });
-  return c.json({ ok: true, data: { uploadId } });
+  if (!header) return c.json({ ok: true, data: { uploadId } });
+  try { return await append(c, agentId, uploadId, 0, true); }
+  finally {
+    const unused = chunkSessions.get(uploadId);
+    if (unused) {
+      chunkSessions.delete(uploadId);
+      await fs.promises.unlink(unused.partPath).catch(() => {});
+    }
+  }
 });
 
 // POST /upload/chunk/:agentId/:uploadId/:chunkIndex: append a chunk.
 uploadRouter.post('/chunk/:agentId/:uploadId/:chunkIndex', async (c) => {
-  const agentId = c.req.param('agentId');
-  const uploadId = c.req.param('uploadId');
-  const chunkIndex = Number(c.req.param('chunkIndex'));
+  const { agentId, uploadId, chunkIndex } = c.req.param();
+  return append(c, agentId, uploadId, Number(chunkIndex), false);
+});
 
+async function append(c: Context, agentId: string, uploadId: string, chunkIndex: number, only: boolean) {
   const session = chunkSessions.get(uploadId);
   if (!session || session.agentId !== agentId) {
     return c.json({ ok: false, error: 'Unknown or mismatched uploadId' }, 404);
@@ -204,77 +171,61 @@ uploadRouter.post('/chunk/:agentId/:uploadId/:chunkIndex', async (c) => {
 
   session.writing = true;
   try {
-    const formData = await c.req.formData();
-    const chunk = formData.get('chunk') as File | null;
-    if (!chunk) {
-      return c.json({ ok: false, error: 'chunk field required (multipart File)' }, 400);
+    if (c.req.header('content-type') !== 'application/octet-stream') {
+      return c.json({ ok: false, error: 'This page is from an older version of the Dojo. Reload it, then send the file again.' }, 415);
     }
-    const bytes = Buffer.from(await chunk.arrayBuffer());
-    if (session.bytesWritten + bytes.length > session.declaredSize) {
-      return c.json({
-        ok: false,
-        error: `Chunk would overshoot declared size (declared ${session.declaredSize}, would write ${session.bytesWritten + bytes.length}).`,
-      }, 400);
+    const reader = (c.req.raw.body ?? new Blob([]).stream()).getReader();
+    const file = await fs.promises.open(session.partPath, fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW);
+    let count = 0;
+    let written = true; // false from the first write until the last: what a failure must cut back
+    try {
+      if ((await file.stat()).size !== session.bytesWritten) throw Error('Unfinished file changed');
+      written = false;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (session.bytesWritten + count + value.length > session.declaredSize) {
+          return c.json({ ok: false, error: 'Chunk would overshoot declared size' }, 400);
+        }
+        let offset = 0;
+        while (offset < value.length) {
+          const { bytesWritten } = await file.write(value, offset, value.length - offset, session.bytesWritten + count);
+          if (!bytesWritten) throw Error('Short write');
+          offset += bytesWritten;
+          count += bytesWritten;
+        }
+      }
+      const expected = session.bytesWritten + count;
+      if ((only && expected !== session.declaredSize) || (await file.stat()).size !== expected) throw Error('Incomplete file');
+      written = true;
+    } finally {
+      if (!written) void reader.cancel().catch(() => {});
+      reader.releaseLock();
+      try {
+        if (!written) await file.truncate(session.bytesWritten);
+      } finally { await file.close(); }
     }
-
-    await fs.promises.appendFile(session.partPath, bytes);
-    session.bytesWritten += bytes.length;
+    session.bytesWritten += count;
     session.expectedNextChunk++;
     session.lastActivityAt = Date.now();
+    if (session.bytesWritten < session.declaredSize) {
+      return c.json({ ok: true, data: { bytesWritten: session.bytesWritten, nextChunk: session.expectedNextChunk } });
+    }
 
-    return c.json({
-      ok: true,
-      data: {
-        bytesWritten: session.bytesWritten,
-        nextChunk: session.expectedNextChunk,
-      },
-    });
+    const finalPath = session.partPath.slice(0, -UNFINISHED.length);
+    const end = fs.lstatSync(session.partPath);
+    if (!end.isFile() || end.size !== session.declaredSize) throw Error('Unfinished file changed');
+    fs.renameSync(session.partPath, finalPath);
+    chunkSessions.delete(uploadId);
+    const uploaded = { fileId: uuidv4(), ...await storedUpload(finalPath, session.filename, session.mimeType) };
+    logger.info('Upload finished', { uploadId, agentId, filename: session.filename, size: uploaded.size, category: uploaded.category });
+    return c.json({ ok: true, data: uploaded });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Chunk write failed', { uploadId, chunkIndex, error: msg });
-    return c.json({ ok: false, error: `Chunk write failed: ${msg}` }, 500);
+    return routeFailure(c, logger, err, { message: 'The file could not be saved. Check the free disk space, then upload it again.' });
   } finally {
     session.writing = false;
   }
-});
-
-// POST /upload/finish/:agentId/:uploadId: close the session, register attachment.
-uploadRouter.post('/finish/:agentId/:uploadId', async (c) => {
-  const agentId = c.req.param('agentId');
-  const uploadId = c.req.param('uploadId');
-
-  const session = chunkSessions.get(uploadId);
-  if (!session || session.agentId !== agentId) {
-    return c.json({ ok: false, error: 'Unknown or mismatched uploadId' }, 404);
-  }
-  if (session.writing) {
-    return c.json({ ok: false, error: 'A chunk of this upload is still being written' }, 409);
-  }
-  if (session.bytesWritten !== session.declaredSize) {
-    return c.json({
-      ok: false,
-      error: `Assembled size ${session.bytesWritten} does not match declared ${session.declaredSize}`,
-    }, 400);
-  }
-
-  const finalPath = session.partPath.slice(0, -UNFINISHED.length);
-  try {
-    fs.renameSync(session.partPath, finalPath);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Chunk session rename failed', { uploadId, error: msg });
-    return c.json({ ok: false, error: `Failed to finalize upload: ${msg}` }, 500);
-  }
-
-  chunkSessions.delete(uploadId);
-
-  const uploaded = { fileId: uuidv4(), ...storedUpload(finalPath, session.filename, session.mimeType) };
-
-  logger.info('Chunked upload finished', {
-    uploadId, agentId, filename: session.filename, size: uploaded.size, category: uploaded.category,
-  });
-  return c.json({ ok: true, data: uploaded });
-});
+}
 
 /** Removes the unfinished file of a chunked upload left unfinished for over a week; every finished upload is kept. */
 export function removeAbandonedPartFiles(): void {

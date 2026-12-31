@@ -70,6 +70,7 @@ it('asks while a note is unsaved and closes at once after it is added', async ()
 
   fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
   await waitFor(() => expect(note.value).toBe(''));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Close' }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(onClose).toHaveBeenCalledTimes(1);
 });

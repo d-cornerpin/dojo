@@ -177,7 +177,7 @@ export function batchBudgetTokens(contextWindow: number): number {
  *  `partial` is a part of a split archive with more to come. */
 export type DreamBatch = { ids: string[]; text: string; verbatim?: boolean; partial?: boolean };
 
-export function batchArchives(unprocessed: VaultConversation[], contextWindow: number): DreamBatch[] {
+export function batchArchives(unprocessed: Iterable<VaultConversation>, contextWindow: number): DreamBatch[] {
   const budgetTokens = batchBudgetTokens(contextWindow);
 
   logger.info('Dreamer batch budget computed', {
@@ -260,7 +260,7 @@ export function buildDreamerCycleMessage(
   batchIndex: number,
   totalBatches: number,
   stats: ReturnType<typeof getVaultStats>,
-  allUnprocessed: VaultConversation[],
+  queuedCount: number,
 ): string {
   const batchNote = totalBatches > 1
     ? `\n\nThis is batch ${batchIndex + 1} of ${totalBatches}. Focus on these archives only. The remaining batches will be delivered after you call complete_task.`
@@ -268,8 +268,8 @@ export function buildDreamerCycleMessage(
 
   // The queue overview states the total only: a numbered preview of the first N archives misled the Dreamer
   // into thinking only those were in scope. The batch text below carries every archive.
-  const archiveSummary = totalBatches === 1 && allUnprocessed.length > 0
-    ? `\n\nQueue: ${allUnprocessed.length} archive(s), all included in the batch text below. Process every archive in the batch.`
+  const archiveSummary = totalBatches === 1 && queuedCount > 0
+    ? `\n\nQueue: ${queuedCount} archive(s), all included in the batch text below. Process every archive in the batch.`
     : '';
 
   return `═══ DREAM CYCLE ═══

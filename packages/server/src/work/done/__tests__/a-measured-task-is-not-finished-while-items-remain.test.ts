@@ -7,7 +7,8 @@ vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-d
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
-import { handIn } from '../hand-in.js';
+import { engineHandIn, handIn } from '../hand-in.js';
+import { setMeasure, recordMeasured } from '../../ledger-store.js';
 import { freshBoard, deliveredToOwner, stateOf, WORKER, TASK } from './helpers/decision-world.js';
 import { doneDb } from './helpers/done-db.js';
 
@@ -41,5 +42,43 @@ describe('a measured task is not finished while items remain', () => {
     const r = handIn({ workId: TASK, by, outcome: 'finished', items: [{ kind: 'measure', ref }], note: 'Inbox at zero' });
     expect(r.kind).toBe('handed_in');
     expect(stateOf()).toBe('handed_in');
+  });
+
+  const unread = { ok: false as const, error: 'the mailbox did not answer' };
+  const measure = { tool: 'gmail_search', args: { query: 'label:Inbox' }, unit: 'messages' } as never;
+  const finished = () => handIn({ workId: TASK, by, outcome: 'finished', items: [{ kind: 'delivery', ref: deliveredToOwner() }], note: 'Sorted the inbox' });
+
+  it('a measure that was never counted is not a count of zero', () => {
+    freshBoard();
+    setMeasure(TASK, measure, unread, Date.now(), { setBy: WORKER });
+    recordMeasured(TASK, unread, Date.now());
+    const r = finished();
+    expect(r.kind).toBe('refused');
+    expect(r.text).toMatch(/never been counted/);
+    expect(stateOf()).toBe('claimed');
+  });
+
+  it('the way out works: can\'t be done, saying why it could not be counted', () => {
+    freshBoard();
+    setMeasure(TASK, measure, unread, Date.now(), { setBy: WORKER });
+    expect(handIn({ workId: TASK, by, outcome: 'cant_be_done', note: 'The mailbox never answered',
+      items: [{ kind: 'remainder', ref: 'the messages in the inbox', facts: { reason: 'the mailbox did not answer, so nothing could be counted' } }] }).kind).toBe('handed_in');
+  });
+
+  it('the engine hands it in as can\'t be done, naming the missing count', () => {
+    freshBoard();
+    setMeasure(TASK, measure, unread, Date.now(), { setBy: WORKER });
+    const items = [{ kind: 'delivery' as const, ref: deliveredToOwner() }];
+    expect(engineHandIn(TASK, 'the run ended', { items }).kind).toBe('handed_in');
+    const h = doneDb().prepare("SELECT payload FROM work_events WHERE work_id = ? AND kind = 'handed_in'").get(TASK) as { payload: string };
+    expect(JSON.parse(h.payload).outcome).toBe('cant_be_done');
+    expect(h.payload).toContain('its measure has never been counted');
+  });
+
+  it('a count taken once, then unreadable at the close, does not refuse the hand-in', () => {
+    freshBoard();
+    setMeasure(TASK, measure, { ok: true, count: 4 }, Date.now(), { setBy: WORKER });
+    recordMeasured(TASK, unread, Date.now());
+    expect(finished().kind).toBe('handed_in');
   });
 });

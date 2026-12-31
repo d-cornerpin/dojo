@@ -81,6 +81,7 @@ beforeEach(() => {
       group_id TEXT, last_error TEXT, last_error_at TEXT, created_at TEXT,
       permissions TEXT DEFAULT '{}', tools_policy TEXT DEFAULT '{}'
     );
+    CREATE TABLE error_loop_state (agent_id TEXT, kind TEXT, at_ms INTEGER, owner_card_closed_at INTEGER);
     CREATE TABLE agent_groups (id TEXT PRIMARY KEY, name TEXT);
     CREATE TABLE messages (id TEXT PRIMARY KEY, agent_id TEXT, created_at INTEGER);
   `);

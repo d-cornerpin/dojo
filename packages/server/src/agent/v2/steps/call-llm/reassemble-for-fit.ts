@@ -8,6 +8,7 @@ import type { AssembledContext } from '../../../../memory/assembler.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 import { turnContext } from '../../../turn-context.js';
 import { injectAttachments } from '../assemble/attachments.js';
+import { isTechniqueShown, putTechniqueBack } from '../assemble/technique-hints.js';
 import { createLogger } from '../../../../logger.js';
 
 const logger = createLogger('v2-loop');
@@ -100,8 +101,9 @@ async function refitToThePick(input: ReassembleForFitInput): Promise<ReassembleF
   // Rows the smaller window drops from view are folded before the dial, through the assembly's own door.
   const reassembled = await assembleWithNothingOutOfViewUnsummarised(agentId, policy.contextWindow,
     () => assembleContext(agentId, modelId, assemblyTurnContext), { dialedModelId: modelId });
-  await injectAttachments({ agentId, turnNumber: turnContext(agentId)?.turnNumber, messages: reassembled.messages, roomTokens: reassembled.allocation?.budgetTokens });
   const tail = messages.slice(volatileFrom ?? messages.length);
+  if (!tail.some(isTechniqueShown)) putTechniqueBack(agentId, reassembled);
+  await injectAttachments({ agentId, turnNumber: turnContext(agentId)?.turnNumber, messages: reassembled.messages, roomTokens: reassembled.allocation?.budgetTokens });
   return {
     messages: [...reassembled.messages, ...tail],
     systemPrompt: reassembled.systemPrompt,

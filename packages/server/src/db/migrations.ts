@@ -136,6 +136,15 @@ export function runMigrations(): void {
     VALUES ('auto', '__system__', 'Auto (Smart Router)', 'auto', '[]', 200000, 64000, 0, 0, 1, datetime('now'), datetime('now'));
   `);
 
+  // Planner statistics for every table, sampled at most 400 rows per index so it stays quick on any history.
+  // Written after the chain, so the copy taken before it is the data as it was.
+  try {
+    db.pragma('analysis_limit = 400');
+    db.pragma('optimize = 0x10002');
+  } catch (err) {
+    logger.warn('Planner statistics could not be refreshed at start', { error: err instanceof Error ? err.message : String(err) });
+  }
+
   logger.info('Database migrations completed');
 }
 
@@ -200,7 +209,7 @@ function runSqlMigrations(db: ReturnType<typeof getDb>): void {
   // Each file is applied AND recorded in one transaction: both commit or neither. So no migration may
   // self-BEGIN or run VACUUM, an FTS 'rebuild' or a foreign_keys PRAGMA.
   const applyOne = db.transaction((fileName: string, sqlText: string) => {
-    // Migration 019 needs special inline SQL (the .sql file is a no-op marker).
+    // 019's released file is a no-op: this rebuild is what lets a provider sign in with 'agent-sdk'.
     if (fileName === '019_agent_sdk_auth.sql') {
       db.exec(`
         CREATE TABLE IF NOT EXISTS providers_new (
@@ -247,10 +256,7 @@ function runSqlMigrations(db: ReturnType<typeof getDb>): void {
       db.pragma('foreign_keys = ON');
       throw err;
     }
-    // The one-path upgrade reports what it mapped, per class, on the line that says it ran.
-    const mapped = file === '901_task_done_one_path.sql'
-      ? (db.prepare("SELECT value FROM config WHERE key = 'task_done_upgrade_last'").get() as { value: string } | undefined)?.value : undefined;
-    logger.info(`Migration applied: ${file}`, { ms: Date.now() - started, ...(mapped ? { mapped: JSON.parse(mapped) } : {}) });
+    logger.info(`Migration applied: ${file}`, { ms: Date.now() - started });
   }
   if (pending.length > 0) {
     logger.info('Migration chain complete', {
@@ -268,21 +274,6 @@ function runSqlMigrations(db: ReturnType<typeof getDb>): void {
     .map((r) => r.name);
   if (changed.length > 0) logger.warn('Migration files differ from the ones this database applied; they are not re-run', { files: changed });
   for (const name of changed) db.prepare('UPDATE _migrations SET checksum = ? WHERE name = ?').run(migrationChecksum(readMigrationFile(name)), name);
-
-  // When 075 just ran, log how many owner-lane user rows still start with '[': an unrecognised legacy
-  // engine prefix would otherwise render silently as the user speaking.
-  if (pending.includes('075_message_origin_kind.sql')) {
-    try {
-      const unmatched = (db.prepare(
-        `SELECT COUNT(*) AS c FROM messages
-          WHERE role = 'user' AND lane = 'owner' AND content LIKE '[%'`,
-      ).get() as { c: number }).c;
-      logger.info(
-        'Migration 075 applied: user rows with a bracketed prefix still unclassified (potential unmatched engine prefixes)',
-        { count: unmatched },
-      );
-    } catch { /* visibility only; a probe failure must never fail the boot */ }
-  }
 
   // Search-index health belongs to memory/fts-health.ts, run off-thread once the box serves (index.ts).
   // Never add an fts5 'rebuild' here: on a large database it blocks the boot for minutes.

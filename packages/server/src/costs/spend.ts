@@ -4,6 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { windowOf } from './budget-cards.js';
+import { isUseSql } from '../techniques/versioning.js';
 import { LOCAL_PROVIDER_TYPES, isOwnersNetworkUrl } from '../agent/stream-patience.js';
 
 // Daily spend, cached for 5 seconds to avoid redundant SUM queries.
@@ -49,7 +50,7 @@ export function techniqueSpendUsd(techniqueId: string, days = 30): number {
   return (getDb().prepare(`
     SELECT COALESCE(SUM(c.cost_usd), 0) AS total FROM cost_records c
     WHERE c.created_at >= datetime('now', ?) AND EXISTS (SELECT 1 FROM technique_usage u
-      WHERE u.technique_id = ? AND u.agent_id = c.agent_id AND u.turn_number = c.turn_number)
+      WHERE u.technique_id = ? AND u.agent_id = c.agent_id AND u.turn_number = c.turn_number AND ${isUseSql('u')})
   `).get(`-${days} days`, techniqueId) as { total: number }).total;
 }
 

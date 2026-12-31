@@ -2,7 +2,7 @@
 // t138 round 3 — A CONDITION TEXTS ONCE WHEN IT STARTS, AND AGAIN ONLY AFTER IT CLEARED.
 //
 // The round-2 census found three owner texts that repeat while NOTHING has changed:
-//   - "System memory below 512 MB", once a minute for as long as memory stays low (a one-minute
+//   - "System critical memory pressure", once a minute for as long as memory stays low (a one-minute
 //     cooldown was the only brake);
 //   - "The Healer agent is broken" — on every injury of the Healer;
 //   - "<agent> is stuck and the Healer agent is missing" — on every injury of any agent while
@@ -50,7 +50,7 @@ vi.mock('../../db/connection.js', async () => {
 const { transport, memory, broadcasts } = vi.hoisted(() => ({
   transport: [] as string[],
   /** The box's free memory as `vm_stat` would report it, in MB (total 16 GB). */
-  memory: { freeMb: 8000 },
+  memory: { freeMb: 8000, level: 1 },
   broadcasts: [] as Array<Record<string, unknown>>,
 }));
 vi.mock('../../gateway/ws.js', () => ({
@@ -66,6 +66,7 @@ vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage: vi.fn(async 
 vi.mock('node:child_process', async (importOriginal) => {
   const orig = await importOriginal<typeof import('node:child_process')>();
   const record = (...a: unknown[]): string => {
+    if (a[0] === '/usr/sbin/sysctl') return `${memory.level}\n`;
     if (a[0] === 'vm_stat') {
       // 16 GB box, 16 KB pages: used = total - free.
       const usedPages = Math.round(((16384 - memory.freeMb) * 1024 * 1024) / 16384);
@@ -109,7 +110,7 @@ beforeEach(() => {
   runMigrations();
   transport.length = 0;
   broadcasts.length = 0;
-  memory.freeMb = 8000;
+  memory.level = 1;
   d.prepare(`INSERT INTO config (key, value) VALUES ('imessage_approved_senders', ?)`)
     .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true }]));
   d.prepare(`INSERT INTO agents (id, name, status, created_at, updated_at)
@@ -134,34 +135,34 @@ const sendsSettle = (): Promise<void> => new Promise((r) => realSetImmediate(r))
 const texts = (): string[] => transport.filter((t) => !t.includes('--check-imsg'));
 const about = (word: string): string[] => texts().filter((t) => t.includes(word));
 
-describe('memory below 512 MB', () => {
+describe('critical memory pressure', () => {
   it('texts once while it stays low, however long; again only after it recovered and fell again', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     let now = Date.now();
     vi.setSystemTime(now);
     const { canSpawnAgent } = await import('../resource-monitor.js');
-    memory.freeMb = 300;
+    memory.level = 4;
     for (let i = 0; i < 5; i++) { // five spawn attempts, a few minutes apart, memory never recovers
       expect(canSpawnAgent().allowed).toBe(false);
       now += 3 * 60_000; vi.setSystemTime(now);
     }
-    expect(about('512 MB'), 'one text for one low-memory stretch').toHaveLength(1);
+    expect(about('critically short of memory'), 'one text for one low-memory stretch').toHaveLength(1);
 
-    memory.freeMb = 6000; // it genuinely cleared
+    memory.level = 1; // it genuinely cleared
     expect(canSpawnAgent().allowed).toBe(true);
-    memory.freeMb = 300; // and came back
+    memory.level = 4; // and came back
     now += 3 * 60_000; vi.setSystemTime(now);
     canSpawnAgent();
     await sendsSettle();
-    expect(about('512 MB')).toHaveLength(2);
+    expect(about('critically short of memory')).toHaveLength(2);
   });
 
   it('a restart in the middle of a low stretch does not text again', async () => {
-    memory.freeMb = 300;
+    memory.level = 4;
     (await import('../resource-monitor.js')).canSpawnAgent();
     vi.resetModules();
     (await import('../resource-monitor.js')).canSpawnAgent();
-    expect(about('512 MB')).toHaveLength(1);
+    expect(about('critically short of memory')).toHaveLength(1);
   });
 });
 

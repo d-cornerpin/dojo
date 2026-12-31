@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useCallback, useState, type ReactNode } from 'react';
 import React from 'react';
-import type { WsEvent } from '@dojo/shared';
+import type { ScreenWorkEvent, WsEvent } from '@dojo/shared';
 import { getToken, clearToken, loginAddress } from '../lib/api';
 import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 
@@ -24,6 +24,7 @@ interface WebSocketContextValue {
    * frames re-asks for its current view when this changes.
    */
   reconnectCount: number;
+  screenWork: ScreenWorkEvent | null;
 }
 
 const WebSocketContext = createContext<WebSocketContextValue | null>(null);
@@ -45,6 +46,7 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [reconnectCount, setReconnectCount] = useState(0);
   const hasConnectedRef = useRef(false);
+  const [screenWork, setScreenWork] = useState<ScreenWorkEvent | null>(null);
 
   // ── Heartbeat ──
 
@@ -94,6 +96,7 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
       wsRef.current = null;
     }
 
+    setScreenWork(null);
     setStatus('connecting');
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -128,6 +131,10 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
 
           // Each subscriber runs on its own: one that throws is logged and the rest still get the event.
           const wsEvent = data as WsEvent;
+          // The initial frame can arrive before the room mounts. A late end belongs to its run only.
+          if (wsEvent.type === 'screen:work') {
+            setScreenWork(old => wsEvent.active ? wsEvent : old?.runId === wsEvent.runId ? null : old);
+          }
           // Noted here so a waiting voice install ends even when no screen is listening.
           if (wsEvent.type === 'voice:model_install_error') {
             noteVoiceInstallFailure(wsEvent.data.kind, wsEvent.data.modelId, wsEvent.data.error);
@@ -144,6 +151,7 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
       };
 
       ws.onclose = (event) => {
+        setScreenWork(null);
         wsRef.current = null;
         if (heartbeatTimeoutRef.current) {
           clearTimeout(heartbeatTimeoutRef.current);
@@ -252,7 +260,7 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
 
   return React.createElement(
     WebSocketContext.Provider,
-    { value: { subscribe, isConnected, connectionStatus: status, reconnectCount } },
+    { value: { subscribe, isConnected, connectionStatus: status, reconnectCount, screenWork } },
     children,
   );
 };

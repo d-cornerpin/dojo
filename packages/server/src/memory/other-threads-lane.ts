@@ -6,10 +6,11 @@ import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
 import { conversationLabel } from './party-label.js';
+import { servedOwnerMessageIds } from './served-ask.js';
 import { recordedInstant } from './message-stamp.js';
 import { listChannelStatuses } from '../services/capability-registry.js';
 import { toolCategoryGranted } from '../agent/access/read.js';
-import { renderTokens, loopTailExtraTokens } from './lanes.js';
+import { OTHER_THREADS_ROOM_TOKENS } from './lanes.js';
 import { withChannel } from './thread-channel.js';
 import { layOutInRoom, unlistedThreadsLine } from './other-threads-room.js';
 
@@ -31,7 +32,7 @@ export interface OtherThreadsRead {
   route: string;
 }
 
-/** Waiting threads first, then those touched since the agent's last turn here, never the served one or a2a.
+/** Waiting threads first, then those touched since the agent's last turn here, never one the turn answers or a2a.
  *  Activity comes from `messages`: `conversations` has no last-activity column every door maintains.
  *  The unary plus keeps the per-conversation lookup on the (conversation_id, seq) index, not a scan of the agent's rows. */
 export function readOtherThreads(agentId: string, currentConversationId: string | null): OtherThreadsRead {
@@ -49,8 +50,9 @@ export function readOtherThreads(agentId: string, currentConversationId: string 
        FROM conversations c
        JOIN messages n ON n.seq = (SELECT MAX(m.seq) FROM messages m WHERE m.conversation_id = c.id AND +m.agent_id = ?)
       WHERE c.agent_id = ? AND c.channel <> 'a2a' AND c.id <> COALESCE(?, '')
+        AND NOT EXISTS (SELECT 1 FROM messages s WHERE s.id IN (SELECT value FROM json_each(?)) AND s.conversation_id = c.id)
       ORDER BY last_at DESC`,
-  ).all(agentId, agentId, currentConversationId) as Array<{
+  ).all(agentId, agentId, currentConversationId, JSON.stringify(servedOwnerMessageIds(agentId))) as Array<{
     conversation_id: string; channel: string; last_at: number; last_role: string | null;
   }>;
 
@@ -115,34 +117,27 @@ function threadLine(t: OtherThread, n: number): string {
 }
 
 /** Null when there is nothing true to say; a pure function of its read, testable without a database. */
-export function renderOtherThreads(read: OtherThreadsRead, roomTokens?: number): string | null {
+export function renderOtherThreads(read: OtherThreadsRead): string | null {
   if (read.rows.length === 0) return null;
   const tail = read.hidden > 0
     ? `\n… and ${read.hidden} more thread${read.hidden === 1 ? '' : 's'} with nothing waiting and nothing new since your last turn here, not listed`
     : '';
   const channels = read.channels.length > 0 ? `\n${CHANNELS_LINE(read.channels)}` : '';
-  return layOutInRoom(read.rows.length, roomTokens, (shown) => `${OTHER_THREADS_HEAD}\n${OTHER_THREADS_HEADLINE}${read.route}`
+  return layOutInRoom(read.rows.length, OTHER_THREADS_ROOM_TOKENS, (shown) => `${OTHER_THREADS_HEAD}\n${OTHER_THREADS_HEADLINE}${read.route}`
     + (shown > 0 ? `\n${read.rows.slice(0, shown).map((t, i) => threadLine(t, i + 1)).join('\n')}` : '')
     + `${unlistedThreadsLine(read.rows.slice(shown))}${tail}${channels}\n${OTHER_THREADS_TAIL}`);
 }
 
 /** Never throws: a lane that cannot build must not cost the turn its other lanes. */
-export function buildOtherThreadsInjection(agentId: string, currentConversationId: string | null, roomTokens?: number): string | null {
+export function buildOtherThreadsInjection(agentId: string, currentConversationId: string | null): string | null {
   // A view kept to one conversation holds no other, so the headline would be false there.
   if ((turnContext(agentId)?.keptTo ?? null) !== null) return null;
   try {
-    return renderOtherThreads(readOtherThreads(agentId, currentConversationId), roomTokens);
+    return renderOtherThreads(readOtherThreads(agentId, currentConversationId));
   } catch (err) {
     logger.warn('OTHER THREADS lane FAILED: the agent is not told its other live threads exist', {
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
     return null;
   }
-}
-
-/** Rendered size beyond the loop-tail reserve's literal; zero when the loop will not append the block. */
-export function otherThreadsReserveExtra(agentId: string, currentConversationId: string | null, roomTokens?: number): number {
-  if (!currentConversationId) return 0;
-  const block = buildOtherThreadsInjection(agentId, currentConversationId, roomTokens);
-  return block ? loopTailExtraTokens(renderTokens([{ role: 'user', content: block }])) : 0;
 }

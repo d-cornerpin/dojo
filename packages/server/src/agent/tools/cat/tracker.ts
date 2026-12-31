@@ -29,7 +29,7 @@ import { announceReassignment } from '../../agent-notice.js';
 import { openCommitment, resolveCommitment, dismissCommitment, findObligationByTypedId } from '../../../work/store.js';
 import { markKeptOnDelivery } from '../../../work/ask-settlement.js';
 import { callOff } from '../../../work/call-off.js';
-import { ASK_HIM, assignToOwner, isOwnerRef } from '../../../work/owner-task.js';
+import { ASK_HIM, assignToOwner, comesBack, isOwnerRef } from '../../../work/owner-task.js';
 import { moveAssignee } from '../../../work/row-authority.js';
 import { inheritedAskDoor } from '../../../work/inherited-backlog.js';
 import { initiativeOn } from '../../../services/owner-now.js';
@@ -41,7 +41,8 @@ import { handIn, judgedForItsRun } from '../../../work/done/hand-in.js';
 import { isHousekeeping } from '../../../work/done/housekeeping.js';
 import { decideRelayed, ownerHoldRefusal, quoteRefusal, type Verdict } from '../../../work/done/decide.js';
 import { openProof } from '../../../work/done/open-proof.js';
-import { proofFor, type HandInOutcome, type ProofItemInput, type ProofKind } from '../../../work/done/proof.js';
+import { tookBack } from '../../surface/late.js';
+import { onRecord, type HandInOutcome, type ProofItemInput, type ProofKind } from '../../../work/done/proof.js';
 import { normalizeTaskStatus } from '../../../tracker/task-status-words.js';
 import { normalizeQuote, ownerSaidSince } from '../../../tracker/owner-words.js';
 import {
@@ -97,10 +98,10 @@ function normalizeRepeatDaysOfWeek(rawDays: unknown): string | null | undefined 
 }
 
 /** A hand-in's proof items as the model sent them. A file, delivery, receipt or measure item may leave its
- *  ref empty: it is then the newest of that kind the engine finds on record for the task (`proofFor`). */
+ *  ref empty: it is then the newest of that kind the engine finds on record for the task (`onRecord`). */
 function proofItemsOf(taskId: string, raw: unknown): ProofItemInput[] {
   if (!Array.isArray(raw)) return [];
-  const found = proofFor(taskId);
+  const found = onRecord(taskId);
   return raw.filter((i): i is Record<string, unknown> => typeof i === 'object' && i !== null).map((i) => {
     const kind = String(i.kind ?? '') as ProofKind;
     const given = typeof i.ref === 'string' ? i.ref.trim() : String(i.ref ?? '');
@@ -308,13 +309,14 @@ const tableOfHandlers: ToolHandlerMap = {
       : args.task_id ? resolveTaskId(String(args.task_id), agentId) : resolveProjectId(String(args.project_id), agentId);
     if (!r.ok) return { content: formatResolveError(args.task_id ? 'task' : 'project', raw, r), isError: true };
     await remeasureTask(r.id);
+    const gone = await tookBack(agentId);
     const done = handIn({
       workId: r.id, by: { kind: 'worker', agentId }, outcome: outcomeOf(args),
       items: proofItemsOf(r.id, args.proof), note: noteWithReason(args.note, noteWithReason(args.notes, args.reason)) ?? '',
     });
-    if (done.kind === 'handed_in') return { content: done.text, isError: false };
-    const onRecord = proofFor(r.id).filter((i) => !judgedForItsRun(r.id, [i])).map((i) => `{kind:"${i.kind}", ref:"${i.ref}"}`);
-    return { content: onRecord.length > 0 ? `${done.text}\nRecords on file for this work that you may cite as proof: ${onRecord.join(', ')}.` : done.text, isError: true };
+    if (done.kind === 'handed_in') return { content: done.text + gone, isError: false };
+    const citable = onRecord(r.id).filter((i) => !judgedForItsRun(r.id, [i])).map((i) => `{kind:"${i.kind}", ref:"${i.ref}"}${i.facts.set ? ` (${String(i.facts.set).slice(0, 200)})` : ''}`);
+    return { content: citable.length > 0 ? `${done.text}\nRecords on file for this work that you may cite as proof: ${citable.join(', ')}.${gone}` : done.text + gone, isError: true };
   },
 
   async "work_note"({ agentId, args }) {
@@ -447,12 +449,15 @@ const tableOfHandlers: ToolHandlerMap = {
     }
     const coWhen = typeof args.when === 'string' ? args.when.trim() : '';
     const coToday = `[OK] Recorded: ${(args.description as string).trim()} (id ${coId}). It stays open until you deliver it or drop it.`;
-    if (coWhen === '') { content = coToday; return { content, isError }; }
+    const coDue = duePromiseOfTurn(agentId);
+    if (coWhen === '') {
+      const coNext = initiativeOn() && !coDue ? 'give it one with `when` (same description), or deliver it in this turn' : 'deliver it in this turn';
+      return { content: comesBack(coId, agentId, coTurn) ? coToday : `${coToday} It has no time, so nothing brings you back to it: ${coNext}.`, isError };
+    }
     if (!initiativeOn()) {
       content = `Recorded. The owner's switch for acting on your own is off, so this will not bring you back at that time; it stays in your open work. Tell the person you will come back to them once ${getOwnerName()} has answered, not at a set time. id ${coId}.`;
       return { content, isError };
     }
-    const coDue = duePromiseOfTurn(agentId);
     if (coDue) {
       content = `${coToday} It has no time: this turn was started by your promise "${coDue.title}" (id ${coDue.id})`
         + ' coming due, and a promise brings you back by itself once, so one recorded in this turn sets no wake-up.';
@@ -565,7 +570,7 @@ const tableOfHandlers: ToolHandlerMap = {
     // A promise is kept by DELIVERING it: the delivery is resolved from this turn's own
     // receipts, not the model's, so no argument can make an undelivered promise look kept.
     const crTurn = turnContext(agentId)?.turnNumber ?? null;
-    const crDelivery = terminalDeliveryForTurn(agentId, crTurn, crRow.conversationId);
+    const crDelivery = terminalDeliveryForTurn(agentId, crTurn, crRow.conversationId, true);
     const rr = resolveCommitment(crRow.id, {
       agentId, resultDeliveryId: crDelivery, note: crNote,
     });

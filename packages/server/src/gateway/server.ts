@@ -46,6 +46,7 @@ import { migrationRouter } from './routes/migration.js';
 import { healerRouter } from './routes/healer.js';
 import { invalidBody } from './routes/route-failure.js';
 import { verifyAndTrackClient, removeClient, handleClientMessage } from './ws.js';
+import { screenWork } from '../screen-share/work.js';
 import { verifyAndOpenVoiceSession, closeVoiceSession, handleVoiceMessage } from '../voice/voice-ws.js';
 import {
   handleVoiceStreamOpen,
@@ -140,7 +141,8 @@ export function createServer() {
     const token = requestToken(c);
     return {
       onOpen: (_event, ws) => {
-        verifyAndTrackClient(ws, token);
+        const work = verifyAndTrackClient(ws, token) && screenWork();
+        if (work) ws.send(JSON.stringify(work));   // it began before this dashboard was open
       },
       onMessage: (event, ws) => {
         if (typeof event.data === 'string') {
@@ -160,8 +162,8 @@ export function createServer() {
   }));
 
   // Screen-share VNC bridge, binary WebSocket piped to local Screen Sharing
-  // (TCP 5900). JWT-gated and gated on the feature being enabled; noVNC does the
-  // VNC auth handshake (second factor). See screen-share/bridge.ts.
+  // (TCP 5900). JWT-gated and gated on the feature being enabled.
+  // See screen-share/bridge.ts.
   app.get('/api/screen/vnc', upgradeWebSocket((c) => {
     const token = requestToken(c);
     const bridge = createVncBridge(token);
@@ -227,7 +229,7 @@ export function createServer() {
     const path = url.pathname;
 
     // Match patterns like /api/chat/primary/... or /api/agents/primary
-    const aliasMatch = path.match(/^\/api\/(chat|agents|memory|interagent|files|upload(?:\/(?:start|chunk|finish|file))?|access\/try|costs\/budget\/agent)\/(primary|pm)(\/.*)?$/);
+    const aliasMatch = path.match(/^\/api\/(chat|agents|memory|interagent|files|upload(?:\/(?:start|chunk|file))?|access\/try|costs\/budget\/agent)\/(primary|pm)(\/.*)?$/);
     if (aliasMatch) {
       const [, segment, alias, rest = ''] = aliasMatch;
       const realId = alias === 'pm' ? getPMAgentId() : getPrimaryAgentId();

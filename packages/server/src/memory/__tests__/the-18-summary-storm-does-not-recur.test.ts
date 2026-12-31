@@ -111,6 +111,7 @@ import { __resetEstimateCacheForTests } from '../assembled-estimate-cache.js';
 import { replacePlaceholdersInBackground } from '../out-of-view.js';
 import { backgroundDrains } from '../../agent/shared-state.js';
 import { estimateTokens } from '../budget.js';
+import { KEPT_AS_WRITTEN_TOKENS } from '../summary-target.js';
 
 vi.setConfig({ testTimeout: 240_000, hookTimeout: 60_000 });
 
@@ -373,8 +374,9 @@ async function runTwoHours(): Promise<void> {
 // ── reading the run ───────────────────────────────────────────────────────────────────────
 interface NoteRow { id: string; depth: number; kind: string; content: string }
 const notes = (): NoteRow[] => db().prepare('SELECT id, depth, kind, content FROM summaries WHERE agent_id = ? ORDER BY created_at, rowid').all(AGENT) as NoteRow[];
-/** The notes a writer wrote (a placeholder, a kept-whole row and a span holding no conversation are model-free). */
-const writerNotes = (): NoteRow[] => notes().filter((n) => (n.kind === 'leaf' || n.kind === 'condensed') && n.content !== NO_CONVERSATION_PLACEHOLDER);
+/** The notes a writer wrote (a placeholder, a kept-whole row, a small conversation kept in its own words and a span holding no conversation are model-free). */
+const inItsOwnWords = (n: NoteRow): boolean => n.content.startsWith('CONVERSATION: ') && estimateTokens(n.content) <= KEPT_AS_WRITTEN_TOKENS;
+const writerNotes = (): NoteRow[] => notes().filter((n) => (n.kind === 'leaf' || n.kind === 'condensed') && n.content !== NO_CONVERSATION_PLACEHOLDER && !inItsOwnWords(n));
 /** The notes this one was merged from. */
 const childrenOf = (id: string): string[] => (db().prepare('SELECT parent_id AS c FROM summary_parents WHERE summary_id = ?').all(id) as Array<{ c: string }>).map((r) => r.c);
 /** How many merges took this note as an input. */

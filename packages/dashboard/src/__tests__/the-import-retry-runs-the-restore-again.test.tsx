@@ -74,6 +74,7 @@ async function importUntilItFails() {
   await waitFor(() => expect(screen.getByText('dojo.zip')).toBeTruthy());
   fireEvent.change(container.querySelector('input[type=password]') as HTMLInputElement,
     { target: { value: 'longenough1' } });
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Scan' }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
   await waitFor(() => expect(screen.getByText('File check')).toBeTruthy());
   fireEvent.click(screen.getByRole('button', { name: 'Import' }));

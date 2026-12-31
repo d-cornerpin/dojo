@@ -5,6 +5,7 @@ import { useToast } from '../hooks/useToast';
 import { formatDateShort } from '../lib/dates';
 import { githubCardState, connectLabel, describeScope, connectedAs, scopeRequestSentence,
   problemText, CONNECT_FAILED_FALLBACK, CONNECT_REFUSED_FALLBACK } from '../lib/github-card';
+import { AccessMayStand } from './AccessMayStand';
 import { Button, LoadFailed, Loading, Note, Row } from './ui';
 
 // Settings > Integrations > GitHub: the agent files problem reports as issues, as you (device-code sign-in).
@@ -16,6 +17,7 @@ export const GitHubSettings = () => {
   const [busy, setBusy] = useState(false);
   // The last sign-in that did not finish; cleared when a new attempt starts.
   const [problem, setProblem] = useState<string | null>(null);
+  const [justLeft, setJustLeft] = useState(false);
   const toast = useToast();
   const { subscribe } = useWebSocket();
   const loadedRef = useRef(false);
@@ -58,6 +60,7 @@ export const GitHubSettings = () => {
   const handleConnect = async () => {
     setBusy(true);
     setProblem(null);
+    setJustLeft(false);
     const result = await api.connectGithub();
     setBusy(false);
     // A refusal is a sentence; show it.
@@ -82,6 +85,7 @@ export const GitHubSettings = () => {
       return;
     }
     toast.info('GitHub disconnected.');
+    setJustLeft(true);
     loadStatus();
   };
 
@@ -103,6 +107,7 @@ export const GitHubSettings = () => {
       <Row title name="GitHub" control={state === 'connected' && <span className="badge badge--good">{connectedAs(status.login)}</span>} />
 
       {problem && <Note kind="warn">{problem}</Note>}
+      {justLeft && <AccessMayStand who="Your GitHub account" at="GitHub" page="https://github.com/settings/applications" />}
 
       {state === 'unconfigured' && (
         <p className="t-desc">

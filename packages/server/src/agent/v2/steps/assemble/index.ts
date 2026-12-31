@@ -16,9 +16,11 @@ import type { SteerEntry } from '../../steer-queue.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { TurnCounterparty } from '../../counterparty.js';
 import { createLogger } from '../../../../logger.js';
-import { injectTechniqueAndGapHints } from './technique-hints.js';
+import { injectTechniqueAndGapHints, putTechniqueBack } from './technique-hints.js';
 import { techniqueRoomTokens } from '../../../../memory/technique-room.js';
 import { recordWorkVerdict } from './work-verdict.js';
+import { turnAnswersSpokenRequest } from '../../../../memory/served-ask.js';
+import { servedAskRows, takeUpArrivals, type AskRow } from './arrivals.js';
 import { injectAttachments } from './attachments.js';
 import { runSteerCheckpoint } from './steer-checkpoint.js';
 import { withHandBackFacts } from './hand-back-steer.js';
@@ -51,7 +53,7 @@ export interface AssembleContext {
   readonly latestTtsEngine: 'local' | 'cloud' | null;
   readonly latestUserSource: 'text' | 'voice' | null;
   readonly mostRecentIsA2A: boolean;
-  readonly pendingEngineEvent: { rowid: number; originIntent?: string | null } | null;
+  readonly pendingEngineEvent: { rowid: number; originIntent?: string | null; content?: string } | null;
   /** The newest inbound row, the SAME one `isNotificationTurn` tested; read only to resolve its id. */
   readonly mostRecentInbound: { rowid: number } | null | undefined;
   readonly waitingConvs: ReadonlyArray<unknown>;
@@ -87,25 +89,29 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   const {
     agentId, turnCtx, turnNumber, db, contextModelId, contextWindow, counterparty,
     chosenConvKey, hasUnansweredUser, isA2ATurn, isEngineTurn,
-    isNotificationTurn, lastUserMessageContent, latestTtsEngine, latestUserSource,
+    isNotificationTurn, lastUserMessageContent, latestTtsEngine,
     mostRecentIsA2A, pendingEngineEvent, mostRecentInbound, waitingConvs, engineStartAckDeliveredThisTurn,
     startAckRepliedNow, isAutoRouted,
   } = ctxIn;
   let state = stateIn;
 
-  // What the person wrote, without the header, fence and notice the platform put around it.
-  const askRow = lastUserMessageContent === null ? null : {
-    content: lastUserMessageContent, channel: null, inbound_meta: null,
-    ...(db.prepare('SELECT channel, inbound_meta FROM messages WHERE id = ?').get(turnCtx.root?.sourceMessageId ?? null) as object | undefined),
-  };
-  const personSaid = askRow ? personWords(askRow) : '';
   // Intent companion: a quick conversational ask must not spin up a tracked task that then churns.
-  // A live call waits for no small local model (the embedder law): on a call turn the word list
-  // answers this one pre-model line at once, and the judgment's verdict is recorded unawaited below.
-  const callTurn = onCall(agentId);
-  const conversationalTurn = counterparty.kind === 'user'
-    && (callTurn ? !wordListSaysWork(personSaid)
-      : await inboundIsWork(turnCtx, agentId, personSaid) === false);
+  // A spoken turn, on a call or in voice mode, waits for no small local model (the embedder law): the word
+  // list answers this one pre-model line until the judgment's verdict, recorded unawaited below, has landed.
+  const spokenTurn = onCall(agentId) || ctxIn.latestUserSource === 'voice';
+  // Before the first model call, what the person adds meanwhile joins the turn and is judged with the rest.
+  const pickedUpAt = turnCtx.pickupSeq ?? 0;
+  let askRows: AskRow[], personSaid: string, conversationalTurn: boolean;
+  do {
+    askRows = lastUserMessageContent === null ? [] : servedAskRows(agentId, lastUserMessageContent);
+    personSaid = askRows.map(personWords).join('\n');
+    conversationalTurn = counterparty.kind === 'user'
+      && (spokenTurn ? !(turnCtx.inboundClassifiedAsWork ?? wordListSaysWork(personSaid))
+        : await inboundIsWork(turnCtx, agentId, personSaid) === false);
+  } while (state.loopCount === 1 && askRows.length > 0 && (takeUpArrivals(agentId, turnCtx, pickedUpAt)
+    || servedAskRows(agentId, lastUserMessageContent!).map(personWords).join('\n') !== personSaid));
+  turnCtx.readingBegan = true;
+  const latestUserSource = turnAnswersSpokenRequest(agentId) ? 'voice' : ctxIn.latestUserSource;   // a spoken one may have joined
   // Keep THIS turn's trigger row whole, by row identity, never a category (engine: `pendingEngineEvent`,
   // notification: `mostRecentInbound`): on a sparse tail gisting it empties the tail. Older notices still gist.
   let engineEventKeepFullId: string | null = null;
@@ -131,7 +137,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   }
   // Chosen before the build, so an auto-routed turn is built once, for its pick.
   const routed = await selectModel(state, {
-    agentId, isAutoRouted, configuredModelId: contextModelId, asked: askRow && typedWords(askRow), conversationId: turnCtx.conversationId ?? null,
+    agentId, isAutoRouted, configuredModelId: contextModelId, asked: askRows.length > 0 ? askRows.map(typedWords).join('\n') : null, conversationId: turnCtx.conversationId ?? null,
     turnNumber, turnContext: sharedTurnContext, revertTriggerStampOnAbort: ctxIn.revertTriggerStampOnAbort,
   });
   state = routed.state;
@@ -141,6 +147,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   // The assembly this turn dials never leaves a row out of view without a bounded, awaited summary.
   const ctx = await assembleWithNothingOutOfViewUnsummarised(agentId, dialWindow,
     () => assembleContext(agentId, modelId, sharedTurnContext));
+  putTechniqueBack(agentId, ctx);
   // THE VOLATILE BOUNDARY for the prefix gate: everything the ALLOCATOR produced is the cacheable region;
   // everything appended below is the volatile tail, re-emitted every iteration, never prefix churn.
   const volatileFrom = ctx.messages.length;
@@ -162,10 +169,13 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
     { lastUserMessageContent: personSaid, pendingSteer: null },
   );
 
-  await injectTechniqueAndGapHints(state, { agentId, personSaid, mctx, messages, roomTokens: techniqueRoomTokens(ctx) });
+  await injectTechniqueAndGapHints(state, {
+    agentId, personSaid, mctx, messages, roomTokens: techniqueRoomTokens(ctx),
+    scheduledRun: pendingEngineEvent?.originIntent === 'scheduler' ? pendingEngineEvent.content : null,
+  });
 
   const verdict = recordWorkVerdict({ agentId, loopCount: state.loopCount, turnCtx, lastUserMessageContent, personSaid });
-  if (!callTurn) await verdict;   // on a call the verdict is asked once and lands whenever it lands; it reads at turn end
+  if (!spokenTurn) await verdict;   // on a spoken turn the verdict is asked once and lands whenever it lands; it reads at turn end
 
   await injectAttachments({ agentId, turnNumber, messages, roomTokens: ctx.allocation?.budgetTokens });
 

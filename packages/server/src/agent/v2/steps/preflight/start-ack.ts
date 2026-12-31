@@ -65,11 +65,12 @@ export function runStartAck(
       AND length(trim(content)) > 0
     LIMIT 1
   `).get(agentId, turnNumber);
+  // A working note shown, or the delivered start line, counts as heard.
+  const unheard = turnCtx.personUnheard = (): boolean => startAckArmed && !turnCtx.engineStartAckDeliveredThisTurn
+    && !startAckRepliedNow() && !personShownALineThisTurn(agentId, turnNumber);
   const fireStartAckIfOwed = async (via: 'timer' | 'first-tool'): Promise<void> => {
     try {
-      if (!startAckArmed || turnCtx.engineStartAckDeliveredThisTurn || turnCtx.startAckSteerRequested || startAckRepliedNow()) return;
-      // A working note shown, or the delivered start line, counts as heard.
-      if (personShownALineThisTurn(agentId, turnNumber)) return;
+      if (turnCtx.startAckSteerRequested || !unheard()) return;
       // The engine never speaks the ack: it requests a steer that the loop injects at the next iteration
       // boundary, where startAckRepliedNow is re-checked, and the model says the start line.
       turnCtx.startAckSteerRequested = true;

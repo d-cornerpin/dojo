@@ -70,6 +70,7 @@ interface OllamaBody {
 let server: http.Server;
 let stubUrl = '';
 let bodies: OllamaBody[] = [];
+let coldMs = 0;
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -80,7 +81,8 @@ beforeAll(async () => {
     }
     let raw = '';
     req.on('data', (c) => { raw += String(c); });
-    req.on('end', () => {
+    req.on('end', async () => {
+      if (coldMs) await new Promise(resolve => setTimeout(resolve, coldMs));
       try { bodies.push(JSON.parse(raw) as OllamaBody); } catch { bodies.push({}); }
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
       res.write(`${JSON.stringify({ message: { role: 'assistant', content: 'A short title' } })}\n`);
@@ -270,9 +272,8 @@ describe('⚠ AN AGENT TURN ON THE SAME MODEL IS UNTOUCHED — the whole blast r
   });
 });
 
-// v3.5 A3 — the Dojo's writer is RESIDENT: it takes no Ollama lock slot (services/ollama-lock.ts), so
-// it must also be kept loaded, or the first call after an agent's turn reloads it from disk.
-describe('the Dojo\'s standard writer is kept resident on the wire', () => {
+// The Dojo's writer takes no Ollama lock slot; how long it stays loaded depends on the Mac's memory and who uses it.
+describe('the Dojo\'s standard writer requests a lifetime on the wire', () => {
   beforeEach(() => {
     mockDb.current!.prepare(`
       INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window,
@@ -284,13 +285,28 @@ describe('the Dojo\'s standard writer is kept resident on the wire', () => {
     clearClientCache();
   });
 
-  it('a writer call carries keep_alive -1', async () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  it.each([[16, false, '5m'], [24, false, '30m'], [16, true, '30m']] as const)('writer on %i GiB with assignment %s', async (gb, assigned, lifetime) => {
+    vi.spyOn(realOs, 'totalmem').mockReturnValue(gb * 2 ** 30);
+    if (assigned) mockDb.current!.prepare("UPDATE agents SET model_id = 'm-std-writer' WHERE id = 'a-fixture'").run();
     await callModel({
       agentId: 'a-fixture', modelId: 'm-std-writer', systemPrompt: '',
       messages: [{ role: 'user', content: 'x'.repeat(1_200) }], tools: false, purpose: 'ask_title',
     });
-    expect(bodies[0].keep_alive).toBe(-1);
+    expect(bodies[0].keep_alive).toBe(lifetime);
   });
+
+  it('a 12 second cold start still returns a title with the short writer lifetime', async () => {
+    vi.spyOn(realOs, 'totalmem').mockReturnValue(16 * 2 ** 30);
+    coldMs = 12_000;
+    try {
+      const r = await callModel({ agentId: 'a-fixture', modelId: 'm-std-writer', systemPrompt: '',
+        messages: [{ role: 'user', content: 'A short title' }], tools: false, purpose: 'ask_title', bestEffort: true,
+        abortSignal: AbortSignal.timeout(utilityDial('ask_title')!.latencyBudgetMs!) });
+      expect(r.content).toContain('A short title');
+      expect(bodies[0].keep_alive).toBe('5m');
+    } finally { coldMs = 0; }
+  }, 25000);
 
   it('I-1: an AGENT TURN on the writer\'s row is not pinned resident', async () => {
     await callModel({ agentId: 'a-fixture', modelId: 'm-std-writer', systemPrompt: '', messages: [{ role: 'user', content: 'hello' }], tools: false });

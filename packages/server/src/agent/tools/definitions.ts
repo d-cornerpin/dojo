@@ -10,6 +10,7 @@
 // silently stop covering a tool somebody adds here.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { macTool } from '../mac/contract.js';
 import { interactiveTool } from '../browser/contract.js';
 import type { ToolDefinition } from './types.js';
 import { workProp, WORK_PRIORITY_ENUM, WORK_FIELD_TEXT, WORK_MEASURE_PROP, WORK_MEASURE_REF_PROP } from '../work-verb-schema.js';
@@ -638,7 +639,7 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'screen_broadcast',
     description:
-      "Show the user THIS Mac's screen, live, in their right-dock canvas. Use this whenever the user wants to SEE your screen or control this Mac, phrasings like \"show me your screen\", \"let me see your screen\", \"share your screen\", \"can I see what you're doing\", \"open your screen so I can click something\".\n\nUse it proactively whenever you need a HUMAN to do something on THIS Mac that you can't do yourself: approve a macOS permission/confirmation dialog, hit OK on a prompt, or complete a sign-in / re-authenticate an account (e.g. a Google or Microsoft re-auth, which opens a login window in the browser on this Mac). The flow is: kick off the action that needs them (so the dialog or sign-in window appears on this Mac), then open the screen with this tool so they can take control and finish it. Judge local vs remote first: if the user is sitting AT this Mac, just ask them to do it on their screen directly, no need to share. If they're remote (over the tunnel) and can't reach the Mac, that's exactly when to open the screen. (One caveat to relay if it comes up: a few highly-secured macOS dialogs, like granting Accessibility/Screen Recording permissions, may refuse remote clicks and need someone physically at the Mac.)\n\nIt opens view-only. The user clicks \"Take control\" at the top of the canvas to use the mouse and keyboard, and enters the screen-sharing (VNC) password to connect, that's their second factor, on top of being logged in.\n\nThis only works if the user has turned the feature on in Settings → Integrations → Screen Sharing (it's disabled by default; one-time setup needs approval on the Mac). If it's off, calling this returns step-by-step setup instructions, relay them and offer to walk the user through enabling it. So if the user asks how to set up screen sharing, or you think it would help, just call this tool: when it's off you'll get the exact steps to guide them. Takes no required arguments.",
+      "Show the user THIS Mac's screen, live, in their right-dock canvas. Use this whenever the user wants to SEE your screen or control this Mac, phrasings like \"show me your screen\", \"let me see your screen\", \"share your screen\", \"can I see what you're doing\", \"open your screen so I can click something\".\n\nUse it proactively whenever you need a HUMAN to do something on THIS Mac that you can't do yourself: approve a macOS permission/confirmation dialog, hit OK on a prompt, or complete a sign-in / re-authenticate an account (e.g. a Google or Microsoft re-auth, which opens a login window in the browser on this Mac). The flow is: kick off the action that needs them (so the dialog or sign-in window appears on this Mac), then open the screen with this tool so they can take control and finish it. Judge local vs remote first: if the user is sitting AT this Mac, just ask them to do it on their screen directly, no need to share. If they're remote (over the tunnel) and can't reach the Mac, that's exactly when to open the screen. (One caveat to relay if it comes up: a few highly-secured macOS dialogs, like granting Accessibility/Screen Recording permissions, may refuse remote clicks and need someone physically at the Mac.)\n\nIt opens view-only. The user clicks \"Take control\" at the top of the canvas to use the mouse and keyboard. It opens by itself when the Mac's sign-in is saved in Settings, Security, and otherwise asks for the screen-sharing (VNC) password.\n\nThis only works if the user has turned the feature on in Settings → Integrations → Screen Sharing (it's disabled by default; one-time setup needs approval on the Mac). If it's off, calling this returns step-by-step setup instructions, relay them and offer to walk the user through enabling it. So if the user asks how to set up screen sharing, or you think it would help, just call this tool: when it's off you'll get the exact steps to guide them. Takes no required arguments.",
     effects: [{ kind: 'proc', from: 'derived:screen-share manager (osascript, admin)' }],
     input_schema: {
       type: 'object',
@@ -1151,12 +1152,12 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'work_close_request',
-    description: 'Closes an item from the OPEN WORK block when you deliver it, or drops it when it is no longer owed. Call it with the id in [brackets] exactly as shown. Use disposition "kept" when you deliver the thing: it closes on what is delivered to them this turn, your reply after this call included, and stays owed if nothing is delivered. Use disposition "dropped" when the person told you to forget it or it no longer applies. If you are unsure whether it is truly done, leave it open, an unfulfilled promise is meant to survive until it is actually fulfilled.',
+    description: 'Closes a promise from the OPEN WORK block when you deliver it, or drops an item that is no longer owed. A request closes by itself on its answer: call this for one only when it was called off, or when a notice tells you to. Call it with the id in [brackets] exactly as shown. Use disposition "kept" when you deliver the promise: it closes on what is delivered to them this turn, your reply after this call included, and stays owed if nothing is delivered. Use disposition "dropped" when the person told you to forget it or it no longer applies. If you are unsure whether it is truly done, leave it open, an unfulfilled promise is meant to survive until it is actually fulfilled.',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['commitment'], description: 'The one action: close or drop an OPEN WORK item.' },
+        action: { type: 'string', enum: ['commitment'], description: 'The one action: close a promise or drop an OPEN WORK item.' },
         id: { type: 'string', description: 'The id shown in [brackets] in the OPEN WORK block, e.g. "cmt:1a2b3c4d5e6f".' },
         disposition: {
           type: 'string',
@@ -1390,7 +1391,7 @@ export const toolDefinitions: ToolDefinition[] = [
         name: { type: 'string', description: 'New name for the agent. Omit to keep the current name.' },
         system_prompt: { type: 'string', description: 'New system prompt (role, personality, instructions). REPLACES the existing prompt entirely, include everything you want kept. Omit to keep the current prompt.' },
         model_id: { type: 'string', description: 'New model ID to assign, or "auto" for auto-routing. Call list_models for valid IDs. Omit to keep the current model.' },
-        permissions: { type: 'object', description: 'Permission fields to MERGE (only include what changes): file_read/file_write ("*" or path array), exec_allow/exec_deny (command arrays), network_domains ("*"|"none"|array), can_spawn_agents, can_assign_permissions, system_control (array of "mouse"/"keyboard"/"screen"/"applescript"/"web_browse" or ["*"]).' },
+        permissions: { type: 'object', description: 'Permission fields to MERGE (only include what changes): file_read/file_write ("*" or path array), exec_allow/exec_deny (command arrays), network_domains ("*"|"none"|array), can_spawn_agents, can_assign_permissions, system_control (array of "mouse"/"keyboard"/"screen"/"applescript"/"web_browse" or ["*"]; "*" does not include AppleScript, so name "applescript" as well to grant it).' },
         tools: { type: 'object', description: 'Tool-access policy to MERGE: { allow?: string[], deny?: string[] } of tool names.' },
         grants: {
           type: 'object',
@@ -1686,7 +1687,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'sms_send',
-    description: 'Send a text message via Twilio SMS. **Replies to inbound SMS auto-route via the engine - you do NOT need to call this tool to reply. Just write your reply text; the engine delivers it.**\n\n**DEFAULT-CHANNEL RULE - When the person you are talking to is on the dashboard, the default is "reply in dashboard." The [Turn context] block says who you are talking to and where your written reply goes.** Do NOT also text them via SMS to "make sure they see it."\n\n**Exceptions where you SHOULD call sms_send even when the user is in dashboard:**\n\n- **The user explicitly named SMS / text in this turn\'s request** (e.g. "text <a contact> that the meeting moved," "SMS me when that finishes").\n- **A task you are working on explicitly specifies SMS delivery.**\n- **The recipient is someone OTHER than the person this turn is talking to** (texting a family member, colleague, vendor contact on the safe-sender list).\n\n- **You judge that a text is warranted.** For example it is urgent, or the user may step away before reading the dashboard. The default-channel rule is a suggestion, not a block: the engine does not refuse a text to the owner, and the choice of channel is yours. One exception: while you are delivering a reminder, a text to anyone but the owner or whoever asked for it is refused once; repeat the same send if it is meant.\n\n**Beyond those, this tool is for:**\n\n- **PROACTIVE outreach** = the turn was NOT triggered by a user message at all (scheduled task, watchdog event, long-running job completion).\n\nVOICE: write like an actual text message. No markdown, no headers, no bullet lists. Short and conversational.\n\nRecipient rule: pass `to` as a phone number in E.164 format (e.g. `+12025550110`). The recipient must be the owner\'s own number or on the Twilio SMS safe-sender allowlist; texting an unknown number is refused. Per-number `from` argument is optional; defaults to the configured default Twilio number.\n\nLimits: 1600 character maximum per send (carrier limit). Personal Twilio accounts have throughput caps; high-volume sends may be deferred or rejected by Twilio.',
+    description: 'Send a text message via Twilio SMS. **Replies to inbound SMS auto-route via the engine - you do NOT need to call this tool to reply. Just write your reply text; the engine delivers it.**\n\n**DEFAULT-CHANNEL RULE - When the person you are talking to is on the dashboard, the default is "reply in dashboard." The [Turn context] block says who you are talking to and where your written reply goes.** Do NOT also text them via SMS to "make sure they see it."\n\n**Exceptions where you SHOULD call sms_send even when the user is in dashboard:**\n\n- **The user explicitly named SMS / text in this turn\'s request** (e.g. "text <a contact> that the meeting moved," "SMS me when that finishes").\n- **A task you are working on explicitly specifies SMS delivery.**\n- **The recipient is someone OTHER than the person this turn is talking to** (texting a family member, colleague, vendor contact on the safe-sender list).\n\n- **You judge that a text is warranted.** For example it is urgent, or the user may step away before reading the dashboard. The default-channel rule is a suggestion, not a block: the engine does not refuse a text to the owner, and the choice of channel is yours. One exception: while you are delivering a reminder, a text to anyone but the owner or whoever asked for it is refused once; repeat the same send if it is meant.\n\n**Beyond those, this tool is for:**\n\n- **PROACTIVE outreach** = the turn was NOT triggered by a user message at all (scheduled task, watchdog event, long-running job completion).\n\nVOICE: write like an actual text message. No markdown, no headers, no bullet lists. Short and conversational.\n\nRecipient rule: pass `to` as a phone number in E.164 format (e.g. `+12025550110`). The recipient must be the owner\'s own number or on the Twilio SMS safe-sender allowlist; texting an unknown number is refused. Per-number `from` argument is optional; defaults to the configured default Twilio number.\n\nA long message is sent as several texts, in order. Limits: personal Twilio accounts have throughput caps; high-volume sends may be deferred or rejected by Twilio.',
     effects: [{ kind: 'send', from: 'args.to' }],
     input_schema: {
       type: 'object',
@@ -1697,7 +1698,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         body: {
           type: 'string',
-          description: 'The text message body. Max 1600 characters.',
+          description: 'The text message body. A long one is sent as several texts.',
         },
         from: {
           type: 'string',
@@ -1859,7 +1860,7 @@ export const toolDefinitions: ToolDefinition[] = [
     // `attachment_id` names its file INDIRECTLY, so `via` declares the
     // indirection and the gate loop resolves it with the handler's own reader;
     // a stale id resolves to nothing, grants nothing. Every source is
-    // transcoded through ffmpeg, whose argv is a temp pair no scope names.
+    // transcoded through ffmpeg, whose output is a temp path no scope names.
     effects: [
       { kind: 'fs_read', from: 'args.attachment_id', via: 'attachment_row' },
       { kind: 'fs_read', from: 'args.path' },
@@ -1984,76 +1985,7 @@ export const toolDefinitions: ToolDefinition[] = [
     },
   },
   // ── System Control Tools ──
-  {
-    name: 'mouse_click',
-    writes: true,
-    description: 'Move the mouse to coordinates and click. Use after screen_screenshot to identify target positions.',
-    effects: [{ kind: 'proc', from: 'derived:cliclick' }],
-    input_schema: {
-      type: 'object',
-      properties: {
-        x: { type: 'number', description: 'X coordinate (pixels from left)' },
-        y: { type: 'number', description: 'Y coordinate (pixels from top)' },
-        click_type: { type: 'string', enum: ['left', 'right', 'double'], description: 'Click type (default: left)' },
-      },
-      required: ['x', 'y'],
-    },
-  },
-  {
-    name: 'mouse_move',
-    writes: true,
-    description: 'Move the mouse without clicking. Useful for hovering to reveal tooltips or menus.',
-    effects: [{ kind: 'proc', from: 'derived:cliclick' }],
-    input_schema: {
-      type: 'object',
-      properties: {
-        x: { type: 'number', description: 'X coordinate' },
-        y: { type: 'number', description: 'Y coordinate' },
-      },
-      required: ['x', 'y'],
-    },
-  },
-  {
-    name: 'keyboard_type',
-    writes: true,
-    description: 'Type text or press key combinations. Use for filling forms, entering commands, or keyboard shortcuts.',
-    effects: [{ kind: 'proc', from: 'derived:cliclick' }],
-    input_schema: {
-      type: 'object',
-      properties: {
-        text: { type: 'string', description: 'Text to type' },
-        key_combo: { type: 'string', description: 'Special key combination: cmd+c, cmd+v, cmd+tab, cmd+shift+3, return, escape, tab, delete, arrow-up, arrow-down, arrow-left, arrow-right' },
-      },
-      required: [],
-    },
-  },
-  {
-    name: 'screen_screenshot',
-    description: 'Take a screenshot and describe what is visible using a vision model, this is for YOU to perceive the screen (then act, e.g. before mouse_click to find targets). Returns a text description with approximate coordinates for interactive elements. Pass `query` to focus the description on what you\'re looking for (recommended).\n\nIMPORTANT, do NOT use this to "show the user the screen." If the user wants to SEE your live screen, watch what you are doing, or take control of this Mac remotely (common when they\'re away and need to click/approve something here), use `screen_broadcast` instead, it opens a live, interactive viewer in their canvas. screen_screenshot only gives YOU a still snapshot; it shows the user nothing.',
-    effects: [
-      { kind: 'proc', from: 'derived:screencapture' },
-      { kind: 'fs_write', from: 'derived:the screenshot temp directory', aside: true },
-    ],
-    input_schema: {
-      type: 'object',
-      properties: {
-        region: {
-          type: 'object',
-          description: 'Capture a specific region instead of full screen',
-          properties: {
-            x: { type: 'number' },
-            y: { type: 'number' },
-            width: { type: 'number' },
-            height: { type: 'number' },
-          },
-        },
-        query: { type: 'string', description: 'Specific question about the screen, e.g., "where is the Submit button?". Strongly recommended, without it the description is generic and longer.' },
-      },
-      required: [],
-    },
-    concurrency: 'special',
-    maxResultTokens: 2000,
-  },
+  macTool,
   {
     name: 'applescript_run',
     description: 'Run an AppleScript command. Use for macOS automation: opening apps, controlling windows, running Shortcuts, interacting with system features.',
@@ -2136,7 +2068,8 @@ export const toolDefinitions: ToolDefinition[] = [
             manual_steps: { type: 'array', items: { type: 'string' }, description: 'Free-text steps the importing trainer must walk the user through (signups, hardware setup, etc.).' },
           },
         },
-        publish: { type: 'boolean', description: 'TRUE = save and publish immediately so other agents can use_technique it. FALSE (default) = save as draft, only usable after a separate publish_technique call. Pass TRUE whenever the user expects the technique to be usable now.' },
+        publish: { type: 'boolean', description: 'TRUE = save and publish immediately so agents granted it can use_technique it. FALSE (default) = save as draft, only usable after a separate publish_technique call. Pass TRUE whenever the user expects the technique to be usable now.' },
+        differs_from: { type: 'object', description: 'Nightly learning only.', properties: { technique: { type: 'string' }, how: { type: 'string' } } },
       },
       required: ['name', 'display_name', 'description', 'instructions'],
     },
@@ -2184,11 +2117,13 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'list_techniques',
-    description: 'List available techniques. Default returns compact rows (name + id + tags + state). For descriptions and usage counts on every result, pass verbose=true; for the instructions of ONE technique, use technique_read(name).',
+    description: 'Find or list the saved techniques you can use. Pass query with a few words about the task to get the best matches with their descriptions, ten at a time. Without query, every technique in compact rows (verbose=true adds descriptions and usage counts). To open one, use technique_read(name).',
     effects: [{ kind: 'fs_read', from: 'derived:the techniques directory' }],
     input_schema: {
       type: 'object',
       properties: {
+        query: { type: 'string', description: 'A few words about the task, or a name or id' },
+        offset: { type: 'number', description: 'With query: how many matches to skip' },
         tag: { type: 'string', description: 'Filter by tag' },
         include_drafts: { type: 'boolean', description: 'Include draft techniques (Sensei only)' },
         verbose: { type: 'boolean', description: 'If true, include description and usage count per technique. Default false (compact rows).' },
@@ -2200,13 +2135,13 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'publish_technique',
-    description: 'Publish a draft technique, making it available to all agents. **Trainer agent and main agent only**, other callers get refused with a redirect.',
+    description: 'Publish a draft technique. Which agents can use it still depends on their grants. **Trainer agent and main agent only**, other callers get refused with a redirect.',
     effects: [{ kind: 'fs_write', from: 'derived:the technique directory named by args.name' }],
     input_schema: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Technique ID to publish' },
-        user_quote: { type: 'string', description: 'Only for an imported technique: the owner\'s exact sentence saying yes to publishing it, from the message you are answering. Checked against that message.' },
+        user_quote: { type: 'string', description: 'Only for an imported technique or a draft from the nightly learning: the owner\'s exact sentence saying yes to publishing it, from the message you are answering. Checked against that message.' },
       },
       required: ['name'],
     },
@@ -2832,7 +2767,7 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'raise',
     writes: true,
-    description: 'Record that you are bringing the owner something they did not ask for, before you tell them. decision "tell": you are about to tell them now on channel; say in why what made this channel and this moment right; the result says exactly how to reach them. For channel "dashboard" when your reply goes to someone else, put the words for the owner in message and they are posted on the owner\'s dashboard. decision "never": the owner asked you not to raise this kind of thing again; put a whole sentence of theirs in why. about: message ids, memory ids, or the labels a look gave ([c1], [m1]). One call per topic. To come back to something later, record a commitment with a time instead.',
+    description: 'Record that you are bringing the owner something they did not ask for, before you tell them. decision "tell": you are about to tell them now on channel; say in why what made this channel and this moment right; the result says exactly how to reach them. For channel "dashboard" when your reply goes to someone else, put the words for the owner in message and they are posted on the owner\'s dashboard. With that message set needs_reply to true if you need an answer, false for news. decision "never": the owner asked you not to raise this kind of thing again; put a whole sentence of theirs in why. about: message ids, memory ids, or the labels a look gave ([c1], [m1]). One call per topic. To come back to something later, record a commitment with a time instead.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -2843,6 +2778,7 @@ export const toolDefinitions: ToolDefinition[] = [
         channel: { type: 'string', enum: ['dashboard', 'imessage', 'sms', 'call', 'email', 'teams'], description: 'The door you will use (decision "tell").' },
         why: { type: 'string', description: 'tell: why this door and this moment. never: a whole sentence the owner wrote.' },
         message: { type: 'string', description: 'The words for the owner, when channel is "dashboard" and your reply goes to someone else.' },
+        needs_reply: { type: 'boolean', description: 'With a separate dashboard message, true keeps the question in Activity until answered. Use false for information.' },
       },
       required: ['topic', 'decision', 'why'],
     },

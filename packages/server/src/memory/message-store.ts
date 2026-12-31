@@ -616,6 +616,11 @@ export function rehomeUndeliveredCreatedAt(
   ).run({ agentId: p.agentId, newBoundary: p.newBoundary }).changes;
 }
 
+/** Replaces the words of a person's stored message; its search row follows by trigger. */
+export function setInboundContent(id: string, content: string): void {
+  getDb().prepare("UPDATE messages SET content = ?, token_count = ? WHERE id = ? AND role = 'user'").run(content, estimateStoredTokens(content), id);
+}
+
 /** The full meta blob for the resolver; `channel`, `authorized` and `sender_id` already went in the insert. */
 export function stampInboundMeta(id: string, metaJson: string): number {
   const db = getDb();

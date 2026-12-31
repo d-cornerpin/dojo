@@ -38,7 +38,6 @@ const EXPECTED_SYSTEM = [
 
 const EXPECTED_MESSAGE = [
   'msg.technique-strong',
-  'msg.technique-weak',
   'msg.context-gap',
   // PHASE-3 T3: 'msg.tracker-notif' STRIPPED (RULING P3-R1 item 2) — its injector died in
   // `d00f270` and the requirement is owned by `tracker/notify.ts`'s persisted, broadcast,

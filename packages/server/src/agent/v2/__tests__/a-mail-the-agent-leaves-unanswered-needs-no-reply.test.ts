@@ -22,6 +22,7 @@ import { dueOf, personsWaiting } from '../owed.js';
 import { recordMail } from '../../../services/mail-record.js';
 import type { MailItem } from '../../../services/mail-watcher.js';
 import { judgeOwnerEmail, type OwnerEmailOutcome } from '../../../services/mail-owner-intake.js';
+import { openAsk } from '../../../work/store.js';
 import { LabelFacts } from '../../../memory/row-label.js';
 import { AGENT, cards, db, forcedCalls, freshDesk, model, toolsRun } from './helpers/scripted-turn.js';
 
@@ -137,6 +138,23 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
     expect(forcedCalls()).toBe(0);
     expect(cards()).toEqual([]);
     expect(request()).toBe('abandoned');
+  });
+
+  it('one that landed in the thread while the answer to another was written is left without a question', async () => {
+    await mailArrives('patron@example.com', 'Lunch next week?');
+    model.script.push({ content: 'Tuesday suits me.', during: () => {
+      db().prepare(`INSERT INTO messages (id, agent_id, role, lane, content, channel, sender_id, conversation_id, inbound_meta, created_at)
+        SELECT 'mail-late', agent_id, role, lane, 'Bring the plans.', channel, sender_id, conversation_id, inbound_meta, created_at FROM messages WHERE role = 'user'`).run();
+      openAsk({ agentId: AGENT, messageId: 'mail-late', conversationId: db().prepare("SELECT conversation_id FROM messages WHERE id = 'mail-late'").pluck().get() as string,
+        requesterId: 'patron@example.com', openedAt: Date.now(), title: 'Bring the plans' });
+    } });
+    await runV2Turn(AGENT);
+    db().prepare("UPDATE deliveries SET outcome = 'delivered' WHERE channel = 'email'").run();
+    expect(emails()).toBe(1);
+    model.script.push({ content: '[no-reply]' });
+    await runV2Turn(AGENT);
+    expect(model.calls).toHaveLength(2);
+    expect(db().prepare("SELECT state FROM work WHERE root_id = 'mail-late'").pluck().get()).toBe('abandoned');
   });
 
   it('control: the owner\'s confirmed mail asking something, judged from its headers, is still owed', async () => {

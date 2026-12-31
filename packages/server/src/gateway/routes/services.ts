@@ -98,7 +98,7 @@ servicesRouter.get('/watchdog', (c) => {
       },
     });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The watchdog status could not be read. Reload the page.' });
   }
 });
 
@@ -137,9 +137,7 @@ servicesRouter.post('/imessage/test', async (c) => {
     }
     return c.json({ ok: true, data: { sent: true } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to send test iMessage', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The message could not be sent. Check that Messages is signed in on this Mac and that the Dojo may control it (System Settings, Privacy & Security, Automation).' });
   }
 });
 
@@ -167,9 +165,7 @@ servicesRouter.post('/imessage/welcome', async (c) => {
 
     return c.json({ ok: true, data: { sent: true, bridgeStarted: true } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to send welcome iMessage', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The message could not be sent. Check that Messages is signed in on this Mac and that the Dojo may control it (System Settings, Privacy & Security, Automation).' });
   }
 });
 
@@ -298,7 +294,7 @@ servicesRouter.get('/reach', (c) => {
   try {
     return c.json({ ok: true, data: { channels: listChannelStatuses(), integrations: listIntegrationStatuses() } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The connections could not be listed. Reload the page.' });
   }
 });
 
@@ -408,7 +404,7 @@ servicesRouter.get('/watchers', async (c) => {
       },
     });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The mail and message watchers could not be read. Reload the page.' });
   }
 });
 

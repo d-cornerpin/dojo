@@ -23,13 +23,13 @@ export const db = (): Database.Database => {
 export const connectionMock = () => ({ getDb: db, closeDb: () => {}, getDbPath: () => ':memory:' });
 
 /** Every model call; `script` answers them in order (`during` runs while that call is out), then the model writes nothing. */
-export const model = { calls: [] as Array<{ forceReply?: boolean }>, script: [] as Array<{ content?: string; reasoningContent?: string; toolCalls?: ToolCall[]; stopReason?: string; during?: () => void }> };
+export const model = { calls: [] as Array<{ forceReply?: boolean }>, script: [] as Array<{ content?: string; reasoningContent?: string; toolCalls?: ToolCall[]; stopReason?: string; during?: () => unknown }> };
 export const modelMock = (orig: object) => ({
   ...orig, getContextWindow: () => 200000,
   callModel: async (p: { forceReply?: boolean }) => {
     model.calls.push(p);
     const next = model.script.shift() ?? {};
-    next.during?.();
+    await next.during?.();
     const toolCalls = next.toolCalls ?? [];
     return { content: next.content ?? '', reasoningContent: next.reasoningContent, toolCalls, inputTokens: 1, outputTokens: 1, stopReason: next.stopReason ?? (toolCalls.length ? 'tool_use' : 'end_turn') };
   },
@@ -69,6 +69,14 @@ export function freshDesk(migrate: () => void): void {
   model.calls.length = 0;
   model.script.length = 0;
   toolsRun.length = 0;
+}
+
+/** A restart as the database sees it: closed, and opened again from its bytes. */
+export function reopenDesk(): void {
+  const bytes = db().serialize();
+  db().close();
+  state.db = new Database(bytes);
+  db().pragma('foreign_keys = ON');
 }
 
 export const forcedCalls = (): number => model.calls.filter((c) => c.forceReply === true).length;

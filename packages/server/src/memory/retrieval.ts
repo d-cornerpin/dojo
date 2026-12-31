@@ -20,6 +20,7 @@ import { getLargeFile } from './large-files.js';
 import { findMessage } from '../inspect/scope.js';
 import { clauseFor, requestForAnotherTurn } from './awaiting-own-turn.js';
 import { NO_RESULTS } from '../agent/tool-outcome.js';
+import { judgedOn } from '../work/done/who-decides.js';
 
 const logger = createLogger('memory-retrieval');
 
@@ -621,7 +622,7 @@ export function memoryDescribe(agentId: string, params: { id: string }): string 
       | { id: string; agent_id: string; role: string; content: string; created_at: string; attachments: string | null }
       | undefined;
     if (row) {
-      if (row.agent_id !== agentId) {
+      if (row.agent_id !== agentId && !judgedOn(agentId, row.id)) {
         return `Message ${id} does not belong to this agent.`;
       }
       const parts = [

@@ -3,17 +3,20 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
 import { getAgentRuntime, stopByOwner, stopSaid } from '../../agent/runtime.js';
 import { liveWork } from '../../agent/live-work.js';
+import { turnUserFacing } from '../../agent/agent-status.js';
+import { getWaitingHumanConversations } from '../../agent/v2/counterparty.js';
 import { terminateAgent } from '../../agent/spawner.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
 import { readAgentPromptSurface, writeAgentPromptSurface } from '../../prompt/agent-prompt-surface.js';
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../ws.js';
+import { submitUserMessage } from './chat.js';
 import { isPrimaryAgent, getPrimaryAgentId } from '../../config/platform.js';
 import { setAgentModel } from '../../agent/model-switch.js';
 import type { AccessGrants, AgentDetail, Model } from '@dojo/shared';
 import { cloneGrants } from '@dojo/shared';
-import { noteRouteFailure } from './route-failure.js';
+import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { resolveChildScope, validateManifest } from '../../agent/scope.js';
 import { caseVariantClash, caseVariantClashMessage } from '../../agent/tool-helpers.js';
 import { purgeAgentRows } from '../../agent/purge.js';
@@ -73,11 +76,15 @@ agentsRouter.get('/:id', (c) => {
   }
 
   const agent = rowToAgentDetail(row);
+  // Whether the chat is still waited on: what the running turn answers, and whether the owner's words wait behind it.
+  const forPerson = turnUserFacing(id);
+  const awaited = forPerson === undefined ? undefined
+    : { turnForPerson: forPerson, ownerWaiting: getWaitingHumanConversations(id).some((c) => c.owner) };
   // `effectiveScope` is what getAgentPermissions returns (defaults, identity rules and the artifact dir
   // applied); `permissions` stays the stored blob. `effectiveGrants` is what the agent may reach.
   return c.json({
     ok: true,
-    data: { ...agent, effectiveScope: getAgentPermissions(id), effectiveGrants: getAccessGrants(id), lifetime: agentLifetime(id), windowPercent: windowPercentShown(id) },
+    data: { ...agent, effectiveScope: getAgentPermissions(id), effectiveGrants: getAccessGrants(id), lifetime: agentLifetime(id), windowPercent: windowPercentShown(id), awaited },
   });
 });
 
@@ -205,29 +212,8 @@ agentsRouter.post('/', async (c) => {
     // Store system prompt as first message (no spawn injection)
     insertMessageIfAbsent({ id: uuidv4(), agentId, role: 'system', content: body.systemPrompt });
 
-    // Store initial user message (just the task)
-    const initMsgId = uuidv4();
-    insertMessageIfAbsent({ id: initMsgId, agentId, role: 'user', content: body.systemPrompt });
-    // Broadcast the owner-lane user row so the agent's first message shows without a reload; the
-    // agent:created event below says nothing about it.
-    broadcast({
-      type: 'chat:message',
-      agentId,
-      message: {
-        id: initMsgId, agentId, role: 'user' as const, content: body.systemPrompt,
-        tokenCount: null, modelId: null, cost: null, latencyMs: null,
-        createdAt: new Date().toISOString(),
-      },
-    });
-
-    // Start the agent runtime
-    const runtime = getAgentRuntime();
-    runtime.handleMessage(agentId, body.systemPrompt).catch(err => {
-      logger.error('Dashboard agent initial run failed', {
-        agentId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+    // The form's text is also the owner's first message to the agent, sent through his own door: saved, shown and answered.
+    await submitUserMessage(agentId, body.systemPrompt);
 
     logger.info('Dashboard agent created', { agentId, name });
 
@@ -235,9 +221,7 @@ agentsRouter.post('/', async (c) => {
     broadcast({ type: 'agent:created', data: detail });
     return c.json({ ok: true, data: detail }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to create agent', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The agent could not be created. Look at the agent list, then try again if it is not there.' });
   }
 });
 
@@ -259,7 +243,7 @@ agentsRouter.put('/:id', async (c) => {
   const id = c.req.param('id');
   const db = getDb();
 
-  const agent = db.prepare('SELECT id, model_id FROM agents WHERE id = ?').get(id) as { id: string; model_id: string | null } | undefined;
+  const agent = db.prepare('SELECT id, model_id, classification FROM agents WHERE id = ?').get(id) as { id: string; model_id: string | null; classification: string } | undefined;
   if (!agent) {
     return c.json({ ok: false, error: 'Agent not found' }, 404);
   }
@@ -267,6 +251,11 @@ agentsRouter.put('/:id', async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body) {
     return c.json({ ok: false, error: 'Request body required' }, 400);
+  }
+
+  // The page shows a sensei's rank as locked; so is it here.
+  if (agent.classification === 'sensei' && body.classification !== undefined && body.classification !== 'sensei') {
+    return c.json({ ok: false, error: 'This agent is a sensei, one the Dojo runs on, so its rank cannot be changed.' }, 403);
   }
 
   const refused = typeof body.modelId === 'string' ? await refuseModelChoice(body.modelId, agent.model_id, id) : null;   // before the rename

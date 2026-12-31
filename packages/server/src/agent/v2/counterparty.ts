@@ -202,7 +202,7 @@ export function getOwedMidTurnArrivals(
         AND m.seq > @pickupSeq
       ORDER BY m.seq ASC`,
   ).all({ agentId, sessionStart, pickupSeq }) as Array<WaitingConversation['latest']>;
-  const owed: Array<{ rowid: number; id: string; content: string }> = [];
+  const owed: ReturnType<typeof getOwedMidTurnArrivals> = [];
   for (const r of rows) {
     const o = originOfCandidate(r);
     // Same authorized-human gate as getWaitingHumanConversations: only an authorized ask is owed a reply.

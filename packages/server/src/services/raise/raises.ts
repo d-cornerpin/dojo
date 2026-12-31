@@ -3,6 +3,8 @@
 // engine itself never writes a word to the owner.
 import { v4 as uuidv4 } from 'uuid';
 import { stripMoodMarker } from '@dojo/shared';
+import { afterCommit, withUnit } from '../../db/unit.js';
+import { heldLine, linkOwnerQuestion } from '../../work/owner-task.js';
 import { getDb } from '../../db/connection.js';
 import { getOwnerName } from '../../config/platform.js';
 import { setConfigValue } from '../../config/config-value.js';
@@ -142,18 +144,33 @@ async function earlierTell(agentId: string, topic: string, refs: string[], vecto
 
 /** The agent's words for the owner become his dashboard row, its ledger row, and then the live card, in that order:
  *  the card runs the dashboard seam, which writes a delivery of its own, and closes the request of the person this
- *  turn answers unless a `dashboard` row already names this post. */
-export function postOnDashboard(agentId: string, words: string): string {
-  const conversationId = conversationFor({ agentId, tool: 'raise', channel: 'dashboard', outcome: 'delivered' });
-  const id = insertMessage({ agentId, role: 'assistant', content: words, conversationId, turnNumber: turnContext(agentId)?.turnNumber ?? null, originIntent: RAISE_TO_OWNER_INTENT }).id;
-  recordDelivery({ agentId, tool: 'raise', channel: 'dashboard', outcome: 'delivered', messageId: id, conversationId });
-  broadcast({
-    type: 'chat:message', agentId,
-    message: { id, agentId, role: 'assistant' as const, content: words, conversationId, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString() },
+ *  turn answers unless a `dashboard` row already names this post. The same words in one turn are one post. */
+export function postOnDashboard(agentId: string, words: string, needsReply = false): string {
+  return withUnit(() => {
+    const turnNumber = turnContext(agentId)?.turnNumber ?? null;
+    const posted = getDb().prepare('SELECT id FROM messages WHERE agent_id = ? AND turn_number = ? AND origin_intent = ? AND content = ?')
+      .get(agentId, turnNumber, RAISE_TO_OWNER_INTENT, words) as { id: string } | undefined;
+    if (posted) {
+      if (needsReply) linkOwnerQuestion(agentId, words, posted.id);
+      return posted.id;
+    }
+    const conversationId = conversationFor({ agentId, tool: 'raise', channel: 'dashboard', outcome: 'delivered' });
+    const id = insertMessage({ agentId, role: 'assistant', content: words, conversationId, turnNumber, originIntent: RAISE_TO_OWNER_INTENT }).id;
+    const receipt = recordDelivery({ agentId, tool: 'raise', channel: 'dashboard', outcome: 'delivered', messageId: id, conversationId });
+    if (receipt.kind !== 'applied') throw new Error('Could not record the dashboard post.');
+    if (needsReply) linkOwnerQuestion(agentId, words, id);
+    afterCommit(() => {
+      broadcast({
+        type: 'chat:message', agentId,
+        message: { id, agentId, role: 'assistant' as const, content: words, conversationId, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString() },
+      });
+      activityChanged();
+    });
+    return id;
   });
-  activityChanged();
-  return id;
 }
+
+const HOW_TO_ASK = 'If you need an answer, call work_open(kind="task", assigned_to="user", title="<the question>").';
 
 export async function checkRaise(agentId: string, args: Record<string, unknown>): Promise<{ content: string; isError: boolean }> {
   if (args.decision !== 'tell' && args.decision !== 'never') return { content: 'Error: decision must be "tell" or "never".', isError: true };
@@ -232,6 +249,11 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
   if (door.door === 'dashboard' && elsewhere && words === null) {
     return { content: `Error: your reply on this turn goes to ${address?.name}, not to the dashboard. Put the words for ${getOwnerName()} in message.`, isError: true };
   }
+  const separate = door.door === 'dashboard' && elsewhere && words !== null;
+  const missing = separate && typeof args.needs_reply !== 'boolean';
+  if (missing && [args.topic as string, words].every((w) => askOnce(agentId, `raise|needs_reply|${normalizeQuote(w)}`))) {
+    return { content: 'Error: nothing posted. Repeat with needs_reply set to true if you need an answer, false for information.', isError: true };
+  }
   // The repeat question, once per earlier tell in a turn: what was already raised, whether it ever reached him, and
   // what he wrote since. The call that asks it records nothing; the next one goes through whatever its wording.
   const earlier = await earlierTell(agentId, args.topic as string, refs, vector);
@@ -270,16 +292,20 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
     }
   }
 
-  for (const held of lifted) getDb().prepare('DELETE FROM raises WHERE id = ?').run(held);
   const id = uuidv4();
-  // created_at is UTC text at one-second resolution, so every later read of a raise's time is unixepoch(created_at) * 1000: a bare column compared with a millisecond number passes every row.
-  getDb().prepare(`INSERT INTO raises (id, agent_id, topic, refs, state, channel, why, turn_number) VALUES (?, ?, ?, ?, 'told', ?, ?, ?)`)
-    .run(id, agentId, args.topic as string, JSON.stringify(refs), door.door, args.why as string, turnContext(agentId)?.turnNumber ?? null);
-  queueEmbedding('raise', id, agentId, args.topic as string);
+  withUnit(() => {
+    for (const held of lifted) getDb().prepare('DELETE FROM raises WHERE id = ?').run(held);
+    // created_at is UTC text at one-second resolution, so every later read of a raise's time is unixepoch(created_at) * 1000: a bare column compared with a millisecond number passes every row.
+    getDb().prepare(`INSERT INTO raises (id, agent_id, topic, refs, state, channel, why, turn_number) VALUES (?, ?, ?, ?, 'told', ?, ?, ?)`)
+      .run(id, agentId, args.topic as string, JSON.stringify(refs), door.door, args.why as string, turnContext(agentId)?.turnNumber ?? null);
+    if (separate) postOnDashboard(agentId, words, args.needs_reply === true);
+    afterCommit(() => queueEmbedding('raise', id, agentId, args.topic as string));
+  });
   for (const ref of refs) if (ref.startsWith('vault:')) recordVaultUse([ref.slice('vault:'.length)]);
   if (door.door === 'dashboard') {
-    if (elsewhere && words !== null) postOnDashboard(agentId, words);
     const parts = [elsewhere ? `Posted on ${getOwnerName()}'s dashboard.` : `Recorded. Write it to ${getOwnerName()} as your reply on this turn.`];
+    if (!separate) parts.push(HOW_TO_ASK);
+    else if (missing) parts.push(`Posted as information. No question was opened. ${HOW_TO_ASK}`);
     const alone = outAndNotHisTurn && otherDoors.length === 0;
     if (alone) {
       parts.push(`Nothing else reaches ${getOwnerName()} on this box.`);
@@ -288,9 +314,10 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
           + ' (iMessage, texts or calls through the phone service, mail, or Teams, in Settings > Channels).');
       }
     }
+    if (separate && args.needs_reply === true) parts.push(`The question is in Activity.${heldLine(agentId)}`);
     return { content: parts.join(' '), isError: false };
   }
-  return { content: `Recorded; nothing has been sent yet. Send it now with ${door.how}.`, isError: false };
+  return { content: `Recorded; nothing has been sent yet. Send it now with ${door.how}. ${HOW_TO_ASK}`, isError: false };
 }
 
 /** The senders behind a ref list, minus the ones that can never cover a thing: an empty sender, the owner himself

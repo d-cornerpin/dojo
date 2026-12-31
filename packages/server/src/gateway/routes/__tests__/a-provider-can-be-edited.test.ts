@@ -228,10 +228,10 @@ describe('T66b — the edit door exists and changes only what it is asked to cha
     expect(row()).toMatchObject({ name: 'Local DS4', host_ram_gb: 64 });
   });
 
-  it('sends the patience pair to its own door by name, rather than "unrecognized key"', async () => {
+  it('says the response waiting times are changed elsewhere, rather than "unrecognized key"', async () => {
     const res = await patch('/providers/local-ds4', { name: 'X', firstChunkTimeoutMs: 120000 });
     expect(res.status).toBe(400);
-    expect(String((await json(res)).error)).toContain('response-patience');
+    expect(String((await json(res)).error)).toContain('response waiting times');
     expect(row()).toMatchObject({ name: 'Local DS4', first_chunk_timeout_ms: 600000 });
   });
 

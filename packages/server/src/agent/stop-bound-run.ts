@@ -8,7 +8,7 @@
 // A run the Stop cut rejects cutByTheStop, so a caller does not mistake it for a broken
 // program. Errors name the program, never its argv: argv carries what an agent typed or sent.
 
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { endsWithTheStop, signalProcessTree, KILL_GRACE_MS } from './effects/proc-tree.js';
 import { untilUserStop } from './stop-waiters.js';
 
@@ -77,14 +77,4 @@ export function runBoundToTheStop(program: string, argv: readonly string[], opts
       child.stdin.end(opts.input);
     }
   });
-}
-
-/** Whether `program` is on PATH (`which`, argv form: no shell). */
-export function programOnPath(program: string): boolean {
-  try {
-    execFileSync('which', [program], { encoding: 'utf-8', timeout: 5000 });
-    return true;
-  } catch {
-    return false;
-  }
 }

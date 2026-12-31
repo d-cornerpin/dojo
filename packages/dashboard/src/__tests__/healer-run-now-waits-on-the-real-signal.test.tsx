@@ -15,7 +15,16 @@ import { resetEngineRoleIds } from '../lib/engine-role-ids';
 import { HealerCard } from '../components/settings/CapabilityModelCards';
 
 const ok = (data: unknown) => ({ ok: true, data });
-const flush = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const answered = () => act(async () => { await Promise.all(Object.values(fns).flatMap((f) => f.mock.results.map((r) => r.value))); });
+// The clock moves one poll at a time, and the next poll is only set once the last has its answer.
+const flush = async (ms = 0) => {
+  for (let left = ms; ; left -= 5000) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(left, 5000)); });
+    await answered();
+    await answered();
+    if (left <= 5000) return;
+  }
+};
 
 beforeEach(() => {
   vi.useFakeTimers();

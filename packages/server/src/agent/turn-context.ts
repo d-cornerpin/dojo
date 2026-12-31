@@ -77,6 +77,8 @@ export interface TurnContext {
 
   // The newest message row at pick-up: the turn's view and its answer cover rows at or below it, never later ones.
   pickupSeq: number | null;
+  // The mark stands for the turn's first model call: words added to a message from here on would go unread.
+  readingBegan: boolean;
   freshTailDropWarned: boolean;
   // The seq of the oldest row this turn's view shows after the trim; undefined until an assembly sets it.
   viewFromSeq: number | undefined;
@@ -86,6 +88,8 @@ export interface TurnContext {
   startAckSteerRequested: boolean;
   startAckSteersInjected: number;
   startAckSteerInjectedAtLoop: number;
+  /** Set from the calls that were sent back for a line until a call runs: '' at first, then the line the agent wrote without them. */
+  callsHeldForLine?: string | null;
 
   // The start-ack timer reads this AT FIRE TIME: by value the timer stays quiet forever on a working turn.
   anyToolStartedThisTurn: boolean;
@@ -94,6 +98,10 @@ export interface TurnContext {
 
   // The start-ack timer reads the first at fire time and later iterations read the second: copies would double-send.
   engineStartAckDeliveredThisTurn: boolean;
+  /** Does a person wait on this turn who has heard nothing from it? */
+  personUnheard?: () => boolean;
+  /** The command that went on in the background so that they hear a line: until its result is read, this turn's words are no answer. */
+  commandOut?: string;
   deferredDeliveredByAck: boolean;
   // A line written beside calls that may yet fail; `execute` says it when none did.
   heldLine?: ((state: AgentTurnState) => Promise<AgentTurnState>) | null;
@@ -118,7 +126,7 @@ export interface TurnContext {
   // The required reply (v2/forced-reply.ts): armed at most once a turn, and pending until its call returns.
   forcedReplySpent: boolean;
   forceReplyPending: boolean;
-  // Its other form after a start line: the agent is asked whether that line said it all. Silence says yes; words say no, and are the answer.
+  // Its other form after a start line, or an answer given since the message was written: the agent is asked whether that said it all. Silence says yes; words say no, and are the answer.
   startLineWasAnswer?: 'asked' | 'yes' | 'no';
   // Why the reply's push to the person's channel is held (it still shows in chat); null when it is not.
   pushHeld: string | null;
@@ -129,8 +137,20 @@ export interface TurnContext {
   // Calls refused or questioned once this turn (the gates' warn-once); the identical repeat proceeds.
   refusedOnceSigs: OnceKeys;
 
+  // The technique message shown on the first call, its one-line form, and the ask it stands behind.
+  techniqueShown?: { text: string; pointer: string; ask: string };
+
   // Names loaded DURING this turn; a call turn's request carries only these (tool-session-set.ts).
   toolsLoadedThisTurn: Set<string>;
+
+  /** Told once this turn that a person is using the Mac: from then on its calls go on beside them. */
+  goesOnBesideOwner?: boolean;
+
+  /** Fields this turn set that the page or the app may still take back (`surface/late.ts`). */
+  watched?: import('./surface/late.js').Fact[];
+
+  /** What is let go when this turn ends, whichever way it ends. */
+  readonly atEnd: Map<string, () => void>;
 }
 
 /** Once-keys. One counts only from the answer after the one that raised it: until then the agent has not read the reason.
@@ -146,6 +166,13 @@ export class OnceKeys extends Set<string> {
     return super.has(key) && (this.answer === undefined || this.raisedIn.get(key) !== this.answer);
   }
 }
+
+/** Does the work go on after words written now, because calls held for a line never ran or a command still runs? Then they
+ *  are a line to the person, checked and sent as any reply, and never the answer. */
+export const workGoesOn = (t: TurnContext): boolean => !!t.commandOut || (t.callsHeldForLine === '' && !t.forcedReplySpent);
+
+/** How long a person may hear nothing: a turn still working by then owes a line, and a command still running makes way for it. */
+export const ENGINE_START_ACK_AFTER_MS = 30_000;
 
 // Keyed by agentId: peers read each other's bag (send_to_agent's busy check).
 const openContexts = new Map<string, TurnContext>();
@@ -176,6 +203,7 @@ export function openTurnContext(agentId: string): TurnContext {
     deferredUserReplyWithTools: null,
     deferredNoteId: null,
     pickupSeq: null,
+    readingBegan: false,
     freshTailDropWarned: false,
     viewFromSeq: undefined,
     keptTo: null,
@@ -200,6 +228,7 @@ export function openTurnContext(agentId: string): TurnContext {
     state: null,
     refusedOnceSigs: new OnceKeys(),
     toolsLoadedThisTurn: new Set<string>(),
+    atEnd: new Map(),
   };
   openContexts.set(agentId, ctx);
   return ctx;
@@ -212,7 +241,9 @@ export function turnContext(agentId: string): TurnContext | undefined {
 // Close the bag: called from runV2Turn's own `finally`, the ONE clear point on every exit.
 // Not the loop's teardown block: it READS root and served work; the wrapper orders the clear after them.
 export function endTurnContext(agentId: string): void {
+  const ctx = openContexts.get(agentId);
   openContexts.delete(agentId);
+  ctx?.atEnd.forEach((letGo) => letGo());
 }
 
 /** The turn a record is stamped with. */

@@ -3,6 +3,7 @@
 // it enforces the per-thread hop cap, semantic dedup and requires_response routing.
 
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { liveAgentsNamed, liveAgentNamesNear, resolveAgentDisplayName } from './tool-helpers.js';
@@ -53,7 +54,9 @@ import { ownModel } from '../memory/writer.js';
 import { handInHeard } from '../work/done/effects.js';
 import { endHandedOnJob } from '../work/done/decide.js';
 import { assignTaskOnThread } from '../work/done/hand-in.js';
-import { latestHandIn } from '../work/done/record.js';
+import { ENGINE_ID, latestHandIn } from '../work/done/record.js';
+import { onCalledOff } from '../work/task-ended.js';
+import { isPrimaryAgent } from '../config/platform.js';
 import { openPieces } from '../tracker/liveness.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { FINAL_REPLY_INTENTS, FINAL_REPLY_SQL, REPLY_NEEDED_INTENTS, REPLY_NEEDED_SQL, stripInboundChannelMarker, type A2AIntent, type A2AEnvelope, type A2ADropReason, type ChannelKind, type InboundMeta } from '@dojo/shared';
@@ -62,6 +65,7 @@ import { compileAskerFromMeta } from '../work/compile-asker.js';
 import { deliveryLabel } from './v2/turn-address.js';
 import type { ReplyDestination } from './v2/reply-destination.js';
 import { cosineSimilarity } from '../vault/bounded-reads.js';
+import { embeddingModelKey } from '../memory/embedding-model.js';
 import { servedRequestThreadFrom } from './a2a-own-turn.js';
 import { agentUploadDir, copyUpload, storedUpload, buildContentWithAttachments, type UploadedFile } from '../gateway/upload-store.js';
 import { guessMimeType } from '../services/email-attachments.js';
@@ -146,10 +150,23 @@ function recordThreadDelivery(
 }
 
 
+// Each recently compared note's vector, so a later note on the thread waits for its own embedding only. The key is
+// a digest, so no words are kept; past the newest 64 the oldest goes, and is embedded again if it is asked for.
+const noteVectors = new Map<string, Float32Array>();
+
+async function noteVector(text: string, agentId: string): Promise<Float32Array> {
+  const key = createHash('sha256').update(`${embeddingModelKey()}\n${text.trim()}`).digest('hex');
+  const known = noteVectors.get(key);
+  if (known) return known;
+  const { generateEmbedding } = await import('../memory/embeddings.js');
+  const vector = await generateEmbedding(text.trim(), { agentId });
+  noteVectors.set(key, vector);
+  if (noteVectors.size > 64) noteVectors.delete(noteVectors.keys().next().value!);
+  return vector;
+}
+
 async function checkSemanticDedup(payload: string, threadId: string, fromAgent: string): Promise<boolean> {
   try {
-    const { generateEmbedding } = await import('../memory/embeddings.js');
-
     // Last N messages FROM THE SAME SENDER only: the signal is one sender repeating, not an echo.
     const db = getDb();
     // Only RECENT messages participate: a deliberate re-ask minutes later is a legitimate wake.
@@ -163,13 +180,13 @@ async function checkSemanticDedup(payload: string, threadId: string, fromAgent: 
 
     if (recentMessages.length === 0) return false;
 
-    const newEmbedding = await generateEmbedding(payload, { agentId: fromAgent });
+    const newEmbedding = await noteVector(payload, fromAgent);
 
     for (const msg of recentMessages) {
       const msgPayload = extractPayloadFromA2AMessage(msg.content);
       if (!msgPayload || msgPayload.length < 10) continue;
 
-      const existingEmbedding = await generateEmbedding(msgPayload, { agentId: fromAgent });
+      const existingEmbedding = await noteVector(msgPayload, fromAgent);
       const similarity = cosineSimilarity(newEmbedding, existingEmbedding);
 
       if (similarity > DEDUP_SIMILARITY_THRESHOLD) {
@@ -556,7 +573,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
       const mimeType = guessMimeType(name);
       // A file the caller already placed in the recipient's dir is used as-is, never re-copied.
       const saved = recipientDir && path.resolve(path.dirname(srcPath)) === path.resolve(recipientDir)
-        ? { fileId: uuidv4(), ...storedUpload(srcPath, name, mimeType) } : copyUpload(target.id, srcPath, name, mimeType);
+        ? { fileId: uuidv4(), ...await storedUpload(srcPath, name, mimeType) } : await copyUpload(target.id, srcPath, name, mimeType);
       if (!saved) throw new Error('recipient upload folder escapes the upload root');
       attachmentsList.push(saved);
     } catch (err) {
@@ -1395,21 +1412,28 @@ function tellOwnerOfJoinsPastReach(): void {
   for (const s of silent) retireJoinClock(s.id);
 }
 
-/** After an end commits, a live turn still serving the ended work stops: a piece's helper on that thread or job, and
- *  a request's asker when the owner ended it (never the turn that relayed his words). */
-export function endTheWorkUnder(workId: string, byOwner: boolean, actorId: string): void {
-  const w = getDb().prepare('SELECT kind, agent_id AS asker, assignee_agent AS helper FROM work WHERE id = ?')
-    .get(workId) as { kind: string; asker: string; helper: string | null } | undefined;
-  const serving = (agentId: string, ids: string[]): boolean => {
+/** A call-off stops a live turn still serving the ended work, once it commits: a request's asker when the owner ended it
+ *  (never the turn that relayed his words), a piece's or task's helper, never the main agent, unless the helper or the
+ *  engine ended its own job. */
+function endTheWorkUnder(workId: string, byOwner: boolean, actorId: string): void {
+  const w = getDb().prepare(`SELECT kind, root_kind AS rootKind, agent_id AS asker, COALESCE(assignee_agent, agent_id) AS worker
+    FROM work WHERE id = ?`).get(workId) as { kind: string; rootKind: string; asker: string; worker: string } | undefined;
+  if (!w) return;
+  const stopIfServing = (agentId: string, ids: string[]): void => {
     const live = turnContext(agentId)?.turnNumber;
-    return live !== undefined && servedBy(agentId, live).some((s) => ids.includes(s.id));
+    if (live !== undefined && servedBy(agentId, live).some((s) => ids.includes(s.id))) afterCommit(() => stopAgent(agentId));
   };
-  if (w?.kind === 'ask' && byOwner && actorId !== w.asker && serving(w.asker, [workId])) stopAgent(w.asker);
-  if (w?.kind === 'ask' || !w?.helper) return;
-  const jobs = (getDb().prepare(`SELECT t.id FROM work p JOIN work t ON ${jobOfPieceSql('t', 'p')} WHERE p.id = ?`)
-    .all(workId) as Array<{ id: string }>).map((t) => t.id);
-  if (serving(w.helper, [workId, ...jobs])) stopAgent(w.helper);
+  if (w.kind === 'ask') {
+    if (byOwner && actorId !== w.asker) stopIfServing(w.asker, [workId]);
+    return;
+  }
+  if (isPrimaryAgent(w.worker) || (w.rootKind !== 'a2a_thread' && (actorId === ENGINE_ID || actorId === w.worker))) return;
+  // A handed-over job and its piece are one job: the helper's turn may be marked with either.
+  const paired = (getDb().prepare(`SELECT x.id FROM work w JOIN work x ON (x.root_kind = 'a2a_thread' AND ${jobOfPieceSql('w', 'x')})
+    OR (w.root_kind = 'a2a_thread' AND ${jobOfPieceSql('x', 'w')}) WHERE w.id = ?`).all(workId) as Array<{ id: string }>).map((x) => x.id);
+  stopIfServing(w.worker, [workId, ...paired]);
 }
+onCalledOff(endTheWorkUnder);
 
 /** When the engine gives up a request the asked agent never answered (its pickup past the budget), the asker
  *  may hold a delegated piece on that thread: settle the PIECE abandoned now, so a completed

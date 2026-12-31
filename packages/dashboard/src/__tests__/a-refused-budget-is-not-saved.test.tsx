@@ -51,7 +51,7 @@ afterEach(() => { vi.clearAllMocks(); });
 
 const renderCosts = async () => {
   render(<Costs />);
-  await screen.findByText('Ledger');
+  await screen.findByLabelText('Daily budget'); // the page's own sign that its figures have arrived
 };
 
 const globalSave = () => {

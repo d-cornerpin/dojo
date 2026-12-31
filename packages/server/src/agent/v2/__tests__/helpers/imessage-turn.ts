@@ -1,4 +1,4 @@
-// A person's turn (iMessage, or a live call with `channel: 'phone'`) driven through its own steps: the turn's closures (`deliverEngineUserAck`), the
+// The owner's turn (iMessage, or a live call with `channel: 'phone'`) driven through its own steps: the turn's closures (`deliverEngineUserAck`), the
 // terminal-text step, the reply's persist step and finalize. The reply-sender fakes (`./reply-sender.ts`) must be mocked by the file.
 import type { ToolCall } from '@dojo/shared';
 import { START_ACK_ORIGIN_INTENT } from '../../../../memory/message-store.js';
@@ -12,9 +12,9 @@ import { runFinalize } from '../../steps/finalize/index.js';
 import { testDb, AGENT, PERSON } from './reply-sender.js';
 
 export function imessageTurn(turnNumber = 1, channel: 'imessage' | 'phone' = 'imessage', inboundContext: object = { recipientAddress: PERSON }) {
-  const counterparty = { kind: 'user', name: 'a person', relation: 'known_contact', channel, senderId: PERSON, threadId: null, senderIsAgent: false };
+  const counterparty = { kind: 'user', name: 'a person', relation: 'owner', channel, senderId: PERSON, threadId: null, senderIsAgent: false };
   const root = { kind: 'ask', id: `ask-${turnNumber}`, sourceMessageId: `m-${turnNumber}`, conversationId: `conv-${PERSON}` };
-  const address = { kind: 'person', isOwner: false, boundChannel: channel, autoRoutes: true, deliveryChannel: channel, routed: true, inboundChannel: channel, senderId: PERSON };
+  const address = { kind: 'person', relation: 'owner', isOwner: true, boundChannel: channel, autoRoutes: true, deliveryChannel: channel, routed: true, inboundChannel: channel, senderId: PERSON };
   let state: AgentTurnState = advance(initState({ agentId: AGENT, turnNumber } as Parameters<typeof initState>[0]), {
     inboundChannel: channel, inboundContext,
   } as Partial<AgentTurnState>);

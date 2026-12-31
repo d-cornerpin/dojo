@@ -44,6 +44,7 @@ import { requestOnThreadForAnotherTurn } from '../../a2a-own-turn.js';
 // Every send door goes through this ONE delivery-ledger writer, see the call sites below.
 import { recordAtDoor } from '../../v2/outbound.js';
 import { recordedId } from '../../v2/delivery-outcome.js';
+import { injuredSql } from '../../error-loop-state.js';
 import { parkedCauseOf } from '../../v2/honest-stop-lock.js';
 import { getAgentPermissions } from '../../permissions.js';
 import { validateManifest } from '../../scope.js';
@@ -68,7 +69,7 @@ import { writeGrants } from '../../access/materialize.js';
 import { A2A_INTENTS, ACCESS_CHANNELS, FINAL_REPLY_INTENTS, REPLY_NEEDED_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
 import type { AccessChannel, AccessGrants } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
-import { refuseAgentModel, windowOf, floorFor } from '../../main-model-floor.js';
+import { refuseAgentModel, windowOf, floorFor, notForAgentsReasonOf, HELPER_MIN_WINDOW } from '../../main-model-floor.js';
 import { getModelThinking } from '../../model.js';
 import { windowPercentShown } from '../../v2/steps/pre-call-gates/context-gates.js';
 import { CONTEXT_THRESHOLD } from '../../../memory/budget.js';
@@ -337,10 +338,10 @@ export async function sendToAgent(agentId: string, input: {
   }
   if (targetCheck && (targetCheck.status === 'error' || targetCheck.status === 'paused')
     && !isHealerAgent(agentId) && !isPrimaryAgent(agentId)) {
-    const { last_error } = sendDb.prepare('SELECT last_error FROM agents WHERE id = ?').get(targetCheck.id) as { last_error: string | null };
+    const { last_error, injured } = sendDb.prepare(`SELECT last_error, ${injuredSql('a')} AS injured FROM agents a WHERE id = ?`).get(targetCheck.id) as { last_error: string | null; injured: number };
     const parked = parkedCauseOf(targetCheck.status, last_error);
     const stateLabel = targetCheck.status === 'error' ? 'INJURED' : parked ? parkedLabel(parked) : 'PAUSED';
-    const heal = parked ? 'a reset does not lift this' : `which can heal it with reset_session(agent_id="${targetCheck.id}")`;
+    const heal = injured ? `which can heal it with reset_session(agent_id="${targetCheck.id}")` : parked ? 'a reset does not lift this' : 'it was paused on purpose';
     content = `Agent "${targetCheck.name}" is ${stateLabel}. Message NOT delivered. Only the main agent or the Healer can reach it now: tell the main agent, ${heal}, or do the work another way.`;
     isError = true;
     return { content, isError };
@@ -389,6 +390,7 @@ export async function sendToAgent(agentId: string, input: {
       messageId: result.messageId ?? null,
       receiptId: sendReceiptId,   // the receipt names the delivery, so the peer message is findable from the send
       detail: `A2A ${effectiveIntent}`,
+      text: result.engineTookReply ? payload : undefined,   // no message row holds a reply the engine took
     }), 'send_to_agent: hand-off to a peer', {
       from: agentId, to: targetCheck?.id ?? agentRef, thread: result.threadId,
     });
@@ -1264,7 +1266,7 @@ export const agentsHandlers: ToolHandlerMap = {
     const statusFilter = includeTerminated ? '' : "AND status != 'terminated'";
     const agentRows = listDb.prepare(`
       SELECT a.id, a.name, a.status, a.classification, a.group_id,
-             a.last_error, a.last_error_at, a.created_at,
+             a.last_error, a.last_error_at, a.created_at, ${injuredSql('a')} AS injured,
              g.name as group_name
       FROM agents a
       LEFT JOIN agent_groups g ON g.id = a.group_id
@@ -1273,7 +1275,7 @@ export const agentsHandlers: ToolHandlerMap = {
     `).all() as Array<Record<string, unknown>>;
 
     const parkedOf = (a: Record<string, unknown>): string | null => parkedCauseOf(a.status, a.last_error);
-    const needsHealing = (a: Record<string, unknown>): boolean => (a.status === 'error' || a.status === 'paused') && !parkedOf(a);
+    const needsHealing = (a: Record<string, unknown>): boolean => a.injured === 1;
     // INJURED / PAUSED stay ALL-CAPS in both modes: a caller that misses them keeps
     // waiting on a dead peer. Operational signal, not decoration.
     const labelForStatus = (a: Record<string, unknown>, brief: boolean): string => {
@@ -1282,7 +1284,7 @@ export const agentsHandlers: ToolHandlerMap = {
       switch (a.status) {
         case 'idle': return 'ready';
         case 'working': return 'working';
-        case 'paused': return brief ? 'PAUSED' : 'PAUSED (hit error loop, needs reset_session to recover)';
+        case 'paused': return brief ? 'PAUSED' : needsHealing(a) ? 'PAUSED (hit error loop; a message from the main agent starts it again, or reset_session clears its session)' : 'PAUSED (on purpose, not by a fault)';
         case 'error': return brief ? 'INJURED' : 'INJURED (runtime error, needs reset_session to recover, or will retry on next message but may re-fail)';
         case 'terminated': return 'terminated';
         default: return String(a.status);
@@ -1369,6 +1371,7 @@ export const agentsHandlers: ToolHandlerMap = {
       SELECT m.id, m.name, m.api_model_id, p.name as provider_name, p.type as provider_type,
              m.input_cost_per_m, m.output_cost_per_m, m.context_window,
              m.max_output_tokens, m.thinking_enabled, m.capabilities, p.auth_type,
+             m.num_ctx_override, m.num_ctx_recommended,
              m.pricing_unit, m.cost_per_unit, m.cost_per_megapixel
       FROM models m
       JOIN providers p ON p.id = m.provider_id
@@ -1385,7 +1388,9 @@ export const agentsHandlers: ToolHandlerMap = {
       const capStr = usableCapabilities(m.capabilities as string | null, m.auth_type as string | null).join(', ') || 'text';
       const thinking = m.thinking_enabled ? 'thinking' : '';
       const features = [capStr, thinking, ctx, maxOut].filter(Boolean).join(', ');
-      return `- ${m.name} (ID: ${m.id}), ${m.provider_name} (${m.provider_type}), ${costStr} | ${features}`;
+      const notForHelpers = notForAgentsReasonOf(m, HELPER_MIN_WINDOW);
+      const mark = notForHelpers ? ` | cannot run a helper: ${notForHelpers}` : '';
+      return `- ${m.name} (ID: ${m.id}), ${m.provider_name} (${m.provider_type}), ${costStr} | ${features}${mark}`;
     }).join('\n') || 'No enabled models found.';
     return { content, isError };
   },

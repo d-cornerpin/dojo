@@ -10,7 +10,6 @@ import { writeToolReceipt } from '../receipts/store.js';
 import { graphSendHeaders, recordPlatformSend } from '../services/platform-sends.js';
 import { toRfc3339WithOffset } from '../services/rfc3339-offset.js';
 import { sendMarkedDraft, draftRecipientsNote, draftRecipientsForReceipt } from './send-as-draft.js';
-import { getPrimaryAgentName } from '../config/platform.js';
 import { safeAttachmentName, saveReceivedAttachment } from '../services/safe-attachment-name.js';
 import {
   type LocalAttachment,
@@ -964,14 +963,6 @@ export async function executeMicrosoftWriteTool(
       if (args.cc) message.ccRecipients = parseRecipients(args.cc as string);
       if (prepared.inline.length > 0) message.attachments = prepared.inline;
 
-      // Set display name from primary agent
-      const displayName = getPrimaryAgentName();
-      if (displayName) {
-        // Graph API doesn't let you override the From display name on send,
-        // but we can set it in the message object for clients that honor it
-        message.from = { emailAddress: { name: displayName, address: '' } };
-      }
-
       const sentFrom = Date.now();
       const result = await msGraphWrite('POST', 'me/sendMail', { message }, agentId, agentName, 'outlook_send', {
         to: args.to, subject: args.subject, slot, inlineAttachments: prepared.inlineCount, onedriveAttachments: prepared.overflowCount,
@@ -982,8 +973,7 @@ export async function executeMicrosoftWriteTool(
       {
         const recips = parseRecipients(args.to as string).map(r => r.emailAddress.address);
         const foundId = await refetchOutlookSentId(agentId, agentName, slot, { subject: String(args.subject ?? ''), recipients: recips, since: sentFrom });
-        // Subject plus the first 300 characters of the body (the store bounds it further).
-        const outlookSentText = `${String(args.subject ?? '')}: ${String(args.body ?? '').slice(0, 300)}`;
+        const outlookSentText = `${String(args.subject ?? '')}: ${String(args.body ?? '')}`;
         if (foundId) {
           writeToolReceipt({ agentId, tool: 'outlook_send', tier: 2, verified: true, basis: 'refetch', providerId: foundId, recipient: args.to as string, sentText: outlookSentText, detail: { status: 'sent' } });
         } else {
@@ -1019,7 +1009,7 @@ export async function executeMicrosoftWriteTool(
 
       // The sent subject is not known without another read of the original, so a reply is recorded as accepted
       // and unverified.
-      writeToolReceipt({ agentId, tool: 'outlook_reply', tier: 2, verified: false, basis: 'http-status', recipient: draftRecipientsForReceipt(result.recipients) ?? (args.message_id as string), detail: { status: 202, accepted: true, note: 'reply target subject not re-fetched' } });
+      writeToolReceipt({ agentId, tool: 'outlook_reply', tier: 2, verified: false, basis: 'http-status', providerId: result.messageId, recipient: draftRecipientsForReceipt(result.recipients) ?? (args.message_id as string), detail: { status: 202, accepted: true, note: 'reply target subject not re-fetched' } });
 
       const attachSummary = (prepared.inlineCount + prepared.overflowCount) === 0 ? '' :
         ` with ${prepared.inlineCount} inline attachment(s)${prepared.overflowCount > 0 ? ` and ${prepared.overflowCount} OneDrive link(s)` : ''}`;

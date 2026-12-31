@@ -14,6 +14,8 @@ const logger = createLogger('config-routes');
 
 export const providerBrowseRouter = new Hono();
 
+const MODELS_UNREAD = "The list of models could not be read from this provider. Check the address and key, then try again.";
+
 // GET /providers/:id/browse-models?q=search: live search of provider's model catalog (not stored in DB)
 providerBrowseRouter.get('/providers/:id/browse-models', async (c) => {
   const db = getDb();
@@ -59,7 +61,7 @@ providerBrowseRouter.get('/providers/:id/browse-models', async (c) => {
     });
 
     if (!response.ok) {
-      return c.json({ ok: false, error: `Provider API returned ${response.status}` }, 502);
+      return routeFailure(c, logger, new Error(`Provider API returned ${response.status}`), { status: 502, message: MODELS_UNREAD });
     }
 
     const data = await response.json() as {
@@ -106,7 +108,7 @@ providerBrowseRouter.get('/providers/:id/browse-models', async (c) => {
 
     return c.json({ ok: true, data: filtered });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 502, prefix: 'Failed to browse models: ' });
+    return routeFailure(c, logger, err, { status: 502, message: MODELS_UNREAD });
   }
 });
 

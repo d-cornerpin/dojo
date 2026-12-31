@@ -353,7 +353,7 @@ export async function sweepStaleApprovals(): Promise<void> {
   for (const row of expiredUrgent) {
     const marked = db.prepare(`
       UPDATE healer_proposals
-      SET status = 'auto_resolved', resolved_at = datetime('now'), result_summary = ?
+      SET status = 'expired', resolved_at = datetime('now'), result_summary = ?
       WHERE id = ? AND status = 'pending'
     `).run(
       URGENT_APPROVAL_EXPIRY_NOTE,   // the Dojo speaking, never 'I'
@@ -365,7 +365,7 @@ export async function sweepStaleApprovals(): Promise<void> {
         request_text: row.proposed_fix ?? row.title,
       });
       // The status stamp lets any surface drop a stale pending card, wherever it resolved.
-      try { broadcast({ type: 'healer:proposal', data: { id: row.id, status: 'auto_resolved' } }); } catch { /* */ }
+      try { broadcast({ type: 'healer:proposal', data: { id: row.id, status: 'expired' } }); } catch { /* */ }
       logger.warn('destructive-gate: texted healer approval expired unanswered', { proposalId: row.id });
     }
   }

@@ -1,6 +1,6 @@
 
 import { isPrimaryAgent } from '../../config/platform.js';
-import { evaluateRules, type Grant } from './grants.js';
+import { evaluateMacControl, type Grant } from './grants.js';
 import { namesSecretsFile } from './deny.js';
 import { globalExecDeny, authorizeShellCommandText, hiddenFileDeny } from './proc.js';
 import { authorizePrivilege, mentionsAdminPrivileges } from './sudo-policy.js';
@@ -36,8 +36,7 @@ export function authorizeAppleScript(grant: Grant, script: ResolvedCommand): Ver
     if (!verdict.allowed) return verdict;
   }
 
-  const verdict = evaluateRules(grant, 'applescript', (pattern) =>
-    pattern === '*' || pattern === 'applescript' || pattern === 'applescript_run');
+  const verdict = evaluateMacControl(grant, 'applescript', 'applescript_run');
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
   return deny(
     'no-applescript-grant',

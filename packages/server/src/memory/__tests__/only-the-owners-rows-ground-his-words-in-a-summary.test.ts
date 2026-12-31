@@ -27,6 +27,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
 import { OWNER_WORDS_MARK } from '../summary-owner-words.js';
 import { generateSummary } from '../summarize.js';
+import { longTalk } from './helpers/long-talk.js';
 
 const AGENT = 'agent-owner-rows';
 const MODEL = 'test-summary-writer';
@@ -44,7 +45,7 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 const summarize = async (content: string, depth: number, answer: string): Promise<string> => {
   script.push({ content: answer, stopReason: 'end_turn' });
-  const res = await generateSummary({ content, depth, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+  const res = await generateSummary({ content: depth === 0 ? longTalk(content) : content, depth, targetTokens: 500, agentId: AGENT, modelId: MODEL });
   expect(res.ok).toBe(true);
   return res.ok ? res.text : '';
 };

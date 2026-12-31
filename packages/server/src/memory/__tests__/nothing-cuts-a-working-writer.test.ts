@@ -269,7 +269,7 @@ describe('t140 round 5 — the turn\'s own fold: no clock of ours cuts a writer 
     // The writer comes back: the background tries it first (no waiting period) and it answers.
     writers.mode = {};
     writers.calls.length = 0;
-    appendTurn(false);
+    appendTurn(false, 60);
     writeUncondensedPlaceholders(AGENT, (db().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ? AND seq < (SELECT MAX(seq) - 40 FROM messages WHERE agent_id = ?)').get(AGENT, AGENT) as { s: number }).s);
     clearOn({ kind: 'person-spoke', agentId: AGENT });   // a person's new turn: the change that earns the writer another try
     await onTheClock(replaceUncondensedPlaceholders(AGENT));

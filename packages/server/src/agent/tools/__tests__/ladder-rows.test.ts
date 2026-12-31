@@ -1,6 +1,7 @@
 // Each clause proves one gate row of `gatesForCall` and names the row it covers.
 // The last clause asserts the covered set is exactly the declared set of rows.
 
+import { macGrantOf } from '../../mac/contract.js';
 import { describe, it, expect, afterAll, vi } from 'vitest';
 
 vi.mock('../../../config/platform.js', async () => {
@@ -162,14 +163,11 @@ describe('the rows, one clause each', () => {
   });
 
   it('row 15: the HID / screen family, with the CATEGORY derived', () => {
-    const expected: Record<string, string> = {
-      mouse_click: 'mouse', mouse_move: 'mouse', keyboard_type: 'keyboard',
-      screen_screenshot: 'screen',
-    };
+    const expected: Record<string, string> = { click: 'mouse', hover: 'mouse', scroll: 'mouse', type: 'keyboard', press: 'keyboard', display: 'screen', state: 'screen' };
     for (const [name, category] of Object.entries(expected)) {
-      const g = covers('15', rowsFor(name, {}));
+      const g = covers('15', rowsFor('mac_control', { action: name }));
       expect(g.kind).toBe('system_control');
-      expect(g.kind === 'system_control' && g.category, `${name} must derive category ${category}`).toBe(category);
+      expect(g.kind === 'system_control' && macGrantOf(g.category), `${name} must derive category ${category}`).toBe(category);
     }
   });
 

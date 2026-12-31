@@ -7,11 +7,11 @@ let currentAgent = 'a-1';
 let reconnectCount = 0;
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: () => ({ reconnectCount }) }));
 vi.mock('../components/ActiveAgentProvider', () => ({
-  useActiveAgent: () => ({ agentId: currentAgent }),
+  useActiveAgent: () => ({ agentId: currentAgent, agentKnown: true }),
 }));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('../hooks/useToast', () => ({ useToast: () => ({ error: toastError }) }));
-vi.mock('../lib/api', () => ({ getCanvas: vi.fn(), setCanvasStatus: vi.fn() }));
+vi.mock('../lib/api', () => ({ getActivity: async () => ({ ok: true, data: { items: [] } }), getCanvas: vi.fn(), setCanvasStatus: vi.fn() }));
 
 import * as api from '../lib/api';
 import { RightDockProvider, useRightDock, type RightDockApi } from '../components/RightDockProvider';

@@ -22,6 +22,7 @@ import { stoppedAgents, stopFencedRuns } from '../../../../shared-state.js';
 import { transition } from '../../../../../work/store.js';
 import { runMigrations } from '../../../../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../../../../config/platform.js';
+import { createContact } from '../../../../../contacts/store.js';
 import { resolveOrCreateConversation } from '../../../../../memory/conversations.js';
 import { insertInboundMessageIfAbsent } from '../../../../../work/ask-title.js';
 import { AGENT, db, freshDesk, model } from '../../../__tests__/helpers/scripted-turn.js';
@@ -75,6 +76,15 @@ const texts = (to: string, what: Record<string, string> = { message: 'On it.' })
   },
 });
 
+/** A mail by the agent's own tool, recorded by the real send door. */
+const mails = (to: string) => ({
+  toolCalls: [{ id: 'c3', name: 'gmail_send', arguments: {} }],
+  during: () => {
+    void withOutboundAsync(outboundIntentForTool(AGENT, 'gmail_send', { to, subject: 'Re', body: 'On it.' }, null)!,
+      async () => recordAtDoor({ channel: 'email', outcome: 'delivered' }));
+  },
+});
+
 describe('a contact was answered and nothing told the owner', () => {
   it('queues the reply once and leaves one question holding the contact\'s words', async () => {
     arrives();
@@ -98,6 +108,14 @@ describe('a contact was answered and nothing told the owner', () => {
 
     expect(db().prepare("SELECT outcome, payload_json AS words FROM deliveries WHERE tool = 'imessage_send'").all())
       .toEqual([{ outcome: 'delivered', words: null }]);
+    expect(questions()).toHaveLength(1);
+  });
+
+  it('asks when the answer went by another route, here mail to the address on their contact card', async () => {
+    createContact({ displayName: 'Patron', phones: [CONTACT], emails: ['patron@example.com'] }, null);
+    arrives();
+    await turn(mails('patron@example.com'), { content: '[no-reply]' });
+
     expect(questions()).toHaveLength(1);
   });
 
@@ -154,6 +172,14 @@ describe('no question', () => {
   it('when only someone else was texted and the contact got nothing', async () => {
     arrives();
     await turn(texts('+12025550177'), { content: '[no-reply]' });
+
+    expect(questions()).toEqual([]);
+  });
+
+  it('when the mail went to someone else', async () => {
+    createContact({ displayName: 'Patron', phones: [CONTACT], emails: ['patron@example.com'] }, null);
+    arrives();
+    await turn(mails('supplier@example.com'), { content: '[no-reply]' });
 
     expect(questions()).toEqual([]);
   });

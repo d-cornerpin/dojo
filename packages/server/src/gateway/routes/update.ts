@@ -445,7 +445,8 @@ export async function checkForUpdate(channel?: UpdateChannel): Promise<UpdateChe
       })(),
     };
   } catch (err) {
-    return { currentVersion, latestVersion: null, updateAvailable: false, channel: ch, error: err instanceof Error ? err.message : String(err) };
+    logger.warn('Update check failed', { error: err instanceof Error ? err.message : String(err) });
+    return { currentVersion, latestVersion: null, updateAvailable: false, channel: ch, error: 'Could not check for updates. Check the internet connection, then try again.' };
   }
 }
 
@@ -846,6 +847,8 @@ updateRouter.post('/channel', async (c) => {
 
 updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), startedAt: PROCESS_STARTED_MS, episode: updateOnTheWay() ? null : episodeSummary(), waiting: updateWaiting(), onTheWay: updateOnTheWay(), waitFailed: waitFailed() } }));
 
+const RELEASES_UNREAD = 'The list of releases could not be read. Check the internet connection, then try again.';
+
 // The DATA backup: did the last update leave a way back? Unlike `/backups` (copies of the APP, which restore
 // old code and leave the database alone), the pre-migration snapshot is what undoes the migrations' changes
 // to the data. It is recorded by db/migration-backup.ts on the boot that ran the chain, so it survives the
@@ -854,7 +857,7 @@ updateRouter.get('/db-backup', (c) => {
   try {
     return c.json({ ok: true, data: { backup: readLastMigrationBackup(getDb()) } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The last data backup could not be read. Reload the page.' });
   }
 });
 
@@ -869,7 +872,7 @@ updateRouter.get('/releases', async (c) => {
     });
 
     if (!response.ok) {
-      return c.json({ ok: false, error: `GitHub API: ${response.status}` }, 502);
+      return routeFailure(c, logger, new Error(`GitHub API: ${response.status}`), { status: 502, message: RELEASES_UNREAD });
     }
 
     const releases = await response.json() as Array<{
@@ -901,7 +904,7 @@ updateRouter.get('/releases', async (c) => {
 
     return c.json({ ok: true, data: { currentVersion, releases: data } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: RELEASES_UNREAD });
   }
 });
 
@@ -972,9 +975,7 @@ updateRouter.post('/rollback', async (c) => {
       },
     });
   } catch (err) {
-    const msg = childFailureText(err);
-    logger.error('Rollback failed', { error: msg });
-    return c.json({ ok: false, error: `Rollback failed: ${msg}` }, 500);
+    return routeFailure(c, logger, new Error(childFailureText(err)), { message: "Going back to the earlier version did not work. Try again; the details are in the Dojo's log." });
   }
 });
 
@@ -1011,7 +1012,7 @@ updateRouter.get('/backups', (c) => {
       },
     });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The kept versions could not be listed. Reload the page.' });
   }
 });
 
@@ -1077,7 +1078,7 @@ updateRouter.post('/backups/cleanup', async (c) => {
         ...cleanupState,
         inProgress: false,
         finishedAt: new Date().toISOString(),
-        error: err instanceof Error ? err.message : String(err),
+        error: 'The old versions could not all be removed. Try again.',
       };
       logger.error('Manual backup cleanup failed', {
         error: err instanceof Error ? err.message : String(err),

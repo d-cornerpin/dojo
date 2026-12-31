@@ -1,39 +1,48 @@
 // Builds the technique index injected into agent system prompts.
 
 import { getDb } from '../db/connection.js';
-import { mayUseTechnique } from '../agent/access/read.js';
+import { techniqueGranted } from '@dojo/shared';
+import { getAccessGrants } from '../agent/access/read.js';
 
-// Published technique index for system prompts (about 10 tokens per listing). Without `agentId` every
-// published technique is listed, never a silently narrowed set.
+// The room the list may take in every call of every agent: about 3,000 tokens, some 70 techniques.
+const INDEX_CHARS = 12_000;
+const HEAD = '## Available Techniques\n';
+// The live user message outranks a technique's standing steps.
+const OPEN = 'When a task matches one, open it first with `technique_read(name="<technique-id>")`, then follow its steps. The user\'s live message outranks a technique: if they conflict, follow the user.\n';
+const TOO_MANY = ' saved techniques, too many to list here. ';
+
+/** The published techniques for a system prompt: listed whole while they fit, else only counted, and the turn names
+ *  the ones close to its request (`technique-hints.ts`). Never a partial list. Without `agentId`, every one, whole. */
 export function generateTechniqueIndex(agentId?: string): string {
-  const db = getDb();
-  const all = db.prepare(`
+  const all = getDb().prepare(`
     SELECT id, name, description, tags FROM techniques
     WHERE state = 'published' AND enabled = 1
     ORDER BY name ASC
   `).all() as Array<{ id: string; name: string; description: string | null; tags: string }>;
 
-  // Same predicate as `use_technique` access, so no agent is advertised a procedure it would be refused.
-  const techniques = agentId ? all.filter((t) => mayUseTechnique(agentId, t.id)) : all;
-
+  // Same predicate as the read door, so no agent is advertised a procedure it would be refused.
+  const grants = agentId ? getAccessGrants(agentId) : null;
+  const techniques = grants ? all.filter((t) => techniqueGranted(grants, t.id)) : all;
   if (techniques.length === 0) return '';
 
-  let index = '## Available Techniques\n';
-  // The live user message outranks a technique's standing steps.
-  index += 'You have learned the following techniques. When a task matches one, call `use_technique(name="<technique-id>")` first to load the full instructions, then follow them: they carry steps, scripts, and context that improve the result. The user\'s live message outranks a technique: if they conflict, follow the user.\n\n';
+  const intro = `${HEAD}You have learned the following techniques. ${OPEN}\n`;
+  const whole = intro + techniques.map((t) => `${techniqueLine({ ...t, tags: tagsOf(t.tags) })}\n`).join('');
+  if (!agentId || whole.length <= INDEX_CHARS) return whole;
+  return `${HEAD}You have ${techniques.length}${TOO_MANY}When some may fit a request, they are named beside it. ${OPEN}`;
+}
 
-  for (const t of techniques) {
-    let tags = '';
-    try {
-      const parsed = JSON.parse(t.tags);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        tags = ` [${parsed.join(', ')}]`;
-      }
-    } catch { /* skip */ }
-    index += `- **${t.name}** (${t.id}): ${t.description ?? 'No description'}${tags}\n`;
-  }
+/** True when the agent has too many techniques to list, so the turn searches them for it. */
+export const techniquesAreSearched = (agentId: string): boolean => generateTechniqueIndex(agentId).includes(TOO_MANY);
 
-  return index;
+/** One technique as an agent reads it in a list. */
+export const techniqueLine = (t: { id: string; name: string; description: string | null; tags: string[] }): string =>
+  `- **${t.name}** (${t.id}): ${t.description ?? 'No description'}${t.tags.length > 0 ? ` [${t.tags.join(', ')}]` : ''}`;
+
+function tagsOf(raw: string): string[] {
+  try {
+    const tags: unknown = JSON.parse(raw);
+    return Array.isArray(tags) ? tags : [];
+  } catch { return []; }
 }
 
 // Draft technique context for agents in a build squad.

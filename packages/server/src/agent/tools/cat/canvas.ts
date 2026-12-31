@@ -16,6 +16,7 @@ import { queueLinkArtifact, queueScreenChip } from '../../pending-attachments.js
 import { resolvePath, sharePathGuard } from '../../path-guards.js';
 import { statOf } from '../../path-resolve.js';
 import { auditLog, permissionDeniedMessage, registerSharedFile, toDashboardPath, queueCanvasDocAttachment } from '../util.js';
+import { currentAddress, unseenCanvasWords } from '../../v2/turn-address.js';
 import { isScreenShareEnabled } from '../../../screen-share/manager.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { homeDir } from '../../../home.js';
@@ -76,7 +77,7 @@ export const canvasHandlers: ToolHandlerMap = {
     setCurrentCanvas(agentId, { kind: 'canvas', html, url, path: canvasPath, title });
     if (canvasPath) queueCanvasDocAttachment(agentId, canvasPath, url ?? null);
     if (canvasPath && url) queueLinkArtifact(agentId, canvasPath, { url }, 'shown');
-    content = `Canvas opened in the user's right dock${title ? ` ("${title}")` : ''}. The user can now see it.${canvasPath ? ' Edits you make to this file (file_write/file_patch/file_append) will refresh the canvas automatically.' : ''} Call canvas_read if you need to look at it yourself.`;
+    content = `Canvas opened in the user's right dock${title ? ` ("${title}")` : ''}. ${unseenCanvasWords(currentAddress(agentId)) ?? 'The user can now see it.'}${canvasPath ? ' Edits you make to this file (file_write/file_patch/file_append) will refresh the canvas automatically.' : ''} Call canvas_read if you need to look at it yourself.`;
     return { content, isError };
   },
 
@@ -87,7 +88,7 @@ export const canvasHandlers: ToolHandlerMap = {
       content = "Screen sharing is OFF (it's disabled by default). It's a one-time setup done on this Mac. Offer to walk the user through it, then tell them these steps:\n\n" +
         "1. Open Settings → Integrations and turn on Screen Sharing. A macOS admin-password prompt will appear ON THIS MAC, approve it. (macOS may also ask to approve Screen Sharing in System Settings → Privacy & Security; approve that too.)\n" +
         "2. Set a screen-sharing password they'll remember: open System Settings → General → Sharing, click the (i) next to Screen Sharing → Computer Settings, check \"VNC viewers may control screen with password\", and set a password.\n" +
-        "3. That's it. When you open the screen for them, they'll type that password to connect, and click \"Take control\" to use the mouse and keyboard.\n\n" +
+        "3. That's it. When you open the screen for them, they'll type that password to connect (not asked when the Mac's sign-in is saved in Settings, Security), and click \"Take control\" to use the mouse and keyboard.\n\n" +
         "Note: this one-time setup has to be done while at this Mac (the prompts appear on it). If they can see the screen later but can't control it, have them make sure macOS \"Remote Management\" is turned off (it can limit connections to view-only) and just \"Screen Sharing\" is on. Once they've enabled it, call screen_broadcast again.";
       return { content, isError };
     }
@@ -96,7 +97,7 @@ export const canvasHandlers: ToolHandlerMap = {
     // Still stamp agentId so the dashboard's per-agent filter opens it only for this agent's viewer.
     broadcast({ type: 'dock:open', agentId, data: { kind: 'screen', title: screenTitle } });
     queueScreenChip(agentId);
-    content = "A LIVE view of this Mac's screen is now open in the user's canvas. This is NOT a file, document, or attachment, it is your actual screen, streaming in real time. When you reply, say something like \"I've put my screen up for you\" or \"my screen is open, go ahead and take control to click what you need.\" Do NOT call it files/a document, and do NOT say things like \"here are the files.\"\n\nThe user enters the screen-sharing (VNC) password to start it (their second factor) and clicks \"Take control\" to use the mouse and keyboard. This all happens on the user's end, you will NOT get any confirmation here that it connected, and you cannot see the screen yourself this way. Do NOT call screen_broadcast again (it's already open) and do NOT use screen_screenshot to 'check', just tell the user it's open and wait for them to say what they see or need.";
+    content = "A LIVE view of this Mac's screen is now open in the user's canvas. This is NOT a file, document, or attachment, it is your actual screen, streaming in real time. When you reply, say something like \"I've put my screen up for you\" or \"my screen is open, go ahead and take control to click what you need.\" Do NOT call it files/a document, and do NOT say things like \"here are the files.\"\n\nIt opens by itself when the Mac's sign-in is saved in Settings, Security, and otherwise asks for the screen-sharing (VNC) password, so do not tell the user to type one unless they say they are asked. They click \"Take control\" to use the mouse and keyboard. This all happens on the user's end, you will NOT get any confirmation here that it connected, and you cannot see the screen yourself this way. Do NOT call screen_broadcast again (it's already open) and do NOT use mac_control display to 'check', just tell the user it's open and wait for them to say what they see or need.";
     return { content, isError };
   },
 
@@ -117,7 +118,7 @@ export const canvasHandlers: ToolHandlerMap = {
       return { content, isError };
     }
     try {
-      const png = await captureSiteScreenshot(targetUrl, agentId);
+      const { png, note } = await captureSiteScreenshot(targetUrl, agentId);
       const shotsDir = path.join(homeDir(), '.dojo', 'data', 'canvas-shots');
       effectFs.mkdirSync(shotsDir, { recursive: true });
       const pngPath = path.join(shotsDir, `${uuidv4()}.png`);
@@ -129,7 +130,7 @@ export const canvasHandlers: ToolHandlerMap = {
       pngUrl += (pngUrl.includes('?') ? '&' : '?') + 'inline=1';
       broadcast({ type: 'dock:open', agentId, data: { kind: 'screenshot', url: pngUrl, sourceUrl: targetUrl, title } });
       setCurrentCanvas(agentId, { kind: 'screenshot', url: pngUrl, sourceUrl: targetUrl, title });
-      content = `Note for you (relay this to the user): ${targetUrl} blocks being embedded in the dock (X-Frame-Options / CSP frame-ancestors), so a live, interactive view inside the canvas is not possible. Instead the tool captured a full-page screenshot and opened it in the user's right dock. That screenshot is a STATIC snapshot (links and buttons in it are not clickable), but the dock has an "Open in new window" button that opens the real, interactive site in a new browser tab. Tell the user it is a snapshot because the site can't be embedded, and that they can click "Open in new window" to use the live site.`;
+      content = `Note for you (relay this to the user): ${targetUrl} blocks being embedded in the dock (X-Frame-Options / CSP frame-ancestors), so a live, interactive view inside the canvas is not possible. Instead the tool captured a screenshot and opened it in the user's right dock. That screenshot is a STATIC snapshot (links and buttons in it are not clickable), but the dock has an "Open in new window" button that opens the real, interactive site in a new browser tab. Tell the user it is a snapshot because the site can't be embedded, and that they can click "Open in new window" to use the live site.${note}`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       broadcast({ type: 'dock:open', agentId, data: { kind: 'iframe', url: targetUrl, title } });

@@ -5,6 +5,7 @@
 
 import { PM_ONLY_WORK_OPS } from '../../tracker/pm-agent.js';
 import { workOperation } from '../../tools/work-verbs.js';
+import { MAC_KINDS, macKinds } from '../mac/contract.js';
 import { effectsFor } from './registry.js';
 import { CREDENTIAL_NAME } from '../../credentials/secret-values.js';
 import { getSmsReachability, describeSmsRecipients } from '../../services/capability-registry.js';
@@ -51,12 +52,10 @@ export type ToolGate =
   | { readonly kind: 'creator_only'; readonly ref: string; readonly row: string }
   | { readonly kind: 'system_control'; readonly category: string; readonly row: string };
 
-const SYSTEM_CONTROL_CATEGORY: Readonly<Record<string, string>> = {
-  mouse_click: 'mouse',
-  mouse_move: 'mouse',
-  keyboard_type: 'keyboard',
-  screen_screenshot: 'screen',
-  applescript_run: 'applescript',
+/** The Mac tools, each offered to an agent that holds any of its grants; what one call needs is asked when it is made. */
+export const SYSTEM_CONTROL_GRANTS: Readonly<Record<string, readonly string[]>> = {
+  mac_control: MAC_KINDS,
+  applescript_run: ['applescript'],
 };
 
 type FsEffect = 'fs_read' | 'fs_write';
@@ -134,9 +133,8 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
     gates.push(name === 'web_fetch' ? { kind: 'net', effects: net, row: '5' } : { kind: 'net', effects: net, subAgentsOnly: true, row: '14b' });
   }
   // applescript leaves this row to its own kind so the script text is audited.
-  const controlCategory = SYSTEM_CONTROL_CATEGORY[name];
-  if (controlCategory === 'applescript') gates.push({ kind: 'applescript', row: '15' });
-  else if (controlCategory) gates.push({ kind: 'system_control', category: controlCategory, row: '15' });
+  if (name === 'applescript_run') gates.push({ kind: 'applescript', row: '15' });
+  if (name === 'mac_control') for (const category of macKinds(args)) gates.push({ kind: 'system_control', category, row: '15' });
   // A call that names a saved login uses it, so it passes the same credential grant as credential_get.
   const named = new RegExp(CREDENTIAL_NAME.source).exec(JSON.stringify(args ?? {}))?.[1] ?? null;
   if (CREDENTIAL_TOOLS.has(name) || named) {

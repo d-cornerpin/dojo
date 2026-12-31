@@ -1,10 +1,11 @@
 // What the main agent knows about the owner right now and how it can reach him: every door is read from stored
 // facts (config and the database), never from the network; the one calendar read happens in the background and is stored.
+import { isPhoneNumber } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { getChannelCapabilities } from './capability-registry.js';
 import { getPresence } from './presence.js';
 import { addressesMatch, ownerIMessageRecord, ownerIMessageRecords } from './safe-senders.js';
-import { normalisePhone, resolveRecipient } from '../twilio/approved-number.js';
+import { resolveRecipient } from '../twilio/approved-number.js';
 import { getTeamsSafeSenders, getTwilioVoiceSafeCallers, getTwilioSmsSafeSenders, turnSharing } from './channel-safe-senders.js';
 import { ownerMailboxes } from './owner-mailboxes.js';
 import { isOwnerOn } from './owner-on.js';
@@ -48,13 +49,13 @@ type LedgerRow = UnpromptedSend & Parameters<typeof ownerWords>[0] & {
 
 /** His number: the first iMessage address that is a phone, else the starred caller of the voice list. */
 function ownerNumber(): string | null {
-  const phone = ownerIMessageRecords().find((r) => normalisePhone(r.address) !== null);
+  const phone = ownerIMessageRecords().find((r) => isPhoneNumber(r.address));
   const caller = getTwilioVoiceSafeCallers().find((s) => s.is_primary);
   return phone?.address ?? caller?.address ?? null;
 }
 
-/** The starred Teams sender's chat, or null when no sender is starred or none of his rows names a chat. */
-function ownerChat(): string | null {
+/** The starred Teams sender's chat and the agent's account in it, or null when no sender is starred or none of his rows names a chat. */
+function ownerChat(): { id: string; account?: string } | null {
   const sender = getTeamsSafeSenders().find((s) => s.is_primary);
   return sender ? ownerTeamsChat(sender.address) : null;
 }
@@ -63,7 +64,7 @@ function ownerChat(): string | null {
  *  `isOwnerOn` calls his, or his own Teams chat and phone number, found as the doors find them, once per read. */
 export function sendReachedOwner(): (channel: string, recipient: string | null) => boolean {
   const hisNumber = ownerNumber();
-  const hisChat = ownerChat();
+  const hisChat = ownerChat()?.id ?? null;
   return (channel, recipient) => channel === 'dashboard' || channel === 'voice' || (recipient !== null && (isOwnerOn(channel, recipient)
     || (channel === 'teams' && hisChat !== null && addressesMatch(recipient, hisChat))
     || ((channel === 'phone' || channel === 'sms') && hisNumber !== null && addressesMatch(recipient, hisNumber))));
@@ -142,7 +143,7 @@ export function ownerDoors(): Door[] {
     && resolveRecipient(getTwilioSmsSafeSenders(), hisNumber)) {
     doors.push({
       door: 'sms', label: 'Text through the phone service', how: `sms_send to ${hisNumber}`,
-      carries: 'up to 1,600 characters, no files', reachesNow: true, history: '',
+      carries: 'text, no files', reachesNow: true, history: '',
     });
   }
   if (hisNumber !== null && caps.twilio.voiceLive) {
@@ -165,7 +166,7 @@ export function ownerDoors(): Door[] {
   const teamsChat = caps.teams.available ? ownerChat() : null;
   if (teamsChat) {
     doors.push({
-      door: 'teams', label: 'Teams message', how: `teams_send_message to chat ${teamsChat}`,
+      door: 'teams', label: 'Teams message', how: `teams_send_message to chat ${teamsChat.id}${teamsChat.account ? `, account ${teamsChat.account}` : ''}`,
       carries: 'text', reachesNow: true, history: '',
     });
   }
@@ -186,7 +187,7 @@ function fillDoorHistories(doors: Door[]): void {
 }
 
 /** The chat to write him on: his newest direct chat with the main agent on Teams, never a group or a meeting. */
-function ownerTeamsChat(address: string): string | null {
+function ownerTeamsChat(address: string): { id: string; account?: string } | null {
   try {
     const rows = getDb().prepare(
       `SELECT sender_id, inbound_meta FROM messages WHERE agent_id = ? AND channel = 'teams'
@@ -195,8 +196,8 @@ function ownerTeamsChat(address: string): string | null {
     for (const row of rows) {
       if (!row.sender_id || !addressesMatch(row.sender_id, address)) continue;
       try {
-        const meta = JSON.parse(row.inbound_meta ?? '') as { chatId?: unknown };
-        if (typeof meta.chatId === 'string' && meta.chatId) return meta.chatId;
+        const meta = JSON.parse(row.inbound_meta ?? '') as { chatId?: unknown; teamsAccount?: string };
+        if (typeof meta.chatId === 'string' && meta.chatId) return { id: meta.chatId, account: meta.teamsAccount };
       } catch { /* meta unreadable: this row names no chat */ }
     }
   } catch { /* messages unreadable: no chat is known */ }

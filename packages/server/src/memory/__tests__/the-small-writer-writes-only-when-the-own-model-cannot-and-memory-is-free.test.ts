@@ -37,6 +37,7 @@ vi.mock('../../agent/model.js', () => ({
 }));
 
 import { runMigrations } from '../../db/migrations.js';
+import { longTalk } from './helpers/long-talk.js';
 import { checkAndCompact } from '../compaction.js';
 import { generateSummary } from '../summarize.js';
 import { insertMessage } from '../message-store.js';
@@ -106,7 +107,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); mockDb.current?.c
 const ROW = 'Manifest line: crate, bay, weight, seal number, inspector initials, remarks. '.repeat(40);
 function seed(turns = 24): void {
   for (let t = 1; t <= turns; t++) {
-    insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: `[u${t}] Which bay is the next crate for?`, turnNumber: t });
+    insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: longTalk(`[u${t}] Which bay is the next crate for?`), turnNumber: t });
     insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', turnNumber: t, content: `[a${t}] ${ROW}` });
   }
 }

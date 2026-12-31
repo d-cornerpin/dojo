@@ -37,6 +37,7 @@ const PATHS = {
   video: 'M3 7h12v10H3zM15 11l6-3.5v9L15 13',
   mail: 'M3 6h18v12H3zM3 7l9 6.5L21 7',
   phone: 'M6 4h3.5l1.5 4-2 1.5a11 11 0 005.5 5.5L16 13l4 1.5V18a2 2 0 01-2 2A14 14 0 014 6a2 2 0 012-2z',
+  keyboard: 'M3 6h18v12H3zM7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8',
   screen: 'M3 5h18v11H3zM9 20h6M12 16v4',
   history: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2',
   canvas: 'M6 3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6a3 3 0 013-3zM9 3v18',
@@ -49,6 +50,7 @@ const PATHS = {
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   flag: 'M6 21V4m0 1h11l-2.5 4 2.5 4H6',
   repeat: 'M4 11V9.5A3.5 3.5 0 017.5 6H19m-3-3l3 3-3 3M20 13v1.5a3.5 3.5 0 01-3.5 3.5H5m3 3l-3-3 3-3',
+  pointer: 'M3 2l7 18 2.6-7.4L20 10z',
   pin: 'M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6zM12 15v6',
   share: 'M12 15V4M8 7.5L12 3.5l4 4M6 11H5v9h14v-9h-1',
 } as const;

@@ -132,6 +132,14 @@ VOICE="$DEST/platform/voice-helper/build/dojo-voice"
 [[ "$(vtool -show-build "$VOICE" | grep -c 'minos 13\.0$')" == 2 ]] || fail "the voice program is not Apple silicon and Intel for macOS 13. Nothing was shipped."
 ! grep -qaF "$HOME" "$VOICE" || fail "the voice program names a folder of this Mac's user. Nothing was shipped."
 
+bash "$PROJECT_ROOT/screen-helper/build.sh" || fail "The screen helper did not build."
+mkdir -p "$DEST/platform/screen-helper/build"
+SCREEN="$DEST/platform/screen-helper/build/dojo-screen"
+cp "$PROJECT_ROOT/screen-helper/build/dojo-screen" "$SCREEN"
+[[ "$("$SCREEN" --version)" == "dojo-screen 1" ]] || fail "The screen helper does not run."
+[[ "$(vtool -show-build "$SCREEN" | grep -c 'minos 13\.0$')" == 2 ]] || fail "The screen helper requires macOS 13 on both processors."
+! grep -qaF "$HOME" "$SCREEN" || fail "Local path in the screen helper."
+
 # Watchdog (SIBLING copy, install.sh uses this on a fresh install)
 mkdir -p "$DEST/watchdog"
 cp -r "$PROJECT_ROOT/watchdog/dist" "$DEST/watchdog/"

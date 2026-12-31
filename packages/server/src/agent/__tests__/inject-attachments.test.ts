@@ -75,7 +75,7 @@ type Block = { type: string; text?: string; source?: { data: string } };
 type Msg = { role: string; content: string | Block[] };
 async function view(): Promise<Msg[]> {
   const { messages } = await assembleContext(AGENT, 'm');
-  injectAttachmentBlocks(messages, AGENT);
+  await injectAttachmentBlocks(messages, AGENT);
   return messages as unknown as Msg[];
 }
 const filesIn = (m: Msg): string[] => (typeof m.content === 'string' ? [] : m.content)

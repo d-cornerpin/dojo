@@ -25,6 +25,7 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 function seedPausedAgent(): void {
   mockDb.current!.prepare("INSERT INTO agents (id, name, status, config) VALUES ('p1', 'paused one', 'paused', '{}')").run();
+  mockDb.current!.prepare("INSERT INTO error_loop_state (agent_id, kind, at_ms) VALUES ('p1', 'paused', 1)").run();
 }
 
 describe('a failing check does not sink the Healer report', () => {

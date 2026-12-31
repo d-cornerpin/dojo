@@ -4,15 +4,18 @@ import { formatRelative } from '../lib/dates';
 import { useToast } from '../hooks/useToast';
 import { requestRaw } from '../lib/api';
 import { downloadFilename, saveBlobAs } from '../lib/save-file';
-import { Button, Icon, Switch } from './ui';
+import { Button, Icon, Note, Switch } from './ui';
 
-interface TechniqueData {
+/** A saved technique as the list and its page read it. */
+export interface TechniqueData {
   id: string;
   name: string;
   description: string | null;
   state: string;
   tags: string[];
   authorAgentName: string | null;
+  /** The nightly batch the Dojo drafted it from. */
+  learnedFrom?: string | null;
   enabled: boolean;
   usageCount: number;
   lastUsedAt: string | null;
@@ -29,9 +32,15 @@ export const stateBadge: Record<string, { cls: string; label: string }> = {
   draft: { cls: 'badge--warn', label: 'Draft' },
   review: { cls: '', label: 'Review' },
   disabled: { cls: '', label: 'Disabled' },
-  archived: { cls: '', label: 'Archived' },
+  archived: { cls: '', label: 'Put away' },
   needs_setup: { cls: 'badge--warn', label: 'Needs setup' },
 };
+
+/** Drafted by the Dojo from past work and not yet judged by the owner. */
+export const needsReview = (t: { state: string; learnedFrom?: string | null }) => !!t.learnedFrom && (t.state === 'draft' || t.state === 'review');
+
+export const badgeOf = (t: { state: string; learnedFrom?: string | null }) =>
+  needsReview(t) ? { cls: 'badge--warn', label: 'Needs review' } : stateBadge[t.state] ?? stateBadge.draft;
 
 const listed = (paths: string[]) => paths.slice(0, 5).join(', ') + (paths.length > 5 ? ` and ${paths.length - 5} more` : '');
 
@@ -74,14 +83,17 @@ async function exportTechniqueToBrowser(id: string): Promise<{ missingFiles: str
 
 export const TechniqueCard = ({
   technique,
+  attention,
   onChange,
 }: {
   technique: TechniqueData;
+  /** Why the owner may want to look at it again. */
+  attention?: string;
   onChange?: (id: string, patch: { enabled?: boolean; pinned?: boolean }) => void;
 }) => {
   const navigate = useNavigate();
   const toast = useToast();
-  const badge = stateBadge[technique.state] ?? stateBadge.draft;
+  const badge = badgeOf(technique);
   const [sharing, setSharing] = useState(false);
 
   const handleShare = async (e: React.MouseEvent) => {
@@ -119,9 +131,11 @@ export const TechniqueCard = ({
       </div>
 
       <div className="t-desc break-words">{technique.description ?? 'No description'}</div>
+      {attention && <Note kind="warn">{attention}</Note>}
 
       <div className="flex flex-wrap gap-1.5">
         <span className={`badge ${badge.cls}`}>{badge.label}</span>
+        {technique.learnedFrom && <span className="badge">Learned</span>}
         {technique.importedFrom && <span className="badge">Imported</span>}
         {technique.tags.slice(0, 4).map((tag) => (
           <span key={tag} className="badge badge--own">{tag}</span>

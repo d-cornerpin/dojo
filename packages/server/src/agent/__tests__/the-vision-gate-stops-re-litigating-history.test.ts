@@ -46,6 +46,7 @@ vi.mock('../../db/connection.js', async () => {
 vi.mock('../../gateway/ws.js', () => ({ broadcast: (e: unknown) => broadcastSpy(e) }));
 vi.mock('../../services/capabilities.js', () => ({
   getModelCapabilities: (m: string) => capabilitiesMock(m),
+  lacksCapability: (m: string, cap: string) => { const caps: string[] = capabilitiesMock(m); return caps.length > 0 && !caps.includes(cap); },
 }));
 vi.mock('../../services/vision-model.js', () => ({
   getFallbackVisionModel: () => ({

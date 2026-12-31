@@ -42,7 +42,7 @@ vi.mock('../hooks/useToast', async () => {
 import * as api from '../lib/api';
 import { AuthProvider } from '../hooks/useAuth';
 import { Tracker } from '../pages/Tracker';
-import { pickProject } from './helpers/tracker';
+import { pickProject, projectPicker } from './helpers/tracker';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
@@ -149,7 +149,7 @@ describe('Dialog', () => {
 describe('the Tracker create-project window', () => {
   it('Escape closes it', async () => {
     render(shell(<Tracker />));
-    await screen.findByText('Tracker');
+    await waitFor(() => expect(projectPicker()).toBeTruthy());
     pickProject('New project');
     await screen.findByRole('heading', { name: 'New project' });
 

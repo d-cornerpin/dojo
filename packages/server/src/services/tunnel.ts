@@ -484,7 +484,9 @@ function startNamedTunnel(): { ok: boolean; error?: string } {
   logger.info('Starting named tunnel');
 
   try {
-    const proc = spawn('cloudflared', ['tunnel', 'run', '--token', token], {
+    // The token goes by environment: a command line is readable by every user of the Mac.
+    const proc = spawn('cloudflared', ['tunnel', 'run'], {
+      env: { ...process.env, TUNNEL_TOKEN: token },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: false,
     });
@@ -557,8 +559,8 @@ export function stopTunnel(): void {
       proc.once('exit', () => clearTimeout(t));
     } catch { /* ignore */ }
     tunnelProcess = null;
+    removeTunnelPidfile();   // with no child of ours, the record of a left-over one stays for the next start
   }
-  removeTunnelPidfile();
   tunnelStatus = 'inactive';
   tunnelUrl = null;
   tunnelError = null;

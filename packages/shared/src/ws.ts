@@ -70,8 +70,8 @@ export interface ChatToolResultEvent {
 }
 
 /** The persisted row behind a `chat:message`, attached at the broadcast seam (`gateway/ws.ts`) by
- *  looking the emission up by its own id. Optional in the type because the seam fills it after the call
- *  sites build the event; absent means no persisted row (a defect). */
+ *  looking the emission up by its own id, for the server's own readers: it is not sent to the dashboard.
+ *  Absent after the seam means no persisted row (a defect). */
 export interface BroadcastRow {
   /** The insertion key (`messages.seq`), strictly monotonic; live and reloaded rows order by it. */
   seq: number;
@@ -114,6 +114,13 @@ export interface ChatWorkingNoteEvent {
    *  id. Absent or false: a NEW working-note row was written. A client must not fabricate a system row
    *  on the true shape. */
   reclassified?: boolean;
+}
+
+/** The running turn took up these messages of a person: they can no longer be taken back. */
+export interface ChatTakenUpEvent {
+  type: 'chat:taken_up';
+  agentId: string;
+  messageIds: string[];
 }
 
 export interface ChatSourceUpdatedEvent {
@@ -241,9 +248,6 @@ export interface ResourceWarningEvent {
   type: 'resource:warning';
   data: {
     type: string;
-    freeMb: number;
-    totalMb: number;
-    threshold: number;
   };
 }
 
@@ -307,7 +311,7 @@ export interface HealerProposalEvent {
     title?: string;
     severity?: string;
     // Every resolution site broadcasts its status so a live surface can drop a stale pending card.
-    status?: 'applied' | 'approved' | 'denied' | 'auto_resolved';
+    status?: 'applied' | 'approved' | 'denied' | 'auto_resolved' | 'expired';
     // Stamped by the engine so a later surface can decide from the live frame whether this proposal is
     // urgent and which lane it belongs to.
     urgency?: 'routine' | 'urgent';
@@ -349,6 +353,7 @@ export type WsEvent =
   | ChatRetractEvent
   | ChatWorkingNoteEvent
   | ChatSourceUpdatedEvent
+  | ChatTakenUpEvent
   | InterAgentMessageEvent
   | ChatToolCallEvent
   | ChatToolResultEvent
@@ -371,13 +376,7 @@ export type WsEvent =
   | MigrationChecksEvent
   | VoiceModelDownloadEvent
   | VoiceModelInstallErrorEvent
-  | VoiceSttPartialEvent
-  | VoiceSttFinalEvent
-  | VoiceTtsStartEvent
-  | VoiceTtsEndEvent
-  | VoiceStateEvent
-  | VoiceWakeDetectedEvent
-  | VoiceSleepDetectedEvent
+  | ScreenWorkEvent
   | DockOpenEvent
   | DockCollapseEvent
   | CanvasUpdatedEvent
@@ -405,6 +404,15 @@ export interface DockCollapseEvent {
   type: 'dock:collapse';
   /** Which agent's canvas slot (canvas is per-agent); mirrored only when it is the viewed agent. */
   agentId: string;
+}
+
+/** One Mac across all chats. Screen content stays on the existing viewer connection. */
+export interface ScreenWorkEvent {
+  type: 'screen:work';
+  agentId: string;
+  agentName: string;
+  runId: string;
+  active: boolean;
 }
 
 export interface DockOpenEvent {
@@ -522,52 +530,6 @@ export interface VoiceModelInstallErrorEvent {
     modelId: string;
     error: string;
   };
-}
-
-export interface VoiceSttPartialEvent {
-  type: 'voice:stt_partial';
-  agentId: string;
-  text: string;
-}
-
-export interface VoiceSttFinalEvent {
-  type: 'voice:stt_final';
-  agentId: string;
-  text: string;
-  durationMs: number;
-}
-
-export interface VoiceTtsStartEvent {
-  type: 'voice:tts_start';
-  agentId: string;
-  messageId: string;
-}
-
-export interface VoiceTtsEndEvent {
-  type: 'voice:tts_end';
-  agentId: string;
-  messageId: string;
-}
-
-export interface VoiceStateEvent {
-  type: 'voice:state';
-  agentId: string;
-  state: 'idle' | 'listening' | 'capturing' | 'transcribing' | 'waiting' | 'speaking' | 'error' | 'passive';
-  detail?: string;
-}
-
-export interface VoiceWakeDetectedEvent {
-  type: 'voice:wake_detected';
-  agentId: string;
-  phrase: string;
-  /** Text that came AFTER the wake phrase in the same utterance, if any. */
-  remainder: string | null;
-}
-
-export interface VoiceSleepDetectedEvent {
-  type: 'voice:sleep_detected';
-  agentId: string;
-  phrase: string;
 }
 
 // Integration events: `slot` is a plain string ('agent' | 'user' today) so new accounts keep the wire shape.

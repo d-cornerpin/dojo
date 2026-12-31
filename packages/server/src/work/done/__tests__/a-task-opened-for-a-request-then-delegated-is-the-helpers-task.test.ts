@@ -93,7 +93,7 @@ describe('a task opened for a request, then delegated, is the helper\'s task', (
       expect(closes(), 'the request closes once, on the answer').toEqual([{ to: 'done' }]);
       const report = await review(PM);
       expect(report).toContain(`[${job.id}]`);
-      expect(report).toMatch(/The request this was opened for: answered to the owner at/);
+      expect(report).toMatch(/Request receipt: message to the owner at/);
     });
   }
 

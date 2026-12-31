@@ -12,11 +12,9 @@ import { currentTurnNumber, type TurnExitReason } from '../agent/v2/turn-record.
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { roleModelId } from '../agent/model-switch.js';
-import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { ownModel } from '../memory/writer.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
@@ -24,9 +22,8 @@ import { compileDiagnosticReport } from './diagnostic.js';
 import type { DiagnosticItem } from './item-cap.js';
 import { runAutoFixes } from './auto-fix.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
-import { getAgentRuntime } from '../agent/runtime.js';
+import { wakeWithReport } from '../agent/wake-with-report.js';
 import { SEND_TO_PEOPLE } from '../agent/sensei-policy.js';
-import type { Message } from '@dojo/shared';
 import {
   getPrimaryAgentId,
   getHealerAgentId,
@@ -54,9 +51,10 @@ const HEALER_PROCESSING_GROWTH_FACTOR = 1.3;   // Healer makes fewer tool calls 
 const HEALER_BATCH_BUDGET_CAP_RATIO = 0.35;    // hard ceiling: 35% of context for diagnostic payload
 const HEALER_FALLBACK_CONTEXT_WINDOW = 200_000; // sane default if we can't look up the model's window
 
-// Stale-proposal sweep: a pending proposal is auto-resolved by issue-matching only with usable provenance (an
-// agent scope and/or a diagnostic code) AND the current run showing the issue gone. Provenance-less proposals
-// are never issue-matched (they would vanish on a false match), so only this generous age cap closes them.
+// Stale-proposal sweep: a pending proposal past its age cap is closed as expired. One is auto-resolved by
+// issue-matching only with usable provenance (an agent scope and/or a diagnostic code) AND the current run showing
+// the issue gone. Provenance-less proposals are never issue-matched (they would vanish on a false match), so only
+// this generous age cap closes them.
 const PROPOSAL_EXPIRY_DAYS = 14;               // age cap: close pending proposals older than this
 const PROPOSAL_EXPIRY_NOTE = `No decision after ${PROPOSAL_EXPIRY_DAYS} days, expired unapproved and closed by sweep.`;
 const PROPOSAL_CLEARED_NOTE = 'Issue no longer detected in diagnostic, closed by sweep.';
@@ -410,12 +408,12 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
           if (typeof p.age_days === 'number' && p.age_days >= PROPOSAL_EXPIRY_DAYS) {
             const changed = db.prepare(
               `UPDATE healer_proposals
-               SET status = 'auto_resolved', resolved_at = datetime('now'), result_summary = ?
+               SET status = 'expired', resolved_at = datetime('now'), result_summary = ?
                WHERE id = ? AND status = 'pending'`,
             ).run(HELD_CONSENT_EXPIRY_NOTE, p.id).changes;
             if (changed > 0) {
               expiredCount++;
-              try { broadcast({ type: 'healer:proposal', data: { id: p.id, status: 'auto_resolved' } }); } catch { /* */ }
+              try { broadcast({ type: 'healer:proposal', data: { id: p.id, status: 'expired' } }); } catch { /* */ }
             }
           }
           continue;
@@ -425,7 +423,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
         if (typeof p.age_days === 'number' && p.age_days >= PROPOSAL_EXPIRY_DAYS) {
           const changed = db.prepare(
             `UPDATE healer_proposals
-             SET status = 'auto_resolved', resolved_at = datetime('now'), result_summary = ?
+             SET status = 'expired', resolved_at = datetime('now'), result_summary = ?
              WHERE id = ? AND status = 'pending'`,
           ).run(PROPOSAL_EXPIRY_NOTE, p.id).changes;
           if (changed > 0) expiredCount++;
@@ -534,28 +532,8 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
           });
         }
 
-        // Inject the cycle message and wake the permanent Healer
-        const msgId = uuidv4();
-        insertMessageIfAbsent({ id: msgId, agentId: healerId, role: 'user', content: cycleMessage, originIntent: 'healing_cycle' });
-
-        broadcast({
-          type: 'chat:message',
-          agentId: healerId,
-          message: {
-            id: msgId,
-            agentId: healerId,
-            role: 'user' as Message['role'],
-            content: cycleMessage,
-            tokenCount: null,
-            modelId: null,
-            cost: null,
-            latencyMs: null,
-            createdAt: new Date().toISOString(),
-          },
-        });
-
         const turnBefore = currentTurnNumber(healerId);
-        getAgentRuntime().handleMessage(healerId, cycleMessage).then((outcome) => {
+        wakeWithReport(healerId, cycleMessage, 'healing_cycle').then((outcome) => {
           // A wake that has not run the report is as if not made: the next cycle wakes for the same items.
           if (outcome !== 'ran' || wakeFailed(healerId, turnBefore)) wokenFor = new Set();
           else countApprovalTries(approved);

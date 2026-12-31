@@ -3,7 +3,7 @@
 // agent's folder under `<n>_<name>` with the "a taken name takes the next number" guard, exactly like a
 // dashboard upload: two starts of one name in the same frozen millisecond cannot share one,
 // and an agent-to-agent copy is no longer named `a2a_...` beside the store's rule.
-// Driven through the real doors: the upload router's `/start`, `/chunk` and `/finish` routes, and
+// Driven through the real doors: the upload router's `/start` and `/chunk` routes, and
 // `deliverA2AMessage` with a real file on disk, read off the stored `attachments` column.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -171,22 +171,13 @@ describe('a big upload and an agent\'s file are named by the one writer', () => 
       const secondId = await start();
       expect(firstId).not.toBe(secondId);
 
-      const put = async (uploadId: string, bytes: string): Promise<void> => {
-        const form = new FormData();
-        form.append('chunk', new File([bytes], 'chunk'));
-        const res = await app.request(`/api/upload/chunk/agent-big/${uploadId}/0`, { method: 'POST', body: form });
-        expect(res.status).toBe(200);
-      };
-      await put(firstId, 'first');
-      await put(secondId, 'other');
-
-      const finish = async (uploadId: string): Promise<string> => {
-        const res = await app.request(`/api/upload/finish/agent-big/${uploadId}`, { method: 'POST' });
+      const put = async (uploadId: string, bytes: string): Promise<string> => {
+        const res = await app.request(`/api/upload/chunk/agent-big/${uploadId}/0`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes });
         expect(res.status).toBe(200);
         return ((await res.json()) as { data: StoredAttachment }).data.path;
       };
-      const first = await finish(firstId);
-      const second = await finish(secondId);
+      const first = await put(firstId, 'first');
+      const second = await put(secondId, 'other');
 
       expect(first).not.toBe(second);
       expect(path.basename(first)).toMatch(/^\d+_movie\.bin$/);
@@ -197,6 +188,29 @@ describe('a big upload and an agent\'s file are named by the one writer', () => 
     }
   });
 
+  it('rolls back a streamed piece that overshoots or disconnects', async () => {
+    const start = await app.request('/api/upload/start/agent-big', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 'piece.bin', size: 4 }),
+    });
+    const { uploadId } = (await start.json()).data;
+    const put = (index: number, chunks: string[]) => app.request(`/api/upload/chunk/agent-big/${uploadId}/${index}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
+      body: new ReadableStream({ pull(c) {
+        const next = chunks.shift();
+        if (next === '!') throw Error('disconnect');
+        if (next) c.enqueue(Buffer.from(next)); else c.close();
+      } }, { highWaterMark: 0 }), duplex: 'half',
+    } as RequestInit);
+    try {
+      expect((await put(0, ['ab'])).status).toBe(200);
+      expect((await put(1, ['x', 'yz'])).status).toBe(400);
+      expect((await put(1, ['x', '!'])).status).toBe(500);
+      const done = await put(1, ['c', 'd']);
+      expect(fs.readFileSync((await done.json()).data.path, 'utf8')).toBe('abcd');
+    } finally { fs.rmSync(path.join(UPLOAD_DIR, 'agent-big'), { recursive: true, force: true }); }
+  });
+
   it('a chunk that arrives twice at once is written once', async () => {
     const start = await app.request('/api/upload/start/agent-big', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -204,15 +218,12 @@ describe('a big upload and an agent\'s file are named by the one writer', () => 
     });
     const { uploadId } = ((await start.json()) as { data: { uploadId: string } }).data;
     const put = (index: number, bytes: string) => {
-      const form = new FormData();
-      form.append('chunk', new File([bytes], 'chunk'));
-      return app.request(`/api/upload/chunk/agent-big/${uploadId}/${index}`, { method: 'POST', body: form });
+      return app.request(`/api/upload/chunk/agent-big/${uploadId}/${index}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes });
     };
     try {
       const twice = await Promise.all([put(0, 'ab'), put(0, 'ab')]);
       expect(twice.map((r) => r.status).sort()).toEqual([200, 409]);
-      expect((await put(1, 'cd')).status).toBe(200);
-      const res = await app.request(`/api/upload/finish/agent-big/${uploadId}`, { method: 'POST' });
+      const res = await put(1, 'cd');
       expect(fs.readFileSync(((await res.json()) as { data: StoredAttachment }).data.path, 'utf8')).toBe('abcd');
     } finally {
       fs.rmSync(path.join(UPLOAD_DIR, 'agent-big'), { recursive: true, force: true });

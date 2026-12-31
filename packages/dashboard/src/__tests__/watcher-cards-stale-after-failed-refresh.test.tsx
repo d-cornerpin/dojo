@@ -46,7 +46,7 @@ describe('watcher cards after a failed refresh', () => {
 
     getWatchers().mockResolvedValueOnce({ ok: false, error: 'down' });
     await step(30_000);
-    const notice = screen.getByText(/Could not refresh watcher status/);
+    const notice = await screen.findByText(/Could not refresh watcher status/);
     expect(notice.textContent).toContain('(showing the last answer from');
     expect(notice.textContent).toContain(': down');
     expect(screen.getByText('Gmail'), 'the failed refresh blanked the cards').toBeTruthy();

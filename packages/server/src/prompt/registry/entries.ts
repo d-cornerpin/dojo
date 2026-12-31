@@ -33,6 +33,7 @@ import {
   renderPhoneConduct,
   renderVoiceConduct,
 } from '../assembler.js';
+import { getFilteredTools } from '../../agent/tools/surface.js';
 import { assembleGroupContext, renderPeerStatusLine } from '../../agent/groups.js';
 import { generateTechniqueIndex, generateDraftTechniqueContext } from '../../techniques/index-builder.js';
 import { detectContextGap } from '../../agent/v2/classifiers/context-gap.js';
@@ -87,6 +88,7 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
     target: 'system',
     slot: SystemSlot.TechniquesIndex,
     reason: 'The published techniques this agent is granted, so it can find and use a matching procedure; the live user message outranks a technique.',
+    when: (ctx) => getFilteredTools(ctx.agentId).some((t) => t.name === 'technique_read'),
     render: (ctx) => generateTechniqueIndex(ctx.agentId),
   },
   {
@@ -320,21 +322,10 @@ const MESSAGE_ENTRIES: MessageInjection[] = [
     target: 'messages',
     slot: MessageSlot.TechniqueStrong,
     reason:
-      'Strong-match technique procedure injected as its OWN engine-marked message ' +
-      'adjacent to the ask, at technique-notes precedence, the live user ' +
-      'message outranks it. Content (matcher + body) is computed by the loop; the ' +
-      'entry renders + injects it.',
+      'The saved techniques close to the request, one with its steps when it clearly fits, as an engine-marked ' +
+      'message of its own beside the ask, after the cached part because it changes with each request. The live user ' +
+      'message outranks it. The loop computes the content; the entry renders and injects it.',
     render: (ctx) => (ctx.techniqueStrong ? { role: 'user', content: ctx.techniqueStrong } : null),
-  },
-  {
-    id: 'msg.technique-weak',
-    target: 'messages',
-    slot: MessageSlot.TechniqueWeak,
-    reason: 'The "may be relevant" note naming every matched technique whose steps are not shown, after the tail because its wording changes with each user message. The loop matcher computes it; the entry renders it.',
-    render: (ctx) => {
-      const h = ctx.techniqueWeakHint?.trimStart();
-      return h ? { role: 'user', content: h } : null;
-    },
   },
   {
     id: 'msg.turn-context',

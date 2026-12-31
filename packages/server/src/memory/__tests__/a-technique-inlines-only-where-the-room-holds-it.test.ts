@@ -29,13 +29,13 @@ vi.mock('../embeddings.js', () => ({
   queueEmbedding: () => { /* not exercised */ },
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => { /* not exercised */ } }));
-vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000 }));
+vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000, getAgentAlwaysLoadedTools: () => [] }));
 /** The matcher's semantic score is the one thing faked: it names the fixture technique a STRONG
  *  match. Everything after it — the grant filter, the file read, the frame — is the real door. */
 vi.mock('../../agent/v2/classifiers/technique.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../agent/v2/classifiers/technique.js')>()),
   semanticTechniqueMatches: async (_q: string, techniques: Array<{ id: string; name: string }>) =>
-    techniques.map((technique) => ({ technique, score: 0.95 })),
+    techniques.map((technique) => ({ technique, score: technique.id === 'tech-ledger' ? 0.95 : 0.5 })),
 }));
 
 import { runMigrations } from '../../db/migrations.js';
@@ -151,9 +151,13 @@ import { techniqueRoomTokens } from '../technique-room.js';
 type Msg = { role: 'user' | 'assistant'; content: string | unknown[] };
 
 /** The array the provider boundary measures, plus the room the injector is handed. */
-async function wholeArray(window: number, techniqueChars: number): Promise<{ whole: Msg[]; budget: number; inlined: boolean; pointed: boolean }> {
+async function wholeArray(window: number, techniqueChars: number, others = 0): Promise<{ whole: Msg[]; budget: number; inlined: boolean; pointed: boolean }> {
   seed(window);
   publishTechnique(techniqueChars);
+  for (let i = 0; i < others; i++) {
+    db().prepare("INSERT INTO techniques (id, name, description, state, directory_path, enabled) VALUES (?, ?, ?, 'published', ?, 1)")
+      .run(`other-${i}`, `Other bay count ${i}`, 'Counts the crates of a bay and compares them with the sheet. '.repeat(8), techDir);
+  }
   condensedTasks();
   for (let i = 0; i < 3; i++) exchange();
   const ctx = await assembleContext(AGENT, MODEL);
@@ -174,7 +178,7 @@ async function wholeArray(window: number, techniqueChars: number): Promise<{ who
   return {
     whole, budget: policy.assemblyBudgetTokens - estimateTokens(ctx.systemPrompt),
     inlined: text.includes('--- TECHNIQUE: Ledger reconciliation ---'),
-    pointed: text.includes("use_technique('tech-ledger')"),
+    pointed: text.includes('technique_read(name="tech-ledger")'),
   };
 }
 
@@ -195,6 +199,12 @@ describe('a strong technique is inlined only where the room holds it', () => {
   it('a small technique still inlines on a 12K window (the room, not the window, decides)', async () => {
     const r = await wholeArray(12_000, 500);
     expect(r.inlined).toBe(true);
+    expect(assemblyTokens(r.whole as never)).toBeLessThanOrEqual(r.budget);
+  });
+
+  it.each([[0, 'a short list'], [200, 'too many to list']])('the techniques named beside it are within the budget too, on a 16K window (%i more: %s)', async (more) => {
+    const r = await wholeArray(16_000, 500, 4 + more);
+    expect(JSON.stringify(r.whole)).toContain('- **Other bay count');
     expect(assemblyTokens(r.whole as never)).toBeLessThanOrEqual(r.budget);
   });
 });

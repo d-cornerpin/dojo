@@ -6,28 +6,25 @@ import { setConfigValue } from '../config/config-value.js';
 import { roleModelId } from '../agent/model-switch.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { getAgentRuntime } from '../agent/runtime.js';
 import { activeRuns } from '../agent/shared-state.js';
-import { rehomeUnclaimedEngineEvents } from '../agent/v2/counterparty.js';
 import {
   getPrimaryAgentId,
   getDreamerAgentId,
   isSetupCompleted,
 } from '../config/platform.js';
-import { settingsPath, type Message } from '@dojo/shared';
-import { insertMessageIfAbsent } from '../memory/message-store.js';
-import { v4 as uuidv4 } from 'uuid';
+import { settingsPath } from '@dojo/shared';
+import { wakeWithReport } from '../agent/wake-with-report.js';
 import { ensureDreamerAgentRunning } from './dreamer-agent.js';
 import { getVaultStats } from './store.js';
 import { runEngineMaintenance } from './memory-fading.js';
 import { createDreamReport, getLatestDreamReport } from './dream-reports.js';
 import {
   getConversation,
-  getUnprocessedConversations,
   incrementArchiveAttempt,
   markArchivePoisoned,
   takeWithdrawnArchives,
   getUnprocessedConversationById,
+  openUnprocessed,
   type VaultConversation,
 } from './archive-store.js';
 import { classifyTrivial, batchBudgetTokens, batchArchives, buildDreamerCycleMessage, type DreamBatch } from './dream-batches.js';
@@ -93,43 +90,17 @@ function wakeupDreamer(cycleMessage: string): void {
   db.prepare("UPDATE agents SET session_started_at = ?, updated_at = ?, config = json_remove(COALESCE(config, '{}'), '$.scratchpad') WHERE id = ?")
     .run(boundary, boundary, dreamerId);
 
-  // Like the other reset paths, carry any fired-but-undelivered engine event across the boundary (a no-op
-  // for the Dreamer, kept so every reset site is consistent).
-  rehomeUnclaimedEngineEvents(dreamerId, boundary);
-
   // Forget the per-session scratch (fire-and-forget, best effort; this function is sync). A no-op for a
   // service agent, called so the five doors give one answer (see `agent/session-forget.ts`).
   void import('../agent/session-forget.js').then(({ forgetSessionScratch }) => forgetSessionScratch(dreamerId));
 
   logger.debug('Dreamer session reset for fresh context', { dreamerId });
 
-  const msgId = uuidv4();
-  // A work order on the owner lane, stamped as the engine's words: an events-lane row would reach the Dreamer
-  // only as a gist, and its batch must be read whole.
-  insertMessageIfAbsent({ id: msgId, agentId: dreamerId, role: 'user', content: cycleMessage, originIntent: 'dream_cycle' });
-
-  broadcast({
-    type: 'chat:message',
-    agentId: dreamerId,
-    message: {
-      id: msgId,
-      agentId: dreamerId,
-      role: 'user' as Message['role'],
-      content: cycleMessage,
-      tokenCount: null,
-      modelId: null,
-      cost: null,
-      latencyMs: null,
-      createdAt: new Date().toISOString(),
-    },
-  });
-
   // Single wake choke point: record when a batch was last handed to the Dreamer (see
   // DREAMER_CONTINUATION_QUIET_MS).
   lastDreamerWakeMs = Date.now();
 
-  const runtime = getAgentRuntime();
-  runtime.handleMessage(dreamerId, cycleMessage).catch(err => {
+  wakeWithReport(dreamerId, cycleMessage, 'dream_cycle').catch(err => {
     logger.error('Dreamer cycle failed', {
       error: err instanceof Error ? err.message : String(err),
     }, dreamerId);
@@ -176,26 +147,26 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null; re
   const maintenance = runEngineMaintenance();
   logger.info('Engine maintenance complete', maintenance);
 
-  const allUnprocessed = getUnprocessedConversations();
-  if (allUnprocessed.length === 0) {
+  const { markConversationProcessed, getUnprocessedConversationMeta } = await import('./archive-store.js');
+  const queued = getUnprocessedConversationMeta().map((m) => m.id);
+  if (queued.length === 0) {
     logger.info('No unprocessed conversation archives, skipping Dreamer spawn');
     broadcast({ type: 'dream:complete', data: { skipped: true, reason: 'no_archives', ...maintenance } });
     return { dreamerId: null, reason: 'no_archives' };
   }
 
   // Engine-side triage: auto-skip archives not worth a model token (tiny conversations, platform-noise-only).
-  const { markConversationProcessed } = await import('./archive-store.js');
-  const unprocessed: VaultConversation[] = [];
+  const unprocessed: string[] = [];
   let autoSkipped = 0;
   beginFillerPass();
-  for (const conv of allUnprocessed) {
+  for (const conv of openUnprocessed(queued)) {
     const reason = classifyTrivial(conv);
     if (reason) {
       markConversationProcessed(conv.id);
       autoSkipped++;
       logger.debug('Auto-skipped trivial archive', { archiveId: conv.id, reason });
     } else {
-      unprocessed.push(conv);
+      unprocessed.push(conv.id);
     }
   }
   await settleFiller(getDreamerAgentId());
@@ -212,7 +183,9 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null; re
   const modelRow = db.prepare('SELECT context_window FROM models WHERE id = ?').get(modelId) as { context_window: number } | undefined;
   const contextWindow = modelRow?.context_window ?? 32000; // conservative default
 
-  const batches = batchArchives(asTheyStand(unprocessed), contextWindow);
+  // One discarded or cut during the wait above is read as it is now, or left out.
+  dropWithdrawnBatches();
+  const batches = batchArchives(openUnprocessed(unprocessed), contextWindow);
   // After the archives. The lessons are owed until the Dreamer completes their batch, so the window holds till then.
   let lessonsOwed = true;
   try {
@@ -264,14 +237,14 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null; re
     lessonsOwed,
     archivesProcessedThisCycle: 0,
     autoSkippedThisCycle: autoSkipped,
-    totalArchivesAtStart: allUnprocessed.length,
+    totalArchivesAtStart: queued.length,
     maintenanceAtStart: maintenance,
     vaultStatsBefore: stats,
   });
 
   assignBatch(dreamerId, firstBatch);
 
-  const cycleMessage = buildDreamerCycleMessage(firstBatch.text, 0, batches.length, stats, unprocessed);
+  const cycleMessage = buildDreamerCycleMessage(firstBatch.text, 0, batches.length, stats, unprocessed.length);
 
   // A nightly cycle is committing to a drain: open the cycle-in-flight marker (cleared at finalize).
   // Setting it here, reached only via runDreamingCycle, also heals a marker leaked by a crashed finalize.
@@ -305,16 +278,9 @@ function dropLaterParts(state: PendingBatchState, ids: readonly string[]): void 
 }
 
 // Takes the archives discarded or cut since last asked and drops the queued batches made from them.
-function dropWithdrawnBatches(): string[] {
+function dropWithdrawnBatches(): void {
   const ids = takeWithdrawnArchives();
   for (const state of pendingBatches.values()) dropLaterParts(state, ids);
-  return ids;
-}
-
-// Copies read before a wait, as they are now: one discarded or cut meanwhile is read again, or left out.
-function asTheyStand(read: VaultConversation[]): VaultConversation[] {
-  const withdrawn = dropWithdrawnBatches();
-  return read.flatMap((c) => (withdrawn.includes(c.id) ? getUnprocessedConversationById(c.id) ?? [] : [c]));
 }
 
 interface PendingBatchState {
@@ -462,7 +428,7 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
 
   // Only the first batch (with the rest of its archive's parts) is used per call, so never load the whole
   // queue's message blobs: that freezes the event loop. Walk the metadata ASC and load content per row,
-  // collecting non-trivial rows until their raw token_count passes 2x the context window (a guaranteed
+  // collecting non-trivial ids until their raw token_count passes 2x the context window (a guaranteed
   // superset of batches[0]); batch composition is unchanged.
   const { markConversationProcessed, getUnprocessedConversationMeta } = await import('./archive-store.js');
   const queueMeta = getUnprocessedConversationMeta();
@@ -479,7 +445,7 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
 
   // Bounded per-row load: trivial rows are marked processed; non-trivial rows are collected up to the
   // superset bound.
-  const remaining: VaultConversation[] = [];
+  const remaining: string[] = [];
   let subsetTokens = 0;
   beginFillerPass();
   for (const meta of queueMeta) {
@@ -492,13 +458,14 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
       logger.debug('Auto-skipped trivial archive during continuation', { archiveId: conv.id, reason });
       continue;
     }
-    remaining.push(conv);
+    remaining.push(conv.id);
     subsetTokens += Math.max(1, meta.tokenCount);
   }
   await settleFiller(getDreamerAgentId());
   if (remaining.length === 0) return false;
 
-  const batches = batchArchives(asTheyStand(remaining), contextWindow);
+  dropWithdrawnBatches();
+  const batches = batchArchives(openUnprocessed(remaining), contextWindow);
   // Every part of a split archive is queued: only its last part marks it processed.
   const run = batches.slice(0, batches.findIndex((b) => !b.partial) + 1);
   const batch = run[0];
@@ -537,7 +504,7 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
 
   // batchIndex 0 / totalBatches 1 keeps the "batch X of N" note off (N is not known statelessly).
   const cycleMessage = buildDreamerCycleMessage(
-    batch.text, 0, 1, stats, [],
+    batch.text, 0, 1, stats, 0,
   );
   wakeupDreamer(cycleMessage);
   logger.info('Dreamer woken for next batch (stateless DB continuation)', {
@@ -577,7 +544,7 @@ export async function spawnNextDreamerBatch(primaryId: string): Promise<void> {
         nextIndex,
         state.batches.length,
         state.stats,
-        [],
+        0,
       );
 
       wakeupDreamer(nextCycleMessage);
@@ -822,7 +789,7 @@ export async function recoverDreamerFromContextOverflow(
     state.currentIndex,
     state.batches.length,
     state.stats,
-    [],
+    0,
   );
 
   const noticedMessage = `[RECOVERY: The previous batch overflowed the model context. It was split into smaller pieces. Process this piece, then call complete_task to receive the next.]\n\n${recoveryMessage}`;
@@ -887,9 +854,8 @@ export async function runDreamerContinuationSweep(): Promise<void> {
     const { getUnprocessedConversationMeta } = await import('./archive-store.js');
     const remainingMeta = getUnprocessedConversationMeta();
     let nonTrivialFound = false;
-    for (const meta of remainingMeta) {
-      const conv = getUnprocessedConversationById(meta.id);
-      if (conv && classifyTrivial(conv) === null) { nonTrivialFound = true; break; }
+    for (const conv of openUnprocessed(remainingMeta.map((m) => m.id))) {
+      if (classifyTrivial(conv) === null) { nonTrivialFound = true; break; }
     }
     if (!nonTrivialFound) {
       logger.warn('Dream cycle marker open but no non-trivial archives remain; finalizing leaked-open cycle', { dreamerId });

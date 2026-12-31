@@ -135,7 +135,7 @@ export function runTurnClosures(
       if (!engineAckReachesTheirChannel(counterparty) || !counterparty.senderId) return;
       const address = replyAddressFor({ ...inbound, channel: counterparty.channel, sender: counterparty.senderId });
       if (!address) return;
-      await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text, address, kind: startLine ? 'start-line' : 'reply' });
+      await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text: stripMoodMarker(text), address, kind: startLine ? 'start-line' : 'reply' });
     } catch (err) {
       logger.warn('v2: engine user-ack channel delivery failed (non-fatal)', {
         agentId, error: err instanceof Error ? err.message : String(err),

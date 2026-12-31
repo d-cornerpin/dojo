@@ -58,7 +58,7 @@ Object.defineProperty(os, 'homedir', {
 
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import http from 'node:http';
-import { afterAll, vi } from 'vitest';
+import { afterAll, afterEach, vi } from 'vitest';
 
 const SCRUBBED_ENV = /^(CLAUDE_CODE_|CLAUDECODE$|ANTHROPIC_|OPENAI_|OPENROUTER_|DEEPSEEK_|GEMINI_|GOOGLE_API_KEY$|GOOGLE_APPLICATION_CREDENTIALS$|MISTRAL_|GROQ_|XAI_|AWS_ACCESS_KEY_ID$|AWS_SECRET_ACCESS_KEY$|AWS_SESSION_TOKEN$)/;
 for (const key of Object.keys(process.env)) {
@@ -98,6 +98,9 @@ g.setTimeout = ((fn: (...a: unknown[]) => void, ms?: number, ...args: unknown[])
 }) as typeof setTimeout;
 g.setInterval = ((...a: Parameters<typeof setInterval>) => { const t = real.setInterval(...a); armed.add(t); return t; }) as typeof setInterval;
 afterAll(() => { for (const t of armed) real.clearTimeout(t); armed.clear(); });
+// After every test, on the real clock: one turn of the event loop, so the runner's messages are read between tests that
+// never yield, and the end of every import still loading, so the next test's `vi.resetModules()` cannot cut one in half.
+afterEach(() => vi.dynamicImportSettled());
 
 // A test's stub server never closes an idle connection, so a client reusing the socket after a slow step cannot fail.
 const createServer = http.createServer;

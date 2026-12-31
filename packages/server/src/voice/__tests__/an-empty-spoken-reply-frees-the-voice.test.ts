@@ -11,7 +11,7 @@ vi.mock('../../gateway/ws.js', async () => (await import('./helpers/voice-world.
 vi.mock('../../config/loader.js', async (orig) => ({ ...(await orig<object>()), getJwtSecret: () => 'secret' }));
 vi.mock('../../db/connection.js', async () => (await import('./helpers/voice-world.js')).dbMock());
 vi.mock('../../agent/runtime.js', () => ({ preemptAgentForUrgentMessage: () => {} }));
-vi.mock('../../gateway/routes/chat.js', () => ({ submitUserMessage: async () => ({ ok: true, messageId: 'm2' }) }));
+vi.mock('../../gateway/routes/chat.js', () => ({ joinSpokenMessage: () => false, submitUserMessage: async () => ({ ok: true, messageId: 'm2' }) }));
 vi.mock('../../agent/v2/outbound.js', () => ({ recordAtDoor: () => ({}), recordedId: () => '' }));
 vi.mock('../../logger.js', () => ({ createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }) }));
 
@@ -59,6 +59,7 @@ describe('an empty spoken reply frees the voice', () => {
     emit({ type: 'agent:status', agentId: 'agent-1', status: 'idle' } as never);
     await settle();
     expect(spoken.join(' ')).toContain('Your morning is clear.');
-    expect(sent.filter((m) => m.type === 'voice:tts_end')).toHaveLength(1);
+    const own = sent.find((m) => m.type === 'voice:tts_start')?.messageId;
+    expect(sent.filter((m) => m.type === 'voice:tts_end' && m.messageId === own)).toHaveLength(1);
   });
 });

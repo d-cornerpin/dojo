@@ -55,6 +55,20 @@ describe('the sudo card', () => {
     });
   });
 
+  it.each([[false, 1], [true, 0]])('warns above the field only on a page that is not secure, and still saves (secure: %s)', async (secure, lines) => {
+    vi.stubGlobal('isSecureContext', secure);
+    api.listCredentials.mockResolvedValue({ ok: true, data: { count: 0, credentials: [] } });
+    render(<SudoCard />);
+    const box = (await screen.findByRole('switch', { name: 'Let your agent use sudo' })) as HTMLButtonElement;
+    await waitFor(() => expect(box.disabled).toBe(false));
+    fireEvent.click(box);
+    expect(screen.queryAllByText(/crosses your network unprotected/)).toHaveLength(lines);
+    fireEvent.change(screen.getByLabelText('Mac password'), { target: { value: 'pw-one' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.createCredential).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
+  });
+
   it('reads an existing mac login as on, changes its password through the store, and deletes it when cleared', async () => {
     api.listCredentials.mockResolvedValue({ ok: true, data: { count: 1, credentials: [login('c1', 'mac')] } });
     const { container } = render(<SudoCard />);

@@ -23,17 +23,19 @@ import {
 import { getTechnique, rowToTechnique, slugifyTechniqueName, type TechniqueMetadata } from './technique-dir.js';
 import type { ImportedManifest } from './share-import.js';
 import { homeDir } from '../home.js';
+import { getOwnerName } from '../config/platform.js';
 
 export { getTechnique, resolveTechniqueRef, techniqueDirectory, isUnpublishedImport } from './technique-dir.js';
 import { supportingFileTargets } from './technique-folder.js';
 import { makeNewFolder, removeFolder } from './share-disk.js';
+import { PlainError } from '../plain-error.js';
 export type { TechniqueMetadata } from './technique-dir.js';
 
 const logger = createLogger('technique-store');
 
 // Thrown when TECHNIQUE.md references files that are not inside the technique dir and not declared in
 // dependencies.json; tools.ts turns it into a structured refusal for the agent.
-export class TechniqueValidationError extends Error {
+export class TechniqueValidationError extends PlainError {
   constructor(public refusalText: string) {
     super(refusalText);
     this.name = 'TechniqueValidationError';
@@ -51,7 +53,7 @@ function ensureTechniquesDir(): void {
 
 export interface TechniqueDetail extends TechniqueMetadata {
   instructions: string | null; // Current TECHNIQUE.md content
-  files: Array<{ path: string; size: number; isDirectory: boolean }>;
+  files: Array<{ path: string; size: number; isDirectory: boolean; modifiedMs?: number }>;
 }
 
 export interface CreateTechniqueParams {
@@ -73,6 +75,9 @@ export interface CreateTechniqueParams {
   authorAgentName?: string;
   buildProjectId?: string;
   buildSquadId?: string;
+  learnedFrom?: string | null;
+  /** What the Trainer said a learned draft does otherwise than a saved technique (its id). */
+  differsFrom?: { technique: string; how: string };
 }
 
 
@@ -100,11 +105,11 @@ export function createTechnique(params: CreateTechniqueParams): TechniqueMetadat
   // Check for duplicate
   const existing = db.prepare('SELECT id FROM techniques WHERE id = ?').get(id);
   if (existing) {
-    throw new Error(`Technique "${id}" already exists`);
+    throw new PlainError(`Technique "${id}" already exists`);
   }
 
   const fileTargets = supportingFileTargets(dirPath, params.files);
-  if (typeof fileTargets === 'string') throw new Error(fileTargets);
+  if (typeof fileTargets === 'string') throw new PlainError(fileTargets);
   // Refuses a folder that already exists, so a failed save can only ever remove a folder it made itself.
   makeNewFolder(dirPath);
   try {
@@ -163,6 +168,7 @@ function fillNewTechnique(id: string, dirPath: string, fileTargets: Map<string, 
     last_used_at: null,
     build_project_id: params.buildProjectId ?? null,
     build_squad_id: params.buildSquadId ?? null,
+    differs_from: params.differsFrom,
   };
   fs.writeFileSync(path.join(dirPath, 'metadata.json'), JSON.stringify(metadata, null, 2), 'utf-8');
 
@@ -177,14 +183,14 @@ function fillNewTechnique(id: string, dirPath: string, fileTargets: Map<string, 
     db.prepare(`
       INSERT INTO techniques (id, name, description, state, author_agent_id, author_agent_name, tags,
                               directory_path, enabled, version, usage_count, build_project_id, build_squad_id,
-                              created_at, updated_at, published_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?, datetime('now'), datetime('now'), ?)
+                              created_at, updated_at, published_at, learned_from)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?, datetime('now'), datetime('now'), ?, ?)
     `).run(
       id, params.displayName, params.description, state,
       params.authorAgentId ?? null, params.authorAgentName ?? null,
       JSON.stringify(params.tags ?? []), dirPath,
       params.buildProjectId ?? null, params.buildSquadId ?? null,
-      params.publish ? new Date().toISOString() : null,
+      params.publish ? new Date().toISOString() : null, params.learnedFrom ?? null,
     );
     db.prepare(`
       INSERT INTO technique_versions (id, technique_id, version_number, technique_md, changed_by, change_summary, files_snapshot, created_at)
@@ -215,6 +221,20 @@ export function getTechniqueDetail(id: string): TechniqueDetail | null {
   return { ...technique, instructions, files };
 }
 
+/** The difference a learned draft was saved with, from its metadata.json. */
+export function draftDifference(id: string): CreateTechniqueParams['differsFrom'] {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(getTechnique(id)!.directoryPath, 'metadata.json'), 'utf-8')).differs_from;
+  } catch { return undefined; }
+}
+
+/** That difference as a sentence for whoever puts the draft to the owner in chat; empty when there is none. */
+export function differsNote(id: string): string {
+  const said = draftDifference(id);
+  const other = said && getTechnique(said.technique);
+  return other ? ` Say so when you speak of it to ${getOwnerName()}: it differs from "${other.name}", as first drafted: ${said.how}` : '';
+}
+
 export function listTechniques(filters?: {
   state?: string;
   tag?: string;
@@ -234,16 +254,32 @@ export function listTechniques(filters?: {
     params.push(`%"${filters.tag}"%`);
   }
 
-  if (filters?.search) {
-    conditions.push('(name LIKE ? OR description LIKE ? OR tags LIKE ?)');
-    const term = `%${filters.search}%`;
-    params.push(term, term, term);
-  }
-
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const rows = db.prepare(`SELECT * FROM techniques ${where} ORDER BY usage_count DESC, name ASC`).all(...params) as Array<Record<string, unknown>>;
 
-  return rows.map(rowToTechnique);
+  const found = rows.map(rowToTechnique);
+  return filters?.search ? rankBySearch(found, filters.search) : found;
+}
+
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The rows that answer a search, best first: the exact id or name, then by the share of the asked words each holds,
+ *  a word few rows hold counting for more. A word also matches its longer or shorter form ("invoice", "invoices").
+ *  `atLeast` is the share a row must hold: a typed search is all key words, a whole message is not. */
+export function rankBySearch(rows: TechniqueMetadata[], search: string, atLeast = 0.25): TechniqueMetadata[] {
+  const asked = [...new Set(wordsOf(search))], exact = search.trim().toLowerCase();
+  const held = rows.map((t) => {
+    const words = wordsOf([t.id, t.name, t.description ?? '', ...t.tags].join(' '));
+    return asked.map((a) => words.some((w) => w.startsWith(a) || (w.length >= 4 && a.startsWith(w))));
+  });
+  const weight = asked.map((_, i) => Math.log(1 + rows.length / Math.max(1, held.filter((h) => h[i]).length)));
+  const total = weight.reduce((sum, w) => sum + w, 0);
+  return rows
+    .map((t, r) => ({ t, share: t.id.toLowerCase() === exact || t.name.toLowerCase() === exact
+      ? 2 : held[r].reduce((sum, h, i) => sum + (h ? weight[i] : 0), 0) / total }))
+    .filter(({ share }) => share >= atLeast)
+    .sort((a, b) => b.share - a.share)
+    .map(({ t }) => t);
 }
 
 export function updateTechnique(id: string, updates: Partial<{
@@ -263,7 +299,7 @@ export function updateTechnique(id: string, updates: Partial<{
   if (updates.name !== undefined) {
     const trimmed = updates.name.trim();
     if (trimmed.length === 0) {
-      throw new Error('Technique name cannot be empty');
+      throw new PlainError('Technique name cannot be empty');
     }
     setClauses.push('name = ?');
     params.push(trimmed);
@@ -497,9 +533,9 @@ export function recordTechniqueUse(techniqueIds: readonly string[], agentId: str
       for (const id of techniqueIds) {
         const result = db.prepare("INSERT OR IGNORE INTO technique_usage (id, technique_id, agent_id, agent_name, turn_number, used_at) VALUES (?, ?, ?, ?, ?, datetime('now'))").run(uuidv4(), id, agentId, agentName, turnNumber);
         if (result.changes === 1) {
-          // A use is not a change: updated_at stays untouched.
-          db.prepare("UPDATE techniques SET usage_count = usage_count + 1, last_used_at = datetime('now') WHERE id = ?").run(id);
-          counted.push(id);
+          // A use is not a change: updated_at stays untouched. Before it is published, a read only checks it.
+          const used = db.prepare("UPDATE techniques SET usage_count = usage_count + 1, last_used_at = datetime('now') WHERE id = ? AND state = 'published'").run(id);
+          if (used.changes === 1) counted.push(id);
         }
       }
     });
@@ -515,8 +551,8 @@ export function recordTechniqueUse(techniqueIds: readonly string[], agentId: str
 }
 
 
-function getFileTree(dirPath: string): Array<{ path: string; size: number; isDirectory: boolean }> {
-  const results: Array<{ path: string; size: number; isDirectory: boolean }> = [];
+function getFileTree(dirPath: string): TechniqueDetail['files'] {
+  const results: TechniqueDetail['files'] = [];
 
   function walk(dir: string, prefix: string) {
     try {
@@ -530,7 +566,7 @@ function getFileTree(dirPath: string): Array<{ path: string; size: number; isDir
           walk(path.join(dir, entry.name), relPath);
         } else {
           const stat = fs.statSync(path.join(dir, entry.name));
-          results.push({ path: relPath, size: stat.size, isDirectory: false });
+          results.push({ path: relPath, size: stat.size, isDirectory: false, modifiedMs: stat.mtimeMs });
         }
       }
     } catch { /* directory might not exist */ }

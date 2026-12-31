@@ -84,7 +84,7 @@ const ownerShouldKnow = (owner: string, person: string, channel: string, words: 
 export function askWhetherOwnerShouldKnow(ctx: FinalizeContext): void {
   const { agentId, turnNumber, turnCtx: { address: to, root }, db, counterparty } = ctx;
   if (!isPrimaryAgent(agentId) || !to?.routed || to.isOwner || to.deliveryChannel === 'phone'
-    || counterparty.senderIsAgent || turnParkedTheJob(agentId)) return;
+    || counterparty.senderIsAgent || turnParkedTheJob(agentId) || ctx.turnCtx.commandOut) return;
   try {
     // Asked only when something of this turn reached the person (a file has no words), or words are on their way.
     const conversationId = root?.conversationId ?? null;

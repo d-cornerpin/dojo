@@ -7,7 +7,7 @@ import { getModelOutputCap, getProviderCeilingTokens } from '../agent/model.js';
 import { agentTurnWindow } from '../router/router-window.js';
 import { repairToolPairing, type PairedMessage } from '../agent/tool-pairing.js';
 import { measureAgentToolPayloadTokens } from '../tools/tool-docs.js';
-import { fenceExternal } from '../tools/external-content.js';
+import { fenceExternal, fenceRanges } from '../tools/external-content.js';
 import { stableFenceCode, KIND_OF } from '../tools/inbound-fences.js';
 import { formatSourceNote } from '../vault/entry-source.js';
 import { getRecentMessages, getMessagesByIds, inKeptView, shownOnlyAsGist } from './store.js';
@@ -51,8 +51,6 @@ import { buildRecallLaneMessage } from './recall-lane.js';
 // The work-board blocks live in their own module so a post-budget lane can derive its reserve by calling its
 // renderer.
 import { buildWorkBoardLane } from './work-board-lane.js';
-import { otherThreadsReserveExtra } from './other-threads-lane.js';
-import { otherThreadsRoomTokens } from './other-threads-room.js';
 import { buildIntegrationStatusLane } from './integration-status-lane.js';
 import { todaysBriefing } from './briefing.js';
 import { joinOrderFor } from '../agent/a2a-transport.js';
@@ -103,8 +101,8 @@ export function labelContent(
 /** Post-combine repairs that make the message array a valid provider request. The pre-combine cap stays
  *  in tail construction; delivery markers and the empty-context fallback run after, on session and
  *  config state. */
-function applyIntegrityPass(messages: LaneMessage[], agentId: string, markerText = END_OF_HISTORY): LaneMessage[] {
-  renderPicturesInPlace(messages, picturesRefused(agentId) ? 0 : 1);
+async function applyIntegrityPass(messages: LaneMessage[], agentId: string, markerText = END_OF_HISTORY): Promise<LaneMessage[]> {
+  await renderPicturesInPlace(messages, picturesRefused(agentId) ? 0 : 1);
   capLargeToolResultsInPlace(messages);
 
   // Messages must start with a user role (provider requirement): drop leading assistant and orphan tool_result
@@ -229,17 +227,19 @@ async function assembleContextViaRegistry(
  *  body preview; null when there is no structured meta, so the caller uses the raw slice. Pure. */
 function buildAwarenessGist(inboundMetaRaw: string | null | undefined, rawContent: string): string | null {
   if (!inboundMetaRaw) return null;
-  let meta: { sender?: string | null; emailSubject?: string | null } | null = null;
+  let meta: { channel?: string | null; sender?: string | null; emailSubject?: string | null } | null = null;
   try {
-    meta = JSON.parse(inboundMetaRaw) as { sender?: string | null; emailSubject?: string | null };
+    meta = JSON.parse(inboundMetaRaw) as { channel?: string | null; sender?: string | null; emailSubject?: string | null };
   } catch {
     return null;
   }
   const sender = labelText(meta?.sender ?? '', 254);
   const subject = labelText(meta?.emailSubject ?? '', 140);
   if (!sender && !subject) return null;
-  const previewMatch = /(?:^|\n)\s*Preview:\s*([^\n]+)/i.exec(rawContent);
-  const preview = labelText(previewMatch?.[1] ?? '', 160);
+  // A mail names its preview line; any other notice holds the sender's words in its fence.
+  const [fence] = meta?.channel === 'email' ? [] : fenceRanges(rawContent);
+  const words = fence ? rawContent.slice(fence.bodyStart, fence.bodyEnd) : /(?:^|\n)\s*Preview:\s*([^\n]+)/i.exec(rawContent)?.[1];
+  const preview = labelText(words, 160);
   const parts: string[] = [];
   if (sender) parts.push(`from ${sender}`);
   if (subject) parts.push(`subject: "${subject}"`);
@@ -574,10 +574,10 @@ function tailRender(payload: TailPayload): LaneRender<TailPayload> {
 /** The PM's view, the look's view and the call's view (`memory/pm-view.ts`), fitted in trim priority: the present
  *  turn, the task's file, the pinned memories, the newest summary, then the conversation tail; a view's own rules
  *  are never left out. Nothing leaves it unsummarised: what is not shown stays stored. */
-function assembleBoardView(a: {
+async function assembleBoardView(a: {
   agentId: string; modelId: string; systemPrompt: string; systemTokens: number; turnContext?: PromptTurnContext;
   policy: ReturnType<typeof contextWindowPolicy>; contentBudget: number; offTheTop: number; dryRun: boolean;
-}, v: BoardViewParts): AssembledContext {
+}, v: BoardViewParts): Promise<AssembledContext> {
   const { agentId, policy } = a;
   const block = tailTrimBlockGroups(policy.freshTailCount);
   const charged = chargeTurnAttachments(agentId, a.modelId, [...v.tail, ...v.present], v.room);
@@ -616,7 +616,7 @@ function assembleBoardView(a: {
   tagMessageLanes(now.messages, 'lane.pm-tail');
   const text = (t: string, lane: string): LaneMessage[] =>
     (t ? [tagMessageLane({ role: 'user' as const, content: t }, lane)] : []);
-  const messages = applyIntegrityPass(
+  const messages = await applyIntegrityPass(
     [...text(pinned, 'lane.vault'), ...text(summary, 'lane.summaries'), ...text(rules, 'lane.pm-tail'), ...past.messages, ...text(file, 'lane.pm-tail'), ...text(omitted, 'lane.pm-tail'), ...now.messages], agentId,
   );
   const spent = renderTokens(messages);
@@ -689,8 +689,7 @@ async function assembleMessageContext(
   if (assembling) assembling.keptTo = keptConversation(agentId);
   // Reservations taken off the top: the generated ack (slot 1000) and the post-budget lanes. A flat sum would
   // clamp a small window's content budget to zero, so `reserveLadderFor` holds the bound and floor.
-  const loopTailExtra = otherThreadsReserveExtra(agentId, liveTurnContext(agentId)?.conversationId ?? null, otherThreadsRoomTokens(maxTokens, systemPrompt))
-    + joinOrderTokens(agentId);
+  const loopTailExtra = joinOrderTokens(agentId);
   const ladder = reserveLadderFor(maxTokens - systemTokens, loopTailExtra);
   const offTheTop = ladder.offTheTop;
   // The board views (the PM's and a look's) are fitted to this too: the loop's appends need room.
@@ -827,7 +826,7 @@ async function assembleMessageContext(
     }, policy, systemTokens) };
   }
 
-  const merged = applyIntegrityPass(messages, agentId, endOfHistoryMarker(agentId));
+  const merged = await applyIntegrityPass(messages, agentId, endOfHistoryMarker(agentId));
 
   const postBudget: string[] = [];
 
@@ -1100,25 +1099,27 @@ const NOTICE_SOURCE = 'the sender named in this notice';
 
 function renderEventsLane(agentId: string, awarenessEvents: Message[]): string | null {
   if (awarenessEvents.length === 0) return null;
-  const gistCap = laneLimit('lane.events', 'chars', 'gist');
   const seenThrough = lastViewedTriggerSeq(agentId);
-  const lines = awarenessEvents.slice(-laneLimit('lane.events', 'rows', 'events')).map((m) => {
-    const o = m.origin;
-    const rawContent = typeof m.content === 'string' ? m.content : '';
-    const body = rawContent.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
-    const structured = o?.kind === 'user' ? buildAwarenessGist(m.inboundMeta, rawContent) : null;
-    const status = seenThrough !== null && m.rowid != null && m.rowid <= seenThrough ? 'HANDLED' : 'NEW';
-    // A cut gist says so, and the cut text with its mark stays inside `gistCap` (the lane's reserve counts on it).
-    const text = structured ?? body;
-    const cut = text.length > gistCap ? `${text.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : text;
-    // Every gist part is the sender's text, so it goes inside an EXTERNAL fence like other outside text.
-    // 'events' is a place word no attachment fence uses, and the code repeats for the row on every turn (prompt cache).
-    const gist = structured !== null
-      ? fenceExternal(KIND_OF[o?.channel ?? ''] ?? 'email', NOTICE_SOURCE, cut, { code: stableFenceCode(m.id, 'events') })
-      : cut;
-    return renderEventsBullet(m, status, gist);
-  });
+  const lines = awarenessEvents.slice(-laneLimit('lane.events', 'rows', 'events')).map((m) =>
+    renderEventsBullet(m, seenThrough !== null && m.rowid != null && m.rowid <= seenThrough ? 'HANDLED' : 'NEW', eventGist(m)));
   return renderEventsBlock(lines);
+}
+
+/** All the view shows of a row that is only a notice (`shownOnlyAsGist`); its own note holds the same. */
+export function eventGist(m: Message): string {
+  const gistCap = laneLimit('lane.events', 'chars', 'gist');
+  const o = m.origin;
+  const rawContent = typeof m.content === 'string' ? m.content : '';
+  const body = rawContent.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
+  const structured = o?.kind === 'user' ? buildAwarenessGist(m.inboundMeta, rawContent) : null;
+  // A cut gist says so, and the cut text with its mark stays inside `gistCap` (the lane's reserve counts on it).
+  const text = structured ?? body;
+  const cut = text.length > gistCap ? `${text.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : text;
+  // Every gist part is the sender's text, so it goes inside an EXTERNAL fence like other outside text.
+  // 'events' is a place word no attachment fence uses, and the code repeats for the row on every turn (prompt cache).
+  return structured !== null
+    ? fenceExternal(KIND_OF[o?.channel ?? ''] ?? 'email', NOTICE_SOURCE, cut, { code: stableFenceCode(m.id, 'events') })
+    : cut;
 }
 
 /** One EVENTS bullet from the real formatter: `• <status> [<instant>][<addressee>] <gist>`. */
@@ -1275,10 +1276,10 @@ function capLargeToolResultsInPlace(
 
 /** A picture kept by reference is read back from its file, made small enough for the model; a file gone or changed since
  *  the read becomes the note an older picture gets. */
-function renderPictureReference(block: Record<string, unknown>): Anthropic.ContentBlockParam {
+async function renderPictureReference(block: Record<string, unknown>): Promise<Anthropic.ContentBlockParam> {
   const source = block.source as { type?: unknown; path?: unknown; media_type?: unknown; bytes?: unknown } | undefined;
   if (source?.type !== 'path' || typeof source.path !== 'string') return block as unknown as Anthropic.ContentBlockParam;
-  const picture = prepareImageForModel(source.path, String(source.media_type));
+  const picture = await prepareImageForModel(source.path, String(source.media_type));
   if (picture && picture.originalSize === source.bytes) {
     return { type: 'image', source: { type: 'base64', media_type: picture.mediaType, data: picture.data.toString('base64') } };
   }
@@ -1288,10 +1289,10 @@ function renderPictureReference(block: Record<string, unknown>): Anthropic.Conte
 /** Walk newest-first, keep the newest `maxKeepImages` images, and turn every older image and every document
  *  (top-level or inside a tool_result) into a text placeholder. A kept picture stored as a reference to its
  *  file is read back from that file. None is kept while the model's refusal of a picture stands. In place. */
-function renderPicturesInPlace(
+async function renderPicturesInPlace(
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
   maxKeepImages: number,
-): void {
+): Promise<void> {
   let imagesKept = 0;
   const refused = maxKeepImages === 0 ? '[image not shown: the model refused it]' : null;
   let prunedCount = 0;
@@ -1301,12 +1302,12 @@ function renderPicturesInPlace(
     if (typeof msg.content === 'string') continue;
     if (!Array.isArray(msg.content)) continue;
 
-    const newContent: Anthropic.ContentBlockParam[] = msg.content.map(block => {
+    const newContent: Anthropic.ContentBlockParam[] = await Promise.all(msg.content.map(async block => {
       const blk = block as unknown as Record<string, unknown>;
 
       if (blk.type === 'tool_result' && Array.isArray(blk.content)) {
         const nestedContent = blk.content as Array<Record<string, unknown>>;
-        const newNested = nestedContent.map(nested => {
+        const newNested = await Promise.all(nestedContent.map(async nested => {
           if (nested.type === 'image') {
             if (imagesKept < maxKeepImages) {
               imagesKept++;
@@ -1320,7 +1321,7 @@ function renderPicturesInPlace(
             return { type: 'text', text: '[document previously loaded, call pdf_read on the same path if you need its text]' };
           }
           return nested;
-        });
+        }));
         return { ...blk, content: newNested } as unknown as Anthropic.ContentBlockParam;
       }
 
@@ -1339,7 +1340,7 @@ function renderPicturesInPlace(
       }
 
       return block;
-    });
+    }));
 
     messages[i] = { ...msg, content: newContent };
   }

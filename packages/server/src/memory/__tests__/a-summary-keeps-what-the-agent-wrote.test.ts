@@ -53,6 +53,7 @@ import { insertMessage } from '../message-store.js';
 import { runMigrations } from '../../db/migrations.js';
 import { runLeafCompaction, buildLeafSummaryInput, condenseToolJsonForSummary } from '../compaction.js';
 import { estimateTokens } from '../budget.js';
+import { longTalk } from './helpers/long-talk.js';
 import type { Message } from '@dojo/shared';
 
 const AGENT = 'agent-t169';
@@ -101,6 +102,7 @@ describe('1 — what the agent wrote with work_note reaches the summariser', () 
   it('through the real compaction door: the model that writes the summary is handed the note text', async () => {
     insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: use('work_note', { task_id: 'task-1', notes: NOTE }) });
     insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', content: result('[OK] task_id=task-1 Observation appended to the task\'s audit trail.') });
+    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: longTalk('Next page.') });
     for (let i = 0; i < 24; i++) insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: `tail filler ${i}` });
     const created = await runLeafCompaction(AGENT, MODEL, SMALL_WINDOW);
     expect(created).toBeGreaterThan(0);

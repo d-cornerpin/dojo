@@ -6,7 +6,7 @@
 // must leave it alone: the restart rehydrate, the diagnostic, and the frequent auto-fix sweep (which
 // resumes no paused agent at all). Release happens only through the real-event
 // paths. Each is driven against a parked agent AND an ordinary error-loop `paused` control, so the
-// exclusion is the tag, never the status.
+// exclusion is the trip's record, never the status.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -51,6 +51,7 @@ beforeEach(() => {
   );
   for (const id of PARKED) ins.run(id, id, TAGS[id]);
   ins.run(LOOP, 'Loop', 'repeated errors: boom');
+  db.prepare("INSERT INTO error_loop_state (agent_id, kind, at_ms) VALUES (?, 'paused', ?)").run(LOOP, Date.now());
   db.prepare("INSERT INTO agents (id, name, status) VALUES (?, 'Healer', 'idle')").run(HEALER);
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('healer_agent_id', ?)").run(HEALER);
   db.prepare(`INSERT INTO messages (id, agent_id, role, content, created_at) VALUES ('m1', ?, 'user', 'hi', ?)`).run(LOOP, Date.now());

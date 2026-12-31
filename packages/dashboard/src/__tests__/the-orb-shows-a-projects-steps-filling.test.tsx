@@ -1,6 +1,6 @@
 // While the viewed agent works a project's step, the orb's task sign shows it with a line filled to its done share.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render, act, waitFor } from '@testing-library/react';
 
 const mk = vi.hoisted(() => () => ({ startTask: vi.fn(), endTask: vi.fn(), setEmotion: vi.fn() }));
 const state = vi.hoisted(() => ({ orb: null as unknown as { startTask: ReturnType<typeof vi.fn>; endTask: ReturnType<typeof vi.fn>; setEmotion: ReturnType<typeof vi.fn> } }));
@@ -52,38 +52,33 @@ beforeEach(() => {
 describe('the orb shows a project\'s steps filling', () => {
   it('fills the line to 2 of 5 done', async () => {
     render(<Probe />);
-    await settle();
-    expect(state.orb.startTask).toHaveBeenCalledWith('project', { progress: 0.4 });
+    await waitFor(() => expect(state.orb.startTask).toHaveBeenCalledWith('project', { progress: 0.4 }));
   });
 
   it('shows the owner\'s dashboard project its agent works', async () => {
     projects.mockResolvedValue({ ok: true, data: [{ ...P1, createdBy: 'user' }] });
     render(<Probe />);
-    await settle();
-    expect(state.orb.startTask).toHaveBeenCalledWith('project', { progress: 0.4 });
+    await waitFor(() => expect(state.orb.startTask).toHaveBeenCalledWith('project', { progress: 0.4 }));
   });
 
   it('fills 60 of 62 almost to the end', async () => {
     project.mockResolvedValue({ ok: true, data: counts({ pending: 0, inProgress: 2, complete: 60 }) });
     render(<Probe />);
-    await settle();
-    expect(projectCalls().at(-1)![1].progress).toBeCloseTo(60 / 62);
+    await waitFor(() => expect(projectCalls().at(-1)?.[1].progress).toBeCloseTo(60 / 62));
   });
 
   it('restarts the line at the new fill when a step finishes', async () => {
     render(<Probe />);
-    await settle();
+    await waitFor(() => expect(projectCalls()).toHaveLength(1));
     project.mockResolvedValue({ ok: true, data: counts({ pending: 1, complete: 3 }) });
     act(() => emitFrame('tracker:task_updated', {}));
-    await settle();
-    expect(state.orb.startTask).toHaveBeenLastCalledWith('project', { progress: 0.6 });
+    await waitFor(() => expect(state.orb.startTask).toHaveBeenLastCalledWith('project', { progress: 0.6 }));
   });
 
   it('gives way to a media job', async () => {
     jobs.mockResolvedValue({ ok: true, data: [{ id: 'j1', kind: 'image' }] });
     render(<Probe />);
-    await settle();
-    expect(state.orb.startTask).toHaveBeenCalledWith('image', expect.anything());
+    await waitFor(() => expect(state.orb.startTask).toHaveBeenCalledWith('image', expect.anything()));
     expect(projectCalls()).toHaveLength(0);
   });
 
@@ -114,8 +109,7 @@ describe('the orb shows a project\'s steps filling', () => {
     project.mockImplementation(async (id: string) => ({ ok: true, data: id === 'new'
       ? counts({ complete: 0 }, [{ status: 'in_progress', assignedTo: 'a1', hold: 'paused' }]) : counts() }));
     render(<Probe />);
-    await settle();
-    expect(state.orb.startTask).toHaveBeenLastCalledWith('project', { progress: 0.4 });
+    await waitFor(() => expect(state.orb.startTask).toHaveBeenLastCalledWith('project', { progress: 0.4 }));
   });
 
   it('shows nothing for a step another agent holds', async () => {
@@ -130,23 +124,18 @@ describe('the orb shows a project\'s steps filling', () => {
     await settle();
     expect(projectCalls()).toHaveLength(0);
     view.rerender(<Probe />);
-    await settle();
-    expect(state.orb.startTask).toHaveBeenLastCalledWith('project', { progress: 0.4 });
+    await waitFor(() => expect(state.orb.startTask).toHaveBeenLastCalledWith('project', { progress: 0.4 }));
     view.rerender(<Probe working={false} />);
-    await settle();
-    expect(state.orb.endTask).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(state.orb.endTask).toHaveBeenCalledTimes(1));
     view.rerender(<Probe />);
-    await settle();
-    expect(projectCalls()).toHaveLength(2);
+    await waitFor(() => expect(projectCalls()).toHaveLength(2));
   });
 
   it('ends the sign when the project closes', async () => {
     render(<Probe />);
-    await settle();
-    expect(projectCalls()).toHaveLength(1);
+    await waitFor(() => expect(projectCalls()).toHaveLength(1));
     projects.mockImplementation(async (status?: string) => ({ ok: true, data: [{ ...P1, status: 'complete' }].filter((p) => !status || p.status === status) }));
     act(() => emitFrame('tracker:project_updated', {}));
-    await settle();
-    expect(state.orb.endTask).toHaveBeenCalled();
+    await waitFor(() => expect(state.orb.endTask).toHaveBeenCalled());
   });
 });

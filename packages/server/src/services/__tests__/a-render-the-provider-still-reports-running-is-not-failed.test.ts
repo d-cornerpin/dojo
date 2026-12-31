@@ -249,7 +249,7 @@ describe('§2 dead work driven into the window still fires the timer, loudly and
 describe('§3 the billed-and-lost case: a render that completes past the wall is delivered', () => {
   it('a completion arriving after 45 minutes is fetched and succeeds, not discarded', async () => {
     answerWith((url) => (url.includes('/content')
-      ? new Response(new Uint8Array([0, 0, 0, 24]), { status: 200, headers: { 'content-type': 'video/mp4' } })
+      ? new Response(Buffer.from('\0\0\0\x18ftypmp42'), { status: 200, headers: { 'content-type': 'video/mp4' } })
       : json({ status: 'completed', seconds: 8 })));
     const { enqueueVideoJob } = await import('../video-job-poller.js');
     const jobId = queueJobAged(45);

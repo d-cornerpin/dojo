@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const { setSetting } = vi.hoisted(() => ({ setSetting: vi.fn(async (..._args: unknown[]) => ({ ok: true, data: {} })) }));
+const { setSetting } = vi.hoisted(() => ({ setSetting: vi.fn(async (...[key, value]: unknown[]) => ({ ok: true, data: { key, value } })) }));
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../lib/api');

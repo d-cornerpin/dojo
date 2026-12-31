@@ -1,10 +1,11 @@
+import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { sendAlert } from '../services/imessage-bridge.js';
 import type { ProviderErrorFacts } from './provider-error.js';
 import { writeAgentStatus } from './agent-status.js';
 import {
-  recordErrorInWindow, noteErrorLoopPause, clearErrorLoop, ERROR_LOOP_WINDOW_MS,
+  recordErrorInWindow, noteErrorLoopPause, clearErrorLoop, ERROR_LOOP_WINDOW_MS, type ErrorLoopWindow,
 } from './error-loop-state.js';
 import { pausedWords, closePausedCards, endNotice } from './agent-owner-cards.js';
 import { tellOwner } from '../healer/owner-notices.js';
@@ -59,9 +60,7 @@ export function recordError(agentId: string): boolean {
       windowMs: ERROR_LOOP_WINDOW_MS,
     }, agentId);
 
-    pauseAgent(agentId);
-    // Reset after pausing, and keep the decision: one durable row records what it was emptied for.
-    noteErrorLoopPause(agentId, window, now);
+    if (!pauseAgent(agentId, window, now)) return false;   // the caller leaves it in error, and the next error trips again
 
     // A paused agent is a broken agent, so it earns a direct notice to the owner, once per trip,
     // as the window empties. The owner first, then the agent's chat in the SAME words, so on
@@ -69,7 +68,7 @@ export function recordError(agentId: string): boolean {
     const words = pausedWords(agentId);
     tellOwner(`paused:${agentId}`, words);
     void sendAlert(words, 'notice', { kind: 'broken-agent', agentId });
-    broadcast({ type: 'chat:error', agentId, error: words, code: 'ERROR_LOOP', severity: 'error', cardClass: 'action', retryable: false });   // paused until he acts
+    broadcast({ type: 'chat:error', agentId, error: words, code: 'ERROR_LOOP', severity: 'error', cardClass: 'action', retryable: false });   // paused until a message or a reset
 
     return true;
   }
@@ -83,21 +82,27 @@ export function clearErrors(agentId: string): void {
   endNotice(agentId, 'broken_notice'); // and a BROKEN incident is over: the next one is told again
 }
 
-function pauseAgent(agentId: string): void {
+/** The pause and the record of its trip stand together or not at all: without the record it reads as made on purpose. */
+function pauseAgent(agentId: string, window: ErrorLoopWindow, nowMs: number): boolean {
   try {
     // Through the ONE status writer; the broadcast stays here because this event carries no turn facts.
-    writeAgentStatus(agentId, 'paused');
+    getDb().transaction(() => {
+      writeAgentStatus(agentId, 'paused');
+      noteErrorLoopPause(agentId, window, nowMs);
+    })();
 
     broadcast({
       type: 'agent:status',
       agentId,
       status: 'paused',
     });
+    return true;
   } catch (err) {
     logger.error('Failed to pause agent', {
       agentId,
       error: err instanceof Error ? err.message : String(err),
     }, agentId);
+    return false;
   }
 }
 

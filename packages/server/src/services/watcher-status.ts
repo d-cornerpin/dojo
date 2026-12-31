@@ -50,8 +50,8 @@ export function normalizeError(raw: string | null | undefined): string {
   return trimmed;
 }
 
-function watcherLabel(name: WatcherStatus['name']): string {
-  return name === 'gmail' ? 'Gmail watcher' : name === 'outlook' ? 'Outlook watcher' : 'Teams watcher';
+function watcherLabel(name: WatcherStatus['name'], email?: string | null): string {
+  return `${name === 'gmail' ? 'Gmail' : name === 'outlook' ? 'Outlook' : 'Teams'} watcher${email ? ` for ${email}` : ''}`;
 }
 
 // Call when a poll fails: alerts once the watcher has failed for minFailureDurationMs and at least
@@ -60,7 +60,8 @@ function watcherLabel(name: WatcherStatus['name']): string {
 
 export function maybeAlertOnFailure(params: {
   name: WatcherStatus['name'];
-  accountId?: string;               // the failing account; Teams has one, its name
+  accountId?: string;               // the failing account; Teams' first account goes by the watcher's name
+  accountEmail?: string | null;     // named in the card, so the owner knows which account it is
   consecutiveFailures: number;
   firstFailureAt: string | null;   // ISO when this failure streak started
   minFailureDurationMs?: number;   // override; defaults to FAILURE_DURATION_MS_DEFAULT[name]
@@ -76,7 +77,7 @@ export function maybeAlertOnFailure(params: {
   const elapsedMs = Date.now() - new Date(params.firstFailureAt).getTime();
   if (elapsedMs < minDurationMs) return false;
 
-  const label = watcherLabel(params.name);
+  const label = watcherLabel(params.name, params.accountEmail);
   const elapsedMin = Math.round(elapsedMs / 60000);
   const itemType = params.name === 'teams' ? 'messages' : 'emails';
   const message = `${label} has been failing for ${elapsedMin} minute${elapsedMin === 1 ? '' : 's'}. New ${itemType} aren't reaching your agents. The Dojo keeps trying by itself.`;
@@ -89,6 +90,7 @@ export function maybeAlertOnFailure(params: {
 export function maybeAlertOnRecovery(params: {
   name: WatcherStatus['name'];
   accountId?: string;
+  accountEmail?: string | null;
   alreadyAlerted: boolean;
   totalNotificationsSinceFailure: number;
 }): boolean {
@@ -96,7 +98,7 @@ export function maybeAlertOnRecovery(params: {
   // down still gets its all-clear and its card ended.
   const told = clearFailure(params.name, params.accountId ?? params.name);
   if (!params.alreadyAlerted && told === null) return false;
-  const label = watcherLabel(params.name);
+  const label = watcherLabel(params.name, params.accountEmail);
   const tail = params.totalNotificationsSinceFailure > 0
     ? ` ${params.totalNotificationsSinceFailure} new ${params.name === 'teams' ? 'message' : 'email'}${params.totalNotificationsSinceFailure === 1 ? '' : 's'} delivered since recovery.`
     : '';

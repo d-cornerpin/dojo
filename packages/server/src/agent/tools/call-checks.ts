@@ -2,9 +2,10 @@
 // arguments, malformed JSON, a look's send to others, the declared gates. It only answers: no audit row, no log line, no capability.
 import { resolveAgentRef } from '../tool-helpers.js';
 import { gatesForCall } from './gates.js';
-import { redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
+import { argsForPeople } from '../../credentials/secret-fields.js';
 import { toolDefinitions, toolDefinitionsByName } from './definitions.js';
 import { pdfToolDefinitions } from '../pdf-tools.js';
+import { macKinds, macWithheld } from '../mac/contract.js';
 import { getAgentDenySet, getFilteredTools } from './surface.js';
 import { toolGrantsFor } from '../access/read.js';
 import { describeNameFailure } from '../../tools/name-help.js';
@@ -50,10 +51,9 @@ export function unknownArgsAgainstSchema(
 /** The first refusal this call meets before it runs, else the unknown-argument warning its result will carry. */
 export async function firstRefusal(agentId: string, name: string, args: Record<string, unknown>): Promise<Answer> {
   // tools_policy.deny: the surface strip is only advice, so a floor model can still emit a denied name.
-  if (getAgentDenySet(agentId).has(name)) {
-    return refused(`[BLOCKED by engine] ${name} is not available to this agent (denied by policy). The request was not performed. If this needs to happen, escalate to the primary agent with send_to_agent.`,
-      'PERMISSION_DENIED', { as: name, resource: null, reason: `${name} is denied by this agent's tools_policy` });
-  }
+  const denied = (what: string) => refused(`[BLOCKED by engine] ${what} is not available to this agent (denied by policy). The request was not performed. If this needs to happen, escalate to the primary agent with send_to_agent.`,
+    'PERMISSION_DENIED', { as: name, resource: null, reason: `${what} is denied by this agent's tools_policy` });
+  if (getAgentDenySet(agentId).has(name)) return denied(name);
   // The PM validates, retasks and inspects; it never executes: the SAME allow-list (`pmMayCall`) is re-checked here.
   if (isPMAgent(agentId) && !pmMayCall(name, args)) {
     return refused(`[BLOCKED by engine] You are the project manager (overseer), so "${name}" is not available to you. You do NOT execute work; you oversee it. Your overseer verbs are: work_validate (open a hand-in's proof with action="open_proof", approve it or send it back with action="decide", redirect open work with action="retask"), work_schedule (pause / resume), work_note (a note on a task or project), work_update (action="get", "list" or "activity" to inspect, "edit" for a task's fields, "hand_in" for a task you work yourself), plus read-only inspection (file_read/file_list, history_search, vault_search) and messaging (send_to_agent, broadcast_to_group). If a worker needs to do "${name}", direct the assigned agent to do it via send_to_agent or work_validate(action="retask").`,
@@ -68,6 +68,7 @@ export async function firstRefusal(agentId: string, name: string, args: Record<s
         { as: name, resource: null, reason: `${name} is not on this agent's named tool list` });
     }
   }
+  if (name === 'mac_control' && macWithheld({ allow: named, deny: [...getAgentDenySet(agentId)] }, macKinds(args))) return denied(`${name} with action ${String(args.action)}`);
   // Unknown arguments: without this a dropped argument is silent and the agent believes it took effect.
   let unknownArgsWarning: string | null = null;
   try {
@@ -83,7 +84,7 @@ export async function firstRefusal(agentId: string, name: string, args: Record<s
   } catch { /* best effort */ }
   // Invalid-JSON args are flagged by model.ts as `__malformed_args`; answer so the model can retry.
   if (args.__malformed_args) {
-    const rawSnippet = String(redactDeclaredSecretArgs(name, args)?.__malformed_args).slice(0, 300);
+    const rawSnippet = String(argsForPeople(name, args)?.__malformed_args).slice(0, 300);
     return refused(`Error: Your tool call arguments for "${name}" were malformed JSON and could not be parsed.\n\nThe raw text was:\n${rawSnippet}\n\nPlease retry this tool call with valid JSON arguments. Call load_tool_docs(tools=["${name}"]) to see the expected parameter schema.`, 'PARSE_ERROR');
   }
   const offLook = refuseSendOnALook(agentId, name, args);

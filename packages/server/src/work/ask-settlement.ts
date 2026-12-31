@@ -1,6 +1,6 @@
 // Settlement authority for owner asks: ONE function (`settleAsk`) decides whether an ask is settled. An ask
-// closes only against a DELIVERED delivery in its own conversation that the ask entered the model's context
-// before, and only if the row has no unresolved delegation. With no qualifying delivery it goes `open`,
+// closes only against a DELIVERED delivery in its own conversation, or to another address of its contact, that
+// the ask entered the model's context before, and only if the row has no unresolved delegation. With no qualifying delivery it goes `open`,
 // never left `claimed`. Ambiguous evidence errs toward serving the ask again, never toward silence. A turn
 // that ran a non-idempotent tool and delivered nothing still hands its ask back (`handBackAsk`), so the
 // re-serve may repeat that call (the reason names the turn).
@@ -15,10 +15,11 @@ import { onTaskEnded } from './task-ended.js';
 import { actedFor, requestsTakenUpBy, servedBy } from './task-turns.js';
 import { handedInExpr, handInFieldExpr, heldByOwnerSql, sqlTime, workedNowSql } from './tracker-view.js';
 import { delegatedRelayEvidence, turnEndedInModelSilence } from './delegated-relay-evidence.js';
-import { recordServingTurnByRowid } from '../memory/message-store.js';
+import { markServedByRowid, recordServingTurnByRowid } from '../memory/message-store.js';
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
 // file through its own graph, so importing it from there could read it before it is initialized.
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
+import { answeredWithSql } from '../memory/conversations.js';
 import { afterCommit, withUnit } from '../db/unit.js';
 import { relayPiecesWhole } from '../agent/a2a-transport.js';
 import { tellGaveUp } from '../agent/v2/gave-up-line.js';
@@ -26,9 +27,11 @@ import { broadcast } from '../gateway/ws.js';
 import { announceAgentLiveWork, serveLater } from '../agent/v2/serve-later.js';
 import { recordFloorGhost } from '../agent/v2/floor-ghost.js';
 import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
+import { recipientIdsMatch } from '../agent/recipient-identity.js';
+import { isOwnerOn } from '../services/owner-on.js';
 import {
-  abandonedBySql, appendWorkEvent, jobOfPieceSql, askIdForMessage, claimingTurnOf, failJoinClosed, firstServedAt, isTerminal, joinState,
-  resolveCommitment, SETTLED_BY_SILENCE, transition,
+  abandonedBySql, appendWorkEvent, jobOfPieceSql, askIdForMessage, claimAsk, claimingTurnOf, failJoinClosed, firstServedAt, isTerminal, joinState,
+  resolveCommitment, SETTLED_BY_SILENCE, stampClaimingTurn, transition,
   type WorkState,
 } from './store.js';
 
@@ -121,9 +124,9 @@ export interface SettlementContext extends TurnEnd {
 }
 
 /** How the turn ended, beyond its exit word: the provider's reset it met, whether a cut is served again at once, paid calls before it, the task it parked its job on,
- *  whether a parked job started it, whether its required reply came back empty, whether silence answers it, whether a Dojo box asked. */
+ *  whether a parked job started it, the command it left running so that its person heard a line, whether its required reply came back empty, whether silence answers it, whether a Dojo box asked. */
 export interface TurnEnd {
-  retryAt?: number | null; againAtOnce?: boolean; paidBeforeLimit?: boolean; parkedTask?: string | null; jobTurn?: boolean; forcedEmpty?: boolean;
+  retryAt?: number | null; againAtOnce?: boolean; paidBeforeLimit?: boolean; parkedTask?: string | null; commandOut?: string; jobTurn?: boolean; forcedEmpty?: boolean;
   silenceAllowed?: boolean; peerBox?: boolean;
 }
 
@@ -149,8 +152,22 @@ function readAsk(workId: string): AskRow | undefined {
   ).get(workId) as AskRow | undefined;
 }
 
-/** The evidence: a delivered send in the ask's own conversation, on the adjudicated turn, written after the
- *  ask was in that turn's view. */
+/** What turn `turn` delivered to any address of the contact who wrote in `conversationId`, as a JSON list of delivery ids: an
+ *  answer there is an answer, and each stays filed where it was sent. A Teams send names a chat, so its person is that chat's.
+ *  Empty for the owner, whose own rule stands. */
+export function sentToSameContact(agentId: string, turn: number, conversationId: string): string {
+  const asker = getDb().prepare('SELECT channel, counterparty_id AS id FROM conversations WHERE id = ?').get(conversationId) as { channel: string; id: string | null } | undefined;
+  if (!asker?.id || asker.id === 'owner' || isOwnerOn(asker.channel, asker.id)) return '[]';
+  const sent = getDb().prepare(
+    `SELECT d.id, d.recipient_id AS recipient, c.counterparty_id AS person FROM deliveries d
+       LEFT JOIN conversations c ON c.id = d.conversation_id AND c.channel = 'teams' AND d.channel = 'teams'
+      WHERE d.agent_id = ? AND d.turn_number = ? AND d.outcome = 'delivered' AND d.channel <> 'a2a'`,
+  ).all(agentId, turn) as Array<{ id: string; recipient: string | null; person: string | null }>;
+  return JSON.stringify(sent.filter((d) => [d.recipient, d.person].some((to) => to !== null && recipientIdsMatch(asker.id, to))).map((d) => d.id));
+}
+
+/** The evidence: a delivered send in the ask's own talk (`answeredWithSql`), or to another address of its contact, on
+ *  the adjudicated turn, written after the ask was in that turn's view. */
 function qualifyingDelivery(
   ask: AskRow, turnNumber: number | null,
 ): { id: string; tool: string } | null {
@@ -158,26 +175,17 @@ function qualifyingDelivery(
   const excluded = [...NON_ANSWERING_DELIVERY_TOOLS];
   return (getDb().prepare(
     `SELECT d.id AS id, d.tool AS tool FROM deliveries d
-      WHERE d.agent_id = ? AND d.turn_number = ? AND d.conversation_id = ?
+      WHERE d.agent_id = ? AND d.turn_number = ?
+        AND ((d.conversation_id IN ${answeredWithSql('(SELECT conversation_id FROM work WHERE id = ?)')} AND ${CHANNEL_MATCHES}) OR d.id IN (SELECT value FROM json_each(?)))
         AND d.outcome = 'delivered'
         AND d.tool NOT IN (${excluded.map(() => '?').join(', ')})
         AND ${NOT_A_TOOL_CHIP}
         AND ${NOT_A_SUPERSEDED_BUBBLE}
         AND ${NOT_A_START_ACK}
         AND ${IN_VIEW_BEFORE_THIS_DELIVERY}
-        AND ${CHANNEL_MATCHES}
       ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded, ask.root_id, ask.id) as
+  ).get(ask.agent_id, turnNumber, ask.id, ask.id, sentToSameContact(ask.agent_id, turnNumber, ask.conversation_id), ...excluded, ask.root_id, ask.id) as
     { id: string; tool: string } | undefined) ?? null;
-}
-
-/** The same evidence read, exported for `ask-remediation.ts` (terminal rows `settleAsk` refuses). */
-export function askAnswerEvidence(
-  workId: string, turnNumber: number | null,
-): { id: string; tool: string } | null {
-  const ask = readAsk(workId);
-  if (!ask || ask.kind !== 'ask') return null;
-  return qualifyingDelivery(ask, turnNumber);
 }
 
 /** SQL fragment shared by the delivery and join arms; literal so it prepares under the conformance walk. */
@@ -215,18 +223,21 @@ export const ENGINE_SENT_TOOLS: ReadonlySet<string> = new Set([
 /** The `audit` marker the inherited-backlog park writes (`work/inherited-backlog.ts`); read here. */
 export const INHERITED_BACKLOG_MARKER = 'inherited_backlog';
 
-interface AnswerRow { id: string; tool: string; turn: number | null; request: string | null }
+/** `seq` is the place in the chat of the row that shows the answer, or of its turn's; null when neither has one. */
+interface AnswerRow { id: string; tool: string; turn: number | null; request: string | null; words: string | null; seq: number | null; at: string }
 
 /** A real answer the agent delivered in `conversationId` since `notBefore` (no turn match): never an
  *  engine-sent row, a chip or a start-ack; `isFor` narrows it to one request's (`request` is the one it is labelled with). */
 export function realAnswerInConversationSince(
   agentId: string, conversationId: string | null, notBefore: string, isFor: (d: AnswerRow) => boolean = () => true,
-): { id: string; tool: string } | null {
+): AnswerRow | null {
   if (conversationId == null) return null;
   const excluded = [...ENGINE_SENT_TOOLS];
   const newestFirst = getDb().prepare(
-    `SELECT d.id AS id, d.tool AS tool, d.turn_number AS turn,
-            COALESCE((SELECT m.root_id FROM messages m WHERE m.id = d.message_id AND m.root_kind = 'ask'), CASE WHEN d.root_kind = 'ask' THEN d.root_id END) AS request
+    `SELECT d.id AS id, d.tool AS tool, d.turn_number AS turn, d.created_at AS at,
+            COALESCE((SELECT m.root_id FROM messages m WHERE m.id = d.message_id AND m.root_kind = 'ask'), CASE WHEN d.root_kind = 'ask' THEN d.root_id END) AS request,
+            COALESCE(CASE WHEN json_valid(d.payload_json) THEN json_extract(d.payload_json, '$.text') END, (SELECT m.content FROM messages m WHERE m.id = d.message_id)) AS words,
+            (SELECT m.seq FROM messages m WHERE m.id = COALESCE(d.message_id, (SELECT t.answer_message_id FROM turns t WHERE t.agent_id = d.agent_id AND t.turn_number = d.turn_number))) AS seq
        FROM deliveries d
       WHERE d.agent_id = ? AND d.conversation_id = ? AND d.outcome = 'delivered'
         AND d.tool NOT IN (${excluded.map(() => '?').join(', ')})
@@ -246,12 +257,13 @@ function inheritedParkedAt(workId: string): string | null {
   return r ? sqlTime(r.at) : null;
 }
 const JOB_HOLD_REASON = 'held: its job is still running';
-/** When the request was held on its job and the task it names, if that hold is its latest transition. */
-export function jobHeldAt(workId: string): { at: string; task: string | null } | null {
+const COMMAND_HOLD_REASON = 'held: a command it started still runs; its result is the answer';
+/** When the request was held on its job and the task it names, or for `reason` and what that names, if that hold is its latest transition. */
+export function heldSince(workId: string, reason = JOB_HOLD_REASON): { at: string; task: string | null } | null {
   const r = getDb().prepare(`SELECT created_at AS at, json_extract(payload, '$.reason') AS why, json_extract(payload, '$.evidence_ref') AS task
     FROM work_events WHERE work_id = ? AND kind = 'transition' ORDER BY id DESC LIMIT 1`)
     .get(workId) as { at: number; why: string | null; task: string | null } | undefined;
-  return r?.why?.startsWith(JOB_HOLD_REASON) ? { at: sqlTime(r.at), task: r.task } : null;
+  return r?.why?.startsWith(reason) ? { at: sqlTime(r.at), task: r.task } : null;
 }
 
 /** Is task `id` still open, and is it parked (a due time set)? */
@@ -388,17 +400,27 @@ const commandOfSql = (b: string, a: string): string => `EXISTS (SELECT 1 FROM tu
     AND json_extract(e.payload, '$.turn_number') = t.turn_number
   WHERE t.agent_id = ${a}.agent_id AND ${b}.agent_id = ${a}.agent_id AND ${b}.started_at >= unixepoch(t.started_at) * 1000
     AND (t.ended_at IS NULL OR ${b}.started_at < (unixepoch(t.ended_at) + 1) * 1000))`;
+/** Does a command that a turn of this request started still run: `commandId`, or any? */
+const commandRuns = (askId: string, commandId: string | null = null): boolean => getDb().prepare(`SELECT 1 FROM work a JOIN background_commands b
+  ON b.exit_status IS NULL AND b.id = COALESCE(?, b.id) AND ${commandOfSql('b', 'a')} WHERE a.id = ?`).get(commandId, askId) !== undefined;
+
+/** Is the request held on a command that still runs? The end of any other command is not what it waits for. */
+export const waitsOnCommand = (askId: string): boolean => commandRuns(askId, heldSince(askId, COMMAND_HOLD_REASON)?.task ?? '');
+
+/** Does a command bring this agent back by itself: a request of this conversation, for the owner any request, is held on one that
+ *  still runs, or its result is here to be served? */
+export const commandBringsBack = (agentId: string, conversationId: string | null, toOwner: boolean): boolean => (getDb().prepare(`SELECT id FROM work
+  WHERE agent_id = ? AND kind = 'ask' AND state IN ('blocked', 'open') AND (conversation_id = ? OR ?)`).all(agentId, conversationId, Number(toOwner)) as Array<{ id: string }>)
+  .some(({ id }) => waitsOnCommand(id) || heldSince(id, RESULT_REASON) !== null);
 
 /** Is a request that stood down with no part at work answered after all, or may it still be: by its helpers, a repeating
- *  task, a command one of its turns left running, or a newer message, which has it served again (`liftStandDowns`)? */
+ *  task, or a command one of its turns left running? */
 function answeredOrStillComing(ask: AskRow): boolean {
   return joinOutstanding(ask)
     || realAnswerInConversationSince(ask.agent_id, ask.conversation_id, sqlTime(firstServedAt(ask.id) ?? ask.opened_at)) !== null
-    || getDb().prepare(`SELECT 1 FROM work a WHERE a.id = ? AND (
-        EXISTS (SELECT 1 FROM background_commands b WHERE b.exit_status IS NULL AND ${commandOfSql('b', 'a')})
-        OR EXISTS (SELECT 1 FROM work c WHERE ${cardOfSql('c', 'a')} AND c.repeat_interval IS NOT NULL AND c.state NOT IN ('done', 'failed', 'abandoned'))
-        OR EXISTS (SELECT 1 FROM work n WHERE n.agent_id = a.agent_id AND n.kind = 'ask' AND n.state = 'open' AND n.conversation_id = a.conversation_id
-          AND n.opened_at >= a.opened_at AND NOT EXISTS (SELECT 1 FROM work_events e WHERE e.work_id = n.id AND e.kind = 'claim_turn')))`).get(ask.id) !== undefined;
+    || commandRuns(ask.id)
+    || getDb().prepare(`SELECT 1 FROM work a JOIN work c ON ${cardOfSql('c', 'a')} AND c.repeat_interval IS NOT NULL
+        AND c.state NOT IN ('done', 'failed', 'abandoned') WHERE a.id = ?`).get(ask.id) !== undefined;
 }
 
 /** The agent stopped trying a request. The person who wrote hears it on their channel when no answer can come any more; the
@@ -444,9 +466,9 @@ function onlyOpenedItsJob(ask: AskRow, turn: number | null, task: string | null)
   return !servedBy(ask.agent_id, turn).some((s) => s.how === 'worked' && s.id !== task && finished.get(s.id, turn) !== undefined);
 }
 
-const resultCameUnread = (agentId: string, turnNumber: number | null): boolean => getDb().prepare(`SELECT 1 FROM turns t JOIN messages m ON m.agent_id = t.agent_id
+const resultsUnread = (agentId: string, turnNumber: number | null): number[] => getDb().prepare(`SELECT m.seq FROM turns t JOIN messages m ON m.agent_id = t.agent_id
   WHERE t.agent_id = ? AND t.turn_number = ? AND m.origin_intent = 'background_command_done' AND m.served_by_turn IS NULL
-    AND m.seq > t.pickup_seq`).get(agentId, turnNumber) !== undefined;
+    AND m.seq > t.pickup_seq`).pluck().all(agentId, turnNumber) as number[];
 
 /** THE ONE HAND-BACK of a request the turn did not answer. Counts it (unless the provider asked us to wait), stands it
  *  down at its bound or when its required reply came back empty, else re-opens it and says when it may be served again. */
@@ -457,11 +479,15 @@ export function handBackAsk(workId: string, p: TurnEnd & { agentId: string; turn
   if (!ask || ask.kind !== 'ask' || isTerminal(ask.state)) return out('unchanged', 'not a live ask');
   const counted = p.cause !== 'wait' && p.cause !== 'free';
   // A command's result came while the turn ran and the agent has not read it: one more turn, not counted, with it in view.
-  const unread = counted && resultCameUnread(p.agentId, p.turnNumber);
-  if (unread && spendResultServe(workId)) return handBackAsk(workId, { ...p, cause: 'free', reason: RESULT_REASON });
+  const unread = counted ? resultsUnread(p.agentId, p.turnNumber) : [];
+  if (unread.length > 0 && spendResultServe(workId)) {
+    const again = handBackAsk(workId, { ...p, cause: 'free', reason: RESULT_REASON });
+    for (const seq of unread) markServedByRowid(seq, p.turnNumber!);   // that turn reads it: it needs none of its own
+    return again;
+  }
   const spent = counted ? reServesSpent(workId, p.cause === 'silence' ? 'silence' : 'engine') : 0;
   const bound = handBackBound(p.cause);
-  if (counted && (spent >= bound || (p.cause === 'silence' && p.forcedEmpty && !unread))) return standDownReServe(ask, p, p.actorId, spent, out, p.cause, spent === bound);
+  if (counted && (spent >= bound || (p.cause === 'silence' && p.forcedEmpty && unread.length === 0))) return standDownReServe(ask, p, p.actorId, spent, out, p.cause, spent === bound);
   if (ask.state !== 'open') {
     const reason = counted ? `${p.reason} (serve ${spent + 2} of ${bound + 1})` : p.reason;
     const r = transition(workId, { to: 'open', by: 'agent', actorId: p.actorId, expectedState: ask.state, reason });
@@ -482,12 +508,14 @@ export function handBackAsk(workId: string, p: TurnEnd & { agentId: string; turn
   return out('reopened', p.reason);
 }
 
-/** The person wrote again (`triggerWorkId`, never served before): each request of that conversation stood down
- *  with nothing outstanding is reopened for its own turn, never taken up by the new message's. An
- *  inherited ask stays parked; it closes only through its own door. */
-export function liftStandDowns(agentId: string, triggerWorkId: string): void {
-  const held = getDb().prepare(`SELECT h.id AS id FROM work h JOIN work t ON t.id = ? AND t.conversation_id = h.conversation_id
-    WHERE h.agent_id = ? AND h.kind = 'ask' AND h.state = 'blocked'`).all(triggerWorkId, agentId) as Array<{ id: string }>;
+/** Each request of the talk (`answeredWithSql`) stood down with nothing outstanding is reopened for its own turn when
+ *  the person wrote a message in its conversation after the hold, never taken up by the new message's. An inherited ask
+ *  stays parked; it closes only through its own door. */
+export function liftStandDowns(agentId: string, conversationId: string | null | undefined): void {
+  const held = getDb().prepare(`SELECT h.id AS id FROM work h WHERE h.agent_id = @agentId AND h.kind = 'ask' AND h.state = 'blocked' AND h.conversation_id IN ${answeredWithSql('@conversationId')}
+    AND (SELECT MAX(e.id) FROM work_events e WHERE e.work_id = h.id AND e.kind = 'transition')
+      < (SELECT MAX(o.id) FROM work n JOIN work_events o ON o.work_id = n.id AND o.kind = 'opened' WHERE n.agent_id = @agentId AND n.kind = 'ask' AND n.conversation_id = h.conversation_id)`)
+    .all({ agentId, conversationId: conversationId ?? null }) as Array<{ id: string }>;
   for (const { id } of held) serveHeldAgain(id, 'the person wrote again');
 }
 
@@ -507,7 +535,7 @@ export const requestBehindCommand = (commandId: string): { id: string; state: st
 
 function serveHeldAgain(id: string, reason: string): void {
   const ask = readAsk(id);
-  if (!ask || joinOutstanding(ask) || replyInFlight(id) || waitsOnAPart(id) || takenUpByLiveTurn(ask) || inheritedParkedAt(id)) return;
+  if (!ask || joinOutstanding(ask) || replyInFlight(id) || waitsOnCommand(id) || (waitsOnAPart(id) && !heldSince(id, COMMAND_HOLD_REASON)) || takenUpByLiveTurn(ask) || inheritedParkedAt(id)) return;
   if (reason === RESULT_REASON && !spendResultServe(id)) return tellStoodDown(ask, null, 1, false, 'silence');
   if (transition(id, { to: 'open', by: 'agent', actorId: 'engine', expectedState: 'blocked', reason }).kind === 'applied') serveLater({ kind: 'ask', id }, Date.now(), reason);
 }
@@ -608,17 +636,18 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     }
   }
 
-  // A turn that parked its job did not answer the request it closed on the way: the ask goes back owed and is held
-  // on its job. No rung is spent, because the engine, not the model, ended the turn.
-  if (ask.state === 'done' && ctx.at === 'finalize' && ctx.parkedTask && linkedTaskOf(ask.agent_id, ask.root_id)) {
-    const reason = `handed back: turn ${ctx.turnNumber ?? '?'} parked the job this request waits on, `
-      + 'so what it delivered on the way is not the answer; the ask stays owed and closes when the job delivers';
+  // A turn that parked its job, or left its command running so that the person heard a line, did not answer the request it
+  // closed on the way: the ask goes back owed and is held on it. No rung is spent: the engine, not the model, chose that.
+  const commandOut = ctx.at === 'finalize' && ctx.commandOut !== undefined && commandRuns(workId, ctx.commandOut);
+  if (ask.state === 'done' && (commandOut || (ctx.at === 'finalize' && ctx.parkedTask && linkedTaskOf(ask.agent_id, ask.root_id)))) {
+    const reason = `handed back: turn ${ctx.turnNumber ?? '?'} ${commandOut ? 'left the command' : 'parked the job'} this request waits on, `
+      + 'so what it delivered on the way is not the answer; the ask stays owed and closes when the result is delivered';
     const undo = transition(workId, {
       to: 'open', by: 'engine', actorId: 'ask-settlement', expectedState: 'done',
       evidenceRef: ask.result_delivery_id ?? undefined, clearResultDelivery: true, reason,
     });
     if (undo.kind === 'applied') {
-      logger.info('ask handed back: closed by a turn that parked its job', { agentId: ask.agent_id, workId, turnNumber: ctx.turnNumber }, ask.agent_id);
+      logger.info('ask handed back: closed by a turn whose job or command goes on', { agentId: ask.agent_id, workId, turnNumber: ctx.turnNumber }, ask.agent_id);
       return settleAsk(workId, ctx);
     }
   }
@@ -695,6 +724,13 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     return out('held', reason);
   }
 
+  const holdOn = (why: string, evidenceRef?: string): AskSettlementOutcome => {
+    if (ask.state === 'blocked') return out('held', `already ${why}`);
+    const h = transition(workId, { to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason: why, evidenceRef });
+    return h.kind === 'applied' ? out('held', why) : out('unchanged', `hold refused: ${h.kind}`);
+  };
+  if (commandOut) return holdOn(COMMAND_HOLD_REASON, ctx.commandOut);
+
   const onJob = jobHold(ask, ctx, actorId, out);
   if (onJob) return onJob;
 
@@ -707,6 +743,12 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     });
     serveLater({ kind: 'ask', id: workId }, Date.now(), 'its delegated answer is back');
     return r;
+  }
+
+  // Nor did one that was already running when the result of its command came: the request's own turn reads that.
+  const result = ask.state === 'open' ? heldSince(workId, RESULT_REASON) : null;
+  if (result && getDb().prepare('SELECT 1 FROM turns WHERE agent_id = ? AND turn_number = ? AND started_at <= ?').get(ask.agent_id, ctx.turnNumber ?? null, result.at)) {
+    return out('unchanged', 'the result it waited for came while this turn ran');
   }
 
   const evidence = qualifyingDelivery(ask, ctx.turnNumber)
@@ -723,7 +765,15 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     return out('closed', `delivered via ${evidence.tool}`, evidence.id);
   }
 
-  // The reply is queued and the sender will try: the ask stays with its turn, neither owed nor served again.
+  // The reply is queued and the sender will try: the ask stays with its turn, neither owed nor served again. So does
+  // an open one the turn read beside it in the same conversation: it is claimed too, and that reply's verdict is its own.
+  if (ctx.at === 'finalize' && ask.state === 'open' && ctx.turnNumber != null && ask.conversation_id != null
+      && asksAnsweredBy(ask.agent_id, ctx.turnNumber, ask.conversation_id).some(replyInFlight)
+      && claimAsk(workId, ask.agent_id).kind === 'applied') {
+    stampClaimingTurn(workId, ctx.turnNumber);
+    if (ctx.rowid != null) recordServingTurnByRowid({ agentId: ask.agent_id, rowid: ctx.rowid, servedByTurn: ctx.turnNumber });
+    return out('held', 'the reply is on its way');
+  }
   if (ask.state === 'claimed' && replyInFlight(workId)) return out('held', 'the reply is on its way');
   const undelivered = ask.state === 'claimed' ? undeliveredReply(ask, ctx.turnNumber, ctx.at === 'delivery') : null;
   if (undelivered) {
@@ -744,12 +794,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
   if (ctx.at === 'boot') return out('unchanged', 'no qualifying delivery; the crash arm decides');
   // A request whose background jobs are still out is held, not re-served (a re-serve lets a model start
   // the same work twice). No rung is spent.
-  if (mediaJobs(ask.root_id).out > 0) {
-    if (ask.state === 'blocked') return out('held', 'already held on its background jobs');
-    const why = 'held: the background jobs this request started are still out; their result is the answer';
-    const h = transition(workId, { to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason: why });
-    return h.kind === 'applied' ? out('held', why) : out('unchanged', `hold refused: ${h.kind}`);
-  }
+  if (mediaJobs(ask.root_id).out > 0) return holdOn('held: the background jobs this request started are still out; their result is the answer');
   if (ask.state === 'open') return out('unchanged', 'already open and waiting');
   if ((ctx.askedNothing === true || ctx.silenceAllowed === true) && turnEndedInModelSilence(ask.agent_id, ctx.turnNumber)) {
     // A helper's answer owed to another Dojo box's request is still sent (the answer only): it wins over the silence.
@@ -945,7 +990,7 @@ export function linkedTaskOf(agentId: string, messageId: string | null, opts: { 
 }
 
 /** Did the turn running now (other than `ignoreTurn`) take this request up? */
-function takenUpByLiveTurn(ask: AskRow, ignoreTurn: number | null = null): boolean {
+export function takenUpByLiveTurn(ask: Pick<AskRow, 'id' | 'agent_id'>, ignoreTurn: number | null = null): boolean {
   const live = turnContext(ask.agent_id)?.turnNumber;
   return live !== undefined && live !== ignoreTurn && requestsTakenUpBy(ask.agent_id, live).includes(ask.id);
 }
@@ -964,7 +1009,7 @@ function settleOnAsyncResult(
   // Release: a request held on its job, once it waits on no part of it any more, closes
   // on a real answer to it since the hold (labelled with it, or of a turn that worked its job; what the held turn itself
   // said was progress), else goes back owed so the agent tells the person where it stands.
-  const heldAt = ask.state === 'blocked' && !waitsOnAPart(ask.id) ? jobHeldAt(ask.id) : null;
+  const heldAt = ask.state === 'blocked' && !waitsOnAPart(ask.id) ? heldSince(ask.id) : null;
   if (heldAt) {
     const heldTurn = claimingTurnOf(ask.id);
     const late = realAnswerInConversationSince(ask.agent_id, ask.conversation_id, heldAt.at, (d) => (d.turn === null || d.turn !== heldTurn)
@@ -1174,7 +1219,7 @@ export interface FinalizeSettlementInput extends TurnEnd {
 
 export interface FinalizeSettlementResult { closed: number; held: number; reopened: number }
 
-/** The turn is over: every ask it took up (`root`, `claimed`), closed or assembled gets its verdict; none stays
+/** The turn is over: every ask it claimed (`root`, `claimed`), closed or assembled gets its verdict; none stays
  *  `claimed` by a finalized turn unless its reply is on its way. */
 export function settleAsksAtTurnFinalize(p: FinalizeSettlementInput): FinalizeSettlementResult {
   const result: FinalizeSettlementResult = { closed: 0, held: 0, reopened: 0 };

@@ -132,12 +132,17 @@ function takeSnapshot(
     // Timestamped because VACUUM INTO refuses to overwrite an existing file.
     const stamp = at.replace(/[:.]/g, '-').slice(0, 19);
     const backupPath = path.join(backupsDir, `dojo-pre-${lastApplied}-of-${target}-${stamp}.db`);
-    try { fs.rmSync(backupPath, { force: true }); } catch { /* nothing to remove */ }
+    // Written under another name and renamed when whole: a copy cut off part way must not pass for a restore point.
+    for (const cut of fs.readdirSync(backupsDir).filter(f => /\.partial(-journal)?$/.test(f))) fs.rmSync(path.join(backupsDir, cut), { force: true });
 
     const started = Date.now();
     // VACUUM INTO is an online, consistent snapshot including committed WAL frames; fs.copyFile on a
     // live WAL database would miss the un-checkpointed WAL.
-    db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`);
+    db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}.partial'`);
+    // SQLite does not flush this copy itself; it must be on the disk before the name says it is whole.
+    const written = fs.openSync(`${backupPath}.partial`, 'r+');
+    try { fs.fsyncSync(written); } finally { fs.closeSync(written); }
+    fs.renameSync(`${backupPath}.partial`, backupPath);
     const outcome: MigrationBackupOutcome = {
       ...base,
       status: 'written',

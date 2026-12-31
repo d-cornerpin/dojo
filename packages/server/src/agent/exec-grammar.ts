@@ -22,7 +22,7 @@ const NO_AUTHORITY_WORDS = new Set([
 /** The shells, whose `-c` text is a script; and the programs that never run their input or arguments as code. */
 export const SHELL_INTERPRETERS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'csh', 'tcsh', 'fish', 'ash', 'busybox']);
 export const INERT_PROGRAMS: ReadonlySet<string> = new Set(['echo', 'printf', 'cat', 'head', 'tail', 'wc', 'grep', 'egrep', 'fgrep', 'comm', ':', 'true', 'false']);
-const ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?=/;
+export const ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?=/;
 const REDIRECT_RE = /^\d*(&)?[<>]/;
 
 /** An unescaped `$` at k: it opens `$'...'` and `${ }`; `\\$` is a plain character. */
@@ -119,8 +119,7 @@ function segmentCommand(seg: Tok[]): string | null {
     k += bare ? 2 : 1;
   }
   if (k >= seg.length) return null;
-  // `i=0` alone is grammar. An assignment FOLLOWED by a command keeps its head word
-  // (`PATH=/tmp/x`), which no allowlist holds: an override cannot re-point a name.
+  // `i=0` alone is grammar. An assignment FOLLOWED by a command stays in front of it.
   let a = k;
   while (a < seg.length && ASSIGNMENT_RE.test(seg[a].text)) a++;
   if (a >= seg.length) return null;

@@ -9,6 +9,7 @@ import type { ChannelKind, ToolResult } from '@dojo/shared';
 import { outboundChannelForTool, outboundRecipientForTool } from './outbound.js';
 import { describeAddressee, deliveryLabel, currentAddress, type TurnAddress } from './turn-address.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
+import { recipientIdsMatch } from '../recipient-identity.js';
 import { addressesMatch } from '../../services/safe-senders.js';
 import { isOwnerOn } from '../../services/owner-on.js';
 import { getSafeSenders } from '../../services/imessage-bridge.js';
@@ -63,7 +64,7 @@ export function refuseSendWithNoRecipient(
     `This turn is talking to: ${talkingTo}. ` +
     (list ? `People you can reach with ${base}: ${list}. ` : '') +
     `Call again with the recipient set to the address of the person this message is for.`;
-  return { toolCallId, name: toolName, content, isError: true };
+  return { toolCallId, name: toolName, content, isError: true, errorCode: 'INVALID_ARGS' };
 }
 
 type GrantedChannel = 'imessage' | 'sms' | 'voice';
@@ -124,11 +125,10 @@ export function refuseSendOnALook(agentId: string, name: string, args: Record<st
 }
 
 function sameAsAddressee(addr: TurnAddress, channel: string, recipient: string): boolean {
-  if (addr.kind !== 'person') return false;
   if (channel === 'teams') return !!addr.inboundContext?.chatId && addr.inboundContext.chatId === recipient;
   if (addr.senderId && addressesMatch(addr.senderId, recipient)) return true;
   // The owner has no address of their own on the dashboard: each channel's own owner rule decides, never a name.
-  return addr.isOwner && isOwnerOn(channel, recipient);
+  return addr.relation === 'owner' && isOwnerOn(channel, recipient);
 }
 
 /** The send names a recipient who is not the person this turn talks to. */
@@ -137,13 +137,14 @@ export function sendsToAnotherPerson(agentId: string, toolName: string, args: Re
   if (channel === null || !raw) return false;
   if (addr?.kind === 'person') return !sameAsAddressee(addr, channel, raw);
   // A turn no person started (a due promise) still carries a person's conversation: a send to somebody else is not
-  // theirs. The owner is the owner at any of their addresses. A Teams chat is named by its id, never by its person.
+  // theirs. The owner is the owner at any of their addresses. A Teams chat is named by its id, which is its conversation's thread.
   const held = turnContext(agentId)?.root?.conversationId;
-  if (!held || channel === 'teams') return false;
-  const root = getDb().prepare('SELECT channel, counterparty_id AS id FROM conversations WHERE id = ?').get(held) as { channel: string; id: string | null } | undefined;
+  if (!held) return addr?.kind !== 'agent' && !!addr?.senderId && !sameAsAddressee(addr, channel, raw);   // a scheduled run answers whoever asked for it
+  const root = getDb().prepare('SELECT channel, counterparty_id AS id, thread_root AS thread FROM conversations WHERE id = ?').get(held) as { channel: string; id: string | null; thread: string | null } | undefined;
+  if (channel === 'teams' && root?.channel === 'teams' && (root.thread === null || root.thread === raw)) return false;
   if (!root?.id || addressesMatch(root.id, raw)) return false;
   const ownersRoot = root.id === 'owner' || isOwnerOn(root.channel, root.id);
-  return !(ownersRoot && isOwnerOn(channel, raw));
+  return !(ownersRoot && sendReachedOwner()(channel, raw));
 }
 
 // Rule 2: the note on a successful send. Empty when the call named no recipient argument:
@@ -159,13 +160,16 @@ export function recipientNoteFor(
   const raw = outboundRecipientForTool(toolName, args);
   if (!raw) return '';
   const addr = currentAddress(agentId);
-  let shown = raw;
-  try { shown = resolveRecipientDisplay(channel as ChannelKind, raw); } catch { /* the raw handle is the honest fallback */ }
+  let shown = raw, theirs = false;   // `theirs`: another address of the same saved contact
+  try {
+    shown = resolveRecipientDisplay(channel as ChannelKind, raw);
+    theirs = !!addr?.senderId && recipientIdsMatch(addr.senderId, raw);
+  } catch { /* the raw handle is the honest fallback */ }
   const who = shown === raw ? raw : `${shown} (${raw})`;
   const sent = channel === 'phone' ? `Call placed to ${who}.` : `Sent to ${who} by ${deliveryLabel(channel as never)}.`;
   // Routed channels only: a turn whose reply stays in the dashboard needs no contrast.
   if (!addr || !addr.routed) return ` ${sent}`;
-  if (sameAsAddressee(addr, channel, raw)) return ` ${sent} This is the person this turn is talking to.`;
+  if (sameAsAddressee(addr, channel, raw) || theirs) return ` ${sent} This is the person this turn is talking to.`;
   return ` ${sent} This is not the person this turn is talking to (${addr.name}); your written reply still goes to ${addr.name}.`;
 }
 

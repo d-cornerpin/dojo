@@ -4,6 +4,7 @@
 // unsent. The decision model is a scripted fetch that never answers.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import os from 'node:os';
 
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../db/connection.js', () => ({
@@ -18,7 +19,7 @@ import { __forgetResidencyForTests, decideTimeoutMs, LARGEST_TURN_CALL } from '.
 import { deliverableJudged } from '../v2/classifiers/inbound-routing.js';
 import { installDecisionModel } from './decision-fake.js';
 
-beforeEach(() => { mockDb.current = new Database(':memory:'); runMigrations(mockDb.current); installDecisionModel(mockDb.current); __forgetResidencyForTests(); });
+beforeEach(() => { vi.spyOn(os, 'totalmem').mockReturnValue(32 * 2 ** 30); mockDb.current = new Database(':memory:'); runMigrations(mockDb.current); installDecisionModel(mockDb.current); __forgetResidencyForTests(); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); mockDb.current?.close(); mockDb.current = null; });
 
 describe('a decision past its timeout', () => {
@@ -35,7 +36,7 @@ describe('a decision past its timeout', () => {
     expect(await asked).toBe(true);
   });
 
-  it('calls waiting behind a timed-out call are not sent and their rules answer; a later call is sent', async () => {
+  it('calls waiting behind a timed-out call are not sent and their rules answer; a later call waits within its budget for the one outstanding load', async () => {
     const clocks: Array<() => void> = [];
     vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => { const c = new AbortController(); clocks.push(() => c.abort()); return c.signal; });
     const sent = vi.fn((_url: string, init?: { signal?: AbortSignal }) => new Promise((_r, reject) => {
@@ -49,7 +50,8 @@ describe('a decision past its timeout', () => {
     expect([await first, ...(await Promise.all(waiting))]).toEqual([true, false, true]);
     expect(sent).toHaveBeenCalledTimes(1);
     const later = deliverableJudged('agent-t', 'Another file is ready.', false);
-    await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(clocks).toHaveLength(2));
+    expect(sent).toHaveBeenCalledTimes(1);
     clocks[1]();
     expect(await later).toBe(false);
   });
@@ -65,9 +67,9 @@ describe('a decision past its timeout', () => {
     vi.useRealTimers();
   });
 
-  it('a small warm call gets the 2.5 s floor; the largest per-turn call: about 5.2 s cold, 3.9 s warm', () => {
+  it('a small warm call gets the 2.5 s floor; the largest per-turn call: about 5.5 s cold, 4.2 s warm', () => {
     expect(decideTimeoutMs(0, 1, true)).toBe(2_500);
-    expect(decideTimeoutMs(LARGEST_TURN_CALL.stateTokens, LARGEST_TURN_CALL.questions, false)).toBe(5_150);
-    expect(decideTimeoutMs(LARGEST_TURN_CALL.stateTokens, LARGEST_TURN_CALL.questions, true)).toBe(3_850);
+    expect(decideTimeoutMs(LARGEST_TURN_CALL.stateTokens, LARGEST_TURN_CALL.questions, false)).toBe(5_536);
+    expect(decideTimeoutMs(LARGEST_TURN_CALL.stateTokens, LARGEST_TURN_CALL.questions, true)).toBe(4_236);
   });
 });

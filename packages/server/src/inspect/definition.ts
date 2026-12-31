@@ -1,7 +1,7 @@
 // Leaf module, types only: definitions.ts spreads it and must not pull in the views' import graph.
 // The sql child reaches the process door, which reaches the registry.
-// No maxResultTokens: a view returns its whole answer and the tool layer keeps a long one whole
-// (head and tail plus the tool_result_read call); a cap here would cut a timeline or a query result.
+// No maxResultTokens: conversation and timeline answer a page of rows at a time (scope.ts) and the tool
+// layer keeps a long answer whole (head and tail plus the tool_result_read call).
 
 import type { ToolDefinition } from '../agent/tools/types.js';
 

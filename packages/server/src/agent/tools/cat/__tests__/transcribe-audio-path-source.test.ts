@@ -52,13 +52,14 @@ vi.mock('../../util.js', async (orig) => ({
 // calls the handler directly, so it is backed by the real fs here.
 vi.mock('../../../effects/fs.js', () => ({
   existsSync: (target: fs.PathLike) => fs.existsSync(target),
-  readFileSync: (target: fs.PathLike) => fs.readFileSync(target),
+  openAsBlob: (target: string) => fs.openAsBlob(target),
 }));
 
 import { mediaHandlers } from '../media.js';
 import { auditLog } from '../../util.js';
 import { toolDefinitionsByName } from '../../definitions.js';
-import { resolveAttachmentPath, transcribeAudio } from '../../../../services/transcription.js';
+import { spoolRecording } from '../../../effects/transcode.js';
+import { resolveAttachmentPath, transcribeAudio, fetchAudioUrl } from '../../../../services/transcription.js';
 
 const auditSpy = vi.mocked(auditLog);
 
@@ -154,4 +155,13 @@ describe('transcribe_audio path source', () => {
     expect(detail).toContain('attachment ');
     expect(detail).toContain('att-7');
   });
+});
+
+it.each([true, false])('deletes the downloaded recording when transcription succeeds = %s', async ok => {
+  const file = await spoolRecording(new Blob(['test']).stream(), 100);
+  vi.mocked(fetchAudioUrl).mockResolvedValueOnce({ ...file, mimeType: 'audio/mpeg', filename: 'memo.mp3' });
+  if (!ok) vi.mocked(transcribeAudio).mockResolvedValueOnce({ ok: false, code: 'LOCAL_ENGINE_ERROR', error: 'broken' });
+  const answer = await callTranscribe({ url: 'https://fixture.invalid/memo.mp3' });
+  expect(!!answer.isError).toBe(!ok);
+  expect(fs.existsSync(file.path)).toBe(false);
 });

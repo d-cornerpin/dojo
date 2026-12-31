@@ -161,7 +161,7 @@ vi.mock('../../vault/maintenance.js', () => ({
 }));
 vi.mock('../../services/capabilities.js', () => ({
   removeCapability: vi.fn(),
-  getModelCapabilities: () => ['tools'],
+  getModelCapabilities: () => ['tools'], lacksCapability: (_m: string, c: string) => c !== 'tools',
 }));
 vi.mock('../../services/presence.js', () => ({
   getPresence: () => 'present',

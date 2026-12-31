@@ -54,6 +54,13 @@ export function resolveAgent(db: Database.Database, input: string): AgentRef {
 
 export interface Window { from: number | null; to: number | null; note: string }
 
+/** The rows one answer of a view holds; the rest is fetched by a further call. */
+export const VIEW_ROWS = 200;
+
+/** Says a view stopped at its page, and the call that fetches the next one. `at` is the first row left out. */
+export const moreFollow = (at: number, w: Window, around?: string): string =>
+  `More follow. For the next page, make the same call with since "${at}"${w.to === null ? '' : ` and until "${w.to}"`}${around ? ' in place of around' : ''}.`;
+
 interface TurnSpan { start: number; end: number | null }
 
 /**

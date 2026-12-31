@@ -44,6 +44,20 @@ describe('a request left claimed after its reply is settled at the next boot', (
     expect(askRow(ask).state).toBe('claimed');
   });
 
+  it('a request that got no reply is handed back open', () => {
+    const ask = claimedAsk('msg-5', CONV, 5);
+    turnRow(5);
+    healStuckClaims();
+    expect(askRow(ask)).toEqual({ state: 'open', result_delivery_id: null });
+  });
+
+  it('a request whose turn is still running is left alone', () => {
+    const ask = claimedAsk('msg-6', CONV, 6);
+    turnRow(6, false);
+    healStuckClaims();
+    expect(askRow(ask).state).toBe('claimed');
+  });
+
   it('settles under its own name', () => {
     const ask = claimedAsk('msg-4', CONV, 4);
     turnRow(4);

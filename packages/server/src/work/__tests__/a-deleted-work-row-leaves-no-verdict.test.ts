@@ -4,9 +4,9 @@
 // ── THE DEFECT ──
 // FOUR things reference `work(id)`, all `NO ACTION`: `work_events.work_id`,
 // `adjudications.work_id`, `techniques.build_project_id` and `work.parent_id` (itself). The
-// occurrence delete path in `work/occurrences.ts` swept `work_events` and forgot `adjudications`:
+// delete path of a schedule's runs swept `work_events` and forgot `adjudications`:
 //
-//   deleteOccurrencesOf() — a schedule is deleted, so its occurrence children go with it
+//   deleteTrackerRow() — a schedule is deleted, so its occurrence children go with it
 //
 // An occurrence CAN carry an adjudication, and nothing guards against it: `store.ts`'s
 // `transition()` writes one for any row closed with an authoritative claim or by a system
@@ -66,7 +66,7 @@ vi.mock('../../logger.js', () => {
 });
 
 import { runMigrations } from '../../db/migrations.js';
-import { deleteOccurrencesOf } from '../occurrences.js';
+import { deleteTrackerRow } from '../call-off.js';
 import { OCCURRENCE_KIND } from '../event-kinds.js';
 
 const db = (): Database.Database => mockDb.current!;
@@ -151,16 +151,14 @@ afterEach(() => {
 
 // ── THE OCCURRENCE DELETE PATH ──────────────────────────────────────────────────────
 
-describe('deleteOccurrencesOf — a schedule’s children take their verdicts with them', () => {
+describe('deleteTrackerRow — a schedule’s children take their verdicts with them', () => {
   it('⚠ deletes every child occurrence’s adjudication', () => {
     seedSchedule('sched-1');
     seedOccurrence('occ-1', 'sched-1', 1);
     seedOccurrence('occ-2', 'sched-1', 2);
     expect(verdicts('occ-1') + verdicts('occ-2')).toBe(2);
 
-    const removed = deleteOccurrencesOf(['sched-1']);
-
-    expect(removed).toBe(2);
+    expect(deleteTrackerRow('sched-1')).toBe(1);
     expect(verdicts('occ-1')).toBe(0);
     expect(verdicts('occ-2')).toBe(0);
     expect(n('SELECT COUNT(*) AS n FROM work_events')).toBe(0);
@@ -173,21 +171,11 @@ describe('deleteOccurrencesOf — a schedule’s children take their verdicts wi
     seedOccurrence('occ-1', 'sched-1', 1);
     seedOccurrence('occ-keep', 'sched-2', 1);
 
-    deleteOccurrencesOf(['sched-1']);
+    deleteTrackerRow('sched-1');
 
     expect(verdicts('occ-1')).toBe(0);
     expect(verdicts('occ-keep')).toBe(1);
     expect(n('SELECT COUNT(*) AS n FROM work WHERE id = ?', 'occ-keep')).toBe(1);
-  });
-
-  it('an empty id list is a no-op, not a table sweep', () => {
-    seedSchedule('sched-1');
-    seedOccurrence('occ-1', 'sched-1', 1);
-
-    expect(deleteOccurrencesOf([])).toBe(0);
-
-    expect(verdicts('occ-1')).toBe(1);
-    expect(n('SELECT COUNT(*) AS n FROM work')).toBe(2);
   });
 });
 
@@ -209,7 +197,7 @@ describe('the work-side census — no reference to a deleted work row is forgott
     for (const r of refs) expect(r.onDelete, `${r.table}.${r.column}`).toBe('NO ACTION');
   });
 
-  it('⚠ after deleteOccurrencesOf, NOT ONE of them names a deleted child', () => {
+  it('⚠ after deleteTrackerRow, NOT ONE of them names a deleted child', () => {
     seedSchedule('sched-1');
     seedOccurrence('occ-1', 'sched-1', 1);
     seedOccurrence('occ-2', 'sched-1', 2);
@@ -219,7 +207,7 @@ describe('the work-side census — no reference to a deleted work row is forgott
       VALUES ('t-1', 'A technique', 'published', '/tmp/t-1', 'occ-1', datetime('now'), datetime('now'))
     `).run();
 
-    deleteOccurrencesOf(['sched-1']);
+    deleteTrackerRow('sched-1');
 
     for (const id of ['occ-1', 'occ-2']) {
       for (const { table, column } of tablesReferencingWork()) {

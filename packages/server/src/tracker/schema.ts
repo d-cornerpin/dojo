@@ -20,6 +20,7 @@ import {
   setTrackerStatus, type WorkPatch, type SetStatusInput,
 } from '../work/tracker-store.js';
 import { workSettled, noteUnsettled, findObligationByTypedId, type Actor } from '../work/store.js';
+import { ownerQuestionLine } from '../work/owner-task.js';
 import { moveAssignee, writeAssignee } from '../work/row-authority.js';
 import { linkedTaskOf } from '../work/ask-settlement.js';
 import { callOff, OWNER } from '../work/call-off.js';
@@ -632,8 +633,8 @@ export type IdResolution =
       /** True when the TITLE fallback also ran and found nothing, so the message never claims a lookup that did
        *  not happen. Only meaningful on `not_found`. */
       triedTitle?: boolean;
-      /** The typed id is this agent's own open promise (`findObligationByTypedId`), not a task. */
-      promise?: boolean;
+      /** What the typed id is instead of a task: this agent's own open promise, or its question to the owner. */
+      notATask?: string | null;
     };
 
 function resolveIdIn(kind: 'task' | 'project', idOrPrefix: string, agentId?: string): IdResolution {
@@ -670,7 +671,9 @@ function resolveIdIn(kind: 'task' | 'project', idOrPrefix: string, agentId?: str
   if (agentId) {
     const byTitle = resolveByTitleScoped(kind, input, agentId);
     if (byTitle) return byTitle;
-    return { ok: false, reason: 'not_found', triedTitle: true, promise: kind === 'task' && !!findObligationByTypedId(agentId, input) };
+    return { ok: false, reason: 'not_found', triedTitle: true, notATask: kind !== 'task' ? null : findObligationByTypedId(agentId, input)
+      ? "is a promise you made, not a task, so no task call takes it. Close it with work_close_request(action='commitment', id, disposition='kept' or 'dropped')."
+      : ownerQuestionLine(agentId, input) };
   }
   return { ok: false, reason: 'not_found', triedTitle: false };
 }
@@ -742,10 +745,7 @@ export function formatResolveError(
         const what = input.trim().startsWith('piece:') ? 'a piece of a request' : 'a request';
         return `Error: '${input}' is ${what} from the person who asked, not a task, so no task call takes it. It ends when you answer them; reply with your normal message.`;
       }
-      // The agent's own open promise closes through the promise ledger, not a task verb.
-      if (resolution.promise) {
-        return `Error: '${input}' is a promise you made, not a task, so no task call takes it. Close it with work_close_request(action='commitment', id, disposition='kept' or 'dropped').`;
-      }
+      if (resolution.notATask) return `Error: '${input}' ${resolution.notATask}`;
       // A title-shaped input gets an explicit title-vs-id correction, or the floor model retries the same
       // title forever. Title resolution is scoped to the CALLER's own tasks.
       const titleShaped = /\s/.test(input.trim());

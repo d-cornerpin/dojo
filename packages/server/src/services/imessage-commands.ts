@@ -112,11 +112,12 @@ async function handleApproveDeny(cmd: ApproveDenyCommand, tooOld: boolean): Prom
   // The id is mandatory (parseApproveDeny guarantees it): the owner must name the exact pending proposal,
   // with no "newest pending" fallback a bare reply could hit.
   const wanted = cmd.shortId.toLowerCase();
-  const targetId = pending.find(p => p.id.toLowerCase().startsWith(wanted))?.id;
-  if (!targetId) return 'No pending approval matches that.';
+  const [target, another] = pending.filter(p => p.id.toLowerCase().startsWith(wanted));
+  if (!target) return 'No pending approval matches that.';
+  if (another) return 'More than one pending approval starts with that code. Nothing was decided: send the whole code.';
 
   const { resolveHealerProposal } = await import('../gateway/routes/healer.js');
-  const result = resolveHealerProposal({ id: targetId, action: cmd.kind, note: null });
+  const result = resolveHealerProposal({ id: target.id, action: cmd.kind, note: null });
   if (!result.ok) {
     // Raced (resolved on another surface between our read and the write).
     return 'No pending approval matches that.';

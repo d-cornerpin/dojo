@@ -120,6 +120,17 @@ describe('the exact message Stop cut is warned once before it goes again', () =>
     expect(await send('sms_send', text)).toMatch(/^ran /);
   });
 
+  it('a text Stop dropped before it started: nothing went, so the same text goes at once', async () => {
+    const text = { to: '+12025550113', body: 'b' };
+    const land = await cut(call('imessage_send', text));
+    await land({ content: '[Engine: nothing ran] iMessage NOT sent.', isError: true });
+    const card = 'After you pressed Stop: the iMessage had not gone out yet, and it was not sent.';
+    expect(cards()).toEqual([card]);
+    expect(notices()[0]).toContain(`The owner was told: "${card}"`);
+    nextTurn();
+    expect(await send('imessage_send', text)).toMatch(/^ran /);
+  });
+
   it('sent again before the cut mail reported back: warned once, and not again after it lands', async () => {
     const land = await cut(call('gmail_send', MAIL));
     nextTurn();

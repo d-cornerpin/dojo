@@ -23,8 +23,9 @@ export interface ProofItemInput { kind: ProofKind; ref: string; facts?: { reason
 export interface ResolvedItem { kind: ProofKind; ref: string; label: string; facts: Facts }
 
 /** `ask`: the request the task exists for, when it has one, with the delivery its settlement recorded (the
- *  engine's own reading of which line answered it). */
-export interface ProofTask { id: string; title: string | null; openedAt: number; ask: { id: string; receipt: string | null } | null }
+ *  engine's own reading of which line answered it). `runId`, `ranBy`: its newest run and that run's agent, whose
+ *  message to the asker counts though the task has moved since. */
+export interface ProofTask { id: string; title: string | null; openedAt: number; runId: string | null; ranBy: string; ask: { id: string; receipt: string | null } | null }
 /** `byEngine`: the engine files this hand-in for its worker. The delivery it cites may then go to whoever
  *  the work serves (a scheduled run's line to a third party), and may be the engine's own join relay of
  *  the work; every other engine line stays refused. */
@@ -64,13 +65,17 @@ const STATUS_WORDS = new Set([
   'kind', 'reason', 'result', 'results', 'outcome', 'state', 'progress', 'percent', 'fully', 'totally', 'really',
 ]);
 
+/** "It is closed." can be the whole true answer to a question; "closed" said of a task or alone stays a claim. */
+const CLOSED_ANSWER = /^ (?:it is|its|it was) (?:(?:already|now) )?closed(?: now| today)? $/;
+
 /** Is this text nothing but a status claim about the task ("done", "task abc12345 is complete, please
- *  validate")? Empty text is one too. A number, or any word outside the status words, is content. */
+ *  validate")? Empty text is one too. A number, a plain "it is closed", or any word outside the status words, is content. */
 export function isStatusClaimOnly(text: string, task: { id: string; title?: string | null } | null = null): boolean {
   const norm = (x: string): string => x.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}-]+/gu, ' ').trim();
   let t = ` ${norm(text.replace(/^(?:\s*\[[^\]]*\])+/, '')).replace(/\b[0-9a-f]{8}[0-9a-f-]*\b/g, ' ')} `;
   const title = norm(task?.title ?? '');
   if (title) t = t.split(` ${title} `).join(' ');
+  if (CLOSED_ANSWER.test(t)) return false;
   return (t.match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => !/\p{N}/u.test(w) && STATUS_WORDS.has(w));
 }
 
@@ -125,13 +130,17 @@ function ownRow(ctx: ProofContext, agentId: string, atMs: number): string | null
   return null;
 }
 
+/** SQL: the words of a delivery `d`, from its message `m`, else its own copy, else the start its receipt `r` kept. */
+export const DELIVERY_WORDS = `COALESCE(m.content, CASE WHEN json_valid(d.payload_json)
+  THEN COALESCE(json_extract(d.payload_json, '$.text'), json_extract(d.payload_json, '$.answered')) END, r.sent_text)`;
+
 type Resolver = (ctx: ProofContext, ref: string, input: ProofItemInput) => Facts | string;
 
 function delivery(ctx: ProofContext, ref: string): Facts | string {
   const d = getDb().prepare(
     `SELECT d.agent_id, d.tool, d.channel, d.recipient_id, d.recipient_display, d.conversation_id, d.outcome, d.created_at, d.detail,
             d.turn_number, d.message_id, m.display_kind, m.origin_intent,
-            COALESCE(m.content, r.sent_text, CASE WHEN json_valid(d.payload_json) THEN COALESCE(json_extract(d.payload_json, '$.text'), json_extract(d.payload_json, '$.answered')) END) AS text
+            ${DELIVERY_WORDS} AS text
        FROM deliveries d LEFT JOIN messages m ON m.id = d.message_id LEFT JOIN tool_receipts r ON r.id = d.receipt_id
       WHERE d.id = ?`,
   ).get(ref) as { agent_id: string; tool: string; channel: string; recipient_id: string | null; detail: string | null;
@@ -144,7 +153,7 @@ function delivery(ctx: ProofContext, ref: string): Facts | string {
     return "is the engine's own line or acknowledgement, not the worker's message";
   }
   if ((NON_ANSWERING_DISPLAY_KINDS as readonly string[]).includes(d.display_kind ?? '')) return 'is a tool chip or working note, not a message';
-  const own = ownRow(ctx, d.agent_id, sqlTimeMs(d.created_at));
+  const own = ownRow(ctx, d.agent_id === ctx.task.ranBy ? ctx.workerId : d.agent_id, sqlTimeMs(d.created_at));
   if (own) return own;
   // The engine's own run close of the owner's task also counts a real send with an addressee on an outside channel.
   const forAnother = ctx.byEngine && ctx.asker.kind === 'person' && ctx.asker.owner && !!d.recipient_id
@@ -198,11 +207,11 @@ const changedAfter = (ctx: ProofContext, rid: number): string | null => (getDb()
 ).all(ctx.workerId, rid) as Array<{ target: string | null; turn_number: number | null }>)
   .find((w) => w.turn_number === null || turnServedTask(ctx, ctx.workerId, w.turn_number))?.target ?? null;
 
-/** An argv is recorded joined by spaces, so the quotes a worker writes around a `-c` script are not on record. */
-const scriptUnquoted = (ref: string): string => ref.trim().replace(/^([^'"]*?\s-[a-z]*c)\s+(["'])([\s\S]*)\2$/,
+/** An argv is recorded joined by spaces, so the quotes a worker writes around an inline script are not on record. */
+const scriptUnquoted = (ref: string): string => ref.trim().replace(/^([^'"]*?(?:\s-[a-z]*c|\b(?:node|perl|ruby)\b[^'"]*?\s-[a-z]*e))\s+(["'])([\s\S]*)\2$/,
   (_, head: string, quote: string, script: string) => `${head} ${quote === '"' ? script.replace(/\\(["\\$`])/g, '$1') : script}`);
 
-/** The worker's newest run of the command: the shell script, or the exec argv joined by spaces. As named, else with its `-c` script unquoted. */
+/** The worker's newest run of the command: the shell script, or the exec argv joined by spaces. As named, else with its inline script unquoted. */
 function command(ctx: ProofContext, ref: string): Facts | string {
   const newest = (target: string) => getDb().prepare(
     `SELECT rowid AS rid, target, result, detail, created_at, turn_number FROM audit_log a
@@ -220,10 +229,10 @@ function command(ctx: ProofContext, ref: string): Facts | string {
 }
 
 interface ReceiptRow {
-  agent_id: string; tool: string; verified: number; basis: string; recipient: string | null; detail: string | null; created_at: string; turn_number: number | null; task_id: string | null;
+  agent_id: string; tool: string; verified: number; basis: string; recipient: string | null; detail: string | null; created_at: string; turn_number: number | null; task_id: string | null; set: string | null;
 }
 const receiptRow = (ref: string): ReceiptRow | undefined => getDb().prepare(
-  'SELECT agent_id, tool, verified, basis, recipient, detail, created_at, turn_number, task_id FROM tool_receipts WHERE id = ?',
+  'SELECT agent_id, tool, verified, basis, recipient, detail, created_at, turn_number, task_id, json_extract(detail, \'$.set\') AS "set" FROM tool_receipts WHERE id = ?',
 ).get(ref) as ReceiptRow | undefined;
 
 /** The error a receipt's detail JSON carries, or ''. */
@@ -250,7 +259,7 @@ function receipt(ctx: ProofContext, ref: string): Facts | string {
   ).get(r.agent_id, r.turn_number, ref)) return 'is a call nobody has answered (yet), so it cannot prove a finished task; hand in again once it is answered';
   const error = receiptError(r.detail);
   return { tool: r.tool, verified: r.verified, basis: r.basis, recipient: r.recipient ?? '', at: r.created_at,
-    tied: r.task_id === ctx.task.id ? 'yes' : tieOf(ctx, r.agent_id, r.turn_number), ...(error ? { error } : {}) };
+    tied: r.task_id === ctx.task.id ? 'yes' : tieOf(ctx, r.agent_id, r.turn_number), ...(r.set ? { set: (error && error + '; ') + r.set } : {}), ...(error ? { error } : {}) };
 }
 
 function measure(ctx: ProofContext, ref: string): Facts | string {

@@ -105,6 +105,8 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
   }
 
   if (result.toolCalls.length === 0 && (!result.content || result.content.trim().length === 0)) {
+    // After its one silent retry, silence sends a held reply that stands (`terminal-text.ts`).
+    if (state.replyHeld === 'stands' && ctx.turnCtx.deferredUserReplyWithTools && (state.retriedEmptyResponse || ctx.turnCtx.forcedReplySpent || ctx.counterpartyIsAgentSender)) return proceed(state);
     // The required reply came back empty: no retry, the turn ends and finalize holds the request.
     if (ctx.turnCtx.forcedReplySpent) return requestExit(state, 'forced-reply-empty');
     // Who is waiting, read once for the whole ladder and for every model, not only reasoning ones.

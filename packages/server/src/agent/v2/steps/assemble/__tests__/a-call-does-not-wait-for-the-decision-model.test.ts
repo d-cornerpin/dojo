@@ -175,7 +175,27 @@ describe('a call does not wait for the decision model', () => {
     expect(conversationalTurnPassedToAssembler()).toBe(false);
   });
 
-  it('a dashboard turn still waits for the judgment', async () => {
+  it('a dashboard voice turn does not wait either, and still carries the verdict when it lands', async () => {
+    aJudgmentThatHoldsItsAnswer();
+    const bag = openTurnContext('courier');
+    bag.address = { kind: 'person', isOwner: true, senderId: 'owner-1', inboundChannel: 'voice', name: 'Owner' } as never;
+
+    const out = await runAssemble(freshState(), ctxFor({ turnCtx: bag, latestUserSource: 'voice' }));
+
+    expect(out.directive).toBe('proceed');
+    expect(conversationalTurnPassedToAssembler()).toBe(true);
+    answerJudgment({ needs_several_steps: true });
+    await oneTick();
+    expect(bag.inboundClassifiedAsWork).toBe(true);
+
+    // From the next round the landed verdict decides, not the word list.
+    assembleContextSpy.mockClear();
+    await runAssemble(advance(freshState(), { loopCount: 2 }), ctxFor({ turnCtx: bag, latestUserSource: 'voice' }));
+    expect(conversationalTurnPassedToAssembler()).toBe(false);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('a typed dashboard turn still waits for the judgment', async () => {
     aJudgmentThatHoldsItsAnswer();
     const bag = openTurnContext('courier');
     bag.address = { kind: 'person', isOwner: true, senderId: 'owner-1', inboundChannel: 'dashboard', name: 'Owner' } as never;

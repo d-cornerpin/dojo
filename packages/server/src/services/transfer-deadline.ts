@@ -1,6 +1,14 @@
 // Phased transfer deadlines: one AbortController is armed for the response headers, then re-armed from the
 // declared content-length once they arrive, so a slow server and a large body each get their own bound.
 
+/** An error's message with the reason Node keeps in `cause` ("fetch failed" alone says nothing). */
+export function failureReason(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = err.cause as { code?: string; message?: string } | undefined;
+  const why = [cause?.code, cause?.message].filter(Boolean).join(' ');
+  return why ? `${err.message} (${why})` : err.message;
+}
+
 /**
  * 30s per declared megabyte, the same grant as google/client.ts, microsoft/client.ts and
  * microsoft/tools-office.ts; keep all four identical.

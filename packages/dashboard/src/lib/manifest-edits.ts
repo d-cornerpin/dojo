@@ -2,7 +2,7 @@
 // The values stay in PermissionManifest, the tools_policy column and config.
 
 import type { AccessGrants, PermissionManifest } from '@dojo/shared';
-import { SEARCH_HOST, categoryGranted, stableGrantsText } from '@dojo/shared';
+import { APPLESCRIPT_GRANTS, SEARCH_HOST, categoryGranted, stableGrantsText } from '@dojo/shared';
 
 export interface ToolsPolicy { allow: string[]; deny: string[] }
 
@@ -66,7 +66,9 @@ export function readLegacyAccess(
     domainsAll: isAll(p.network_domains) || p.network_domains === '*',
     domainsList: toList(p.network_domains),
     screenOn: hasSys(p, 'screen'), mouseOn: hasSys(p, 'mouse'),
-    keyboardOn: hasSys(p, 'keyboard'), applescriptOn: hasSys(p, 'applescript'),
+    keyboardOn: hasSys(p, 'keyboard'),
+    // `'*'` does not cover AppleScript: it is on only when named.
+    applescriptOn: Array.isArray(p.system_control) && p.system_control.some((c) => APPLESCRIPT_GRANTS.includes(c)),
     spawnOn: p.can_spawn_agents ?? false, assignOn: p.can_assign_permissions ?? false,
     shareProfile,
     rawAllow: (tools?.allow ?? []).join(', '),

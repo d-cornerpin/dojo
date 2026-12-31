@@ -221,12 +221,11 @@ export function sweepBootStaleness(): { suppressed: number; swept: number; heldT
   if (suppressed > 0) tellOwnerBootDropped(suppressed, droppedFrom);
 
   // A pending row with nothing to send is a send or a call an earlier run began and never finished; nothing will
-  // finish it, so past the boot window it is closed as failed, with its reach unknown. A call never outlives the run
-  // that placed it, so its row is closed at any age.
+  // finish it, so it is closed as failed at any age, with its reach unknown.
   const closed = db.prepare(
     `UPDATE deliveries SET outcome = 'failed', updated_at = datetime('now'),
             detail = 'left unresolved by an earlier version; whether it reached the person is not known: ' || COALESCE(detail, '')
-      WHERE outcome = 'pending' AND payload_json IS NULL AND (channel = 'phone' OR created_at < datetime('now', '-30 minutes'))`,
+      WHERE outcome = 'pending' AND payload_json IS NULL`,
   ).run().changes;
   if (closed > 0) logger.info(`Boot staleness sweep: closed ${closed} unfinished send(s) an earlier version left pending`);
 

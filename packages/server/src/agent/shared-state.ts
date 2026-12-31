@@ -74,8 +74,9 @@ export function queueSelfWake(agentId: string, reason: string): boolean {
 // THE ABORT REGISTRY, a Set per agent: two dials share an agentId, and one slot reaches neither.
 export const activeAbortControllers = new Map<string, Set<AbortController>>();
 
-/** 'turn': every abort reaches it. 'background' can outlive its turn; only the user's stop reaches it. */
-export type AbortScope = 'turn' | 'background';
+/** 'turn': every abort reaches it. 'background' can outlive its turn; only the user's stop reaches it.
+ *  'spare' is background work that also gives way to a waiting person's call on the owner's own machines. */
+export type AbortScope = 'turn' | 'background' | 'spare';
 
 /** Bookkeeping as a sidecar so the registry keeps the Set shape its stop clauses read; weak by design. */
 const abortableMeta = new WeakMap<AbortController, { scope: AbortScope; cutBy: string | null }>();

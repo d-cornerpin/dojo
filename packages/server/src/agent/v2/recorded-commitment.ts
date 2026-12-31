@@ -1,5 +1,6 @@
-// Uncommitted-promise floor, twin of claimed-delivery.ts: a recorded-commitment claim, no ledger row.
+// Uncommitted-promise floor: a recorded-commitment claim, no ledger row.
 
+import { asksOwner } from '../../work/owner-task.js';
 import { namesOpenWork } from './open-work-names.js';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
@@ -31,10 +32,10 @@ export interface UncommittedPromiseInput {
   /** The decision model's verdict on "does this reply say a promise was recorded"; unsure or not asked is undefined and never fires. */
   claimed: boolean | undefined;
   /** Cumulative tool activity this turn, never just the terminal iteration. */
-  toolResultsThisTurn: ReadonlyArray<{ name?: string | null; isError?: boolean }>;
+  toolResultsThisTurn: ReadonlyArray<{ name?: string | null; isError?: boolean; arguments?: Record<string, unknown> }>;
   /** Spine read, injected so the decision is testable without a database; ids opened this turn. */
   openedWorkThisTurn: () => readonly string[];
-  /** Titles of board work still open from earlier turns. Absent: not consulted. */
+  /** Titles of the board work now open, a question to the owner included. Absent: not consulted. */
   openBoardTitles?: () => readonly string[];
 }
 
@@ -42,7 +43,7 @@ export function decideUncommittedPromise(input: UncommittedPromiseInput): Uncomm
   if (input.claimed !== true) return { fires: false, reason: 'no-claim-in-text' };
   const reply = (input.responseText ?? '').replace(/\s+/g, ' ').trim();
 
-  const succeeded = (name: string): boolean => input.toolResultsThisTurn.some((r) => r.name === name && r.isError !== true);
+  const succeeded = (name: string): boolean => input.toolResultsThisTurn.some((r) => r.name === name && r.isError !== true && !asksOwner(r));
 
   // The generous arm, asked before the ledger: the model DID open work; the kind is its call.
   if (succeeded('work_open')) return { fires: false, reason: 'work-open-ran' };
@@ -59,7 +60,7 @@ export function openedBoardWorkSince(agentId: string, sinceMs: number): readonly
     const rows = getDb().prepare(
       `SELECT id FROM work
         WHERE agent_id = ? AND opened_at >= ?
-          AND kind IN ('commitment','task','project')`,
+          AND kind IN ('commitment','task','project') AND root_kind IS NOT 'owner'`,
     ).all(agentId, sinceMs) as Array<{ id: string }>;
     return rows.map((r) => r.id);
   } catch (err) {

@@ -13,7 +13,7 @@
 import { settingsPath } from '@dojo/shared';
 import { getDb } from '../../../db/connection.js';
 import { broadcast } from '../../../gateway/ws.js';
-import { getModelCapabilities } from '../../../services/capabilities.js';
+import { lacksCapability } from '../../../services/capabilities.js';
 import { settleAskOnJobEnded } from '../../../work/ask-settlement.js';
 import { auditLog, toolsLogger as logger } from '../util.js';
 import * as effectFs from '../../effects/fs.js';
@@ -39,7 +39,7 @@ import { recordCost, clipCharge, openMediaUsd } from '../../../costs/tracker.js'
 import { getFileCategory } from '../../../gateway/upload-store.js';
 import { exceededBudget } from '../../../costs/spend.js';
 import { WALL_ESTIMATE_USD } from '../../../costs/budget.js';
-import { resolveAttachmentPath, fetchAudioUrl, transcribeAudio } from '../../../services/transcription.js';
+import { resolveAttachmentPath, fetchAudioUrl, transcribeAudio, type RecordingFile } from '../../../services/transcription.js';
 import { submitVideoJob } from '../../../services/video-generation.js';
 import type { ToolHandler, ToolHandlerMap } from '../handler.js';
 import { turnContext } from '../../turn-context.js';
@@ -47,18 +47,13 @@ import { userWords, currentAddress } from '../../v2/turn-address.js';
 import { outsideSpan } from '../../../tools/external-content.js';
 import { ownModel } from '../../../memory/writer.js';
 
-/** Videos being handed to their provider: they have no job row yet. */
-const submitting = new Set<{ agentId: string; usd: number }>();
-const openUsd = (agentId?: string): number =>
-  [...submitting].reduce((sum, v) => sum + (!agentId || v.agentId === agentId ? v.usd : 0), openMediaUsd(agentId));
-
 /** The one spending-limit check for a media job (a free model is never over a limit): the refusal the tool returns, or null to go ahead.
  *  The job is judged at the model's price for its length or text where that is known, else at one flat call; jobs still running count as spent. */
 function limitRefusal(agentId: string, what: string, modelId: string, seconds?: number, text?: string): string | null {
   const price = clipCharge(modelId, seconds, text).costUsd;
-  const over = exceededBudget(agentId, price ?? WALL_ESTIMATE_USD, modelId, openUsd);
+  const over = exceededBudget(agentId, price ?? WALL_ESTIMATE_USD, modelId, openMediaUsd);
   if (!over) return null;
-  const open = openUsd(over.scope === 'agent' ? agentId : undefined);
+  const open = openMediaUsd(over.scope === 'agent' ? agentId : undefined);
   const which = over.scope === 'global' ? 'The daily spending limit' : `This agent's ${over.period} spending limit`;
   const why = over.spend < over.limitUsd && price !== null ? `would be passed by this ${what}, about $${price.toFixed(2)}` : 'is reached';
   return `${which} ${why} ($${over.spend.toFixed(2)} spent${open > 0 ? ` and about $${open.toFixed(2)} in jobs still running,` : ''} of $${over.limitUsd.toFixed(2)}), so no ${what} was started. ` +
@@ -230,8 +225,7 @@ const handlers = {
     let visionTail = '';
     try {
       const callerModel = ownModel(agentId);
-      const callerCaps = callerModel ? getModelCapabilities(callerModel) : [];
-      if (callerCaps.length > 0 && !callerCaps.includes('vision')) {
+      if (callerModel && lacksCapability(callerModel, 'vision')) {
         visionTail =
           `\n\nNote: your current model does NOT support image input. The image will be delivered to ${userWords(currentAddress(agentId))} as an attachment and ${userWords(currentAddress(agentId))} will see it; you will NOT see it. ` +
           `Acknowledge delivery with a short message ("here's the image you asked for" or similar) but do NOT describe what is "in" the image as if you can see it, anything you write about its visual contents will be a hallucination.`;
@@ -389,8 +383,6 @@ const handlers = {
       }
     }
 
-    const handing = { agentId, usd: clipCharge(modelChoice.modelId, Number(validation.normalized.duration)).costUsd ?? 0 };
-    submitting.add(handing);
     const submit = await submitVideoJob({
       modelId: modelChoice.modelId,
       agentId,
@@ -399,7 +391,7 @@ const handlers = {
       paramSpec,
       canonicalParams: validation.normalized,
       refImagePath,
-    }).finally(() => submitting.delete(handing));
+    });
 
     if (!submit.ok) {
       // Honest stop identity: a submit the user stopped is not a provider refusal,
@@ -482,8 +474,9 @@ const handlers = {
       if (overLimit) return { content: overLimit, isError: true };
     }
 
-    // Resolve to a buffer + mime + filename.
-    let audio: Buffer;
+    // Resolve to a file on disk + mime + filename.
+    let audio: RecordingFile;
+    let dispose: (() => Promise<void>) | undefined;
     let mimeType: string;
     let filename: string;
     // What the audit line names this source as: the attachment id, the resolved
@@ -502,7 +495,7 @@ const handlers = {
         return { content, isError: true };
       }
       try {
-        audio = effectFs.readFileSync(resolved.path);
+        audio = { path: resolved.path, blob: await effectFs.openAsBlob(resolved.path) };
       } catch (err) {
         content = `Error: failed to read attachment from disk: ${err instanceof Error ? err.message : String(err)}`;
         isError = true;
@@ -519,7 +512,7 @@ const handlers = {
         return { content, isError };
       }
       try {
-        audio = effectFs.readFileSync(resolvedPath);
+        audio = { path: resolvedPath, blob: await effectFs.openAsBlob(resolvedPath) };
       } catch (err) {
         content = `Error: failed to read file: ${err instanceof Error ? err.message : String(err)}`;
         isError = true;
@@ -546,16 +539,21 @@ const handlers = {
         isError = true;
         return { content, isError };
       }
-      audio = fetched.buffer;
+      audio = fetched;
+      dispose = fetched.dispose;
       mimeType = fetched.mimeType;
       filename = fetched.filename;
       sourceLabel = `url ${urlArg}`;
     }
 
-    auditLog(agentId, 'transcribe_audio', sourceLabel.slice(0, 200), 'success',
-      `Source ${sourceLabel}, ${audio.length} bytes`);
-
-    const result = await transcribeAudio({ agentId, audio, mimeType, filename, language }, choice);
+    let result: Awaited<ReturnType<typeof transcribeAudio>>;
+    try {
+      auditLog(agentId, 'transcribe_audio', sourceLabel.slice(0, 200), 'success',
+        `Source ${sourceLabel}, ${audio.blob.size} bytes`);
+      result = await transcribeAudio({ agentId, audio, mimeType, filename, language }, choice);
+    } finally {
+      await dispose?.().catch(err => logger.warn('Recording cleanup failed', { error: String(err) }));
+    }
     if (!result.ok) {
       // Honest stop identity: the user's button is not a transcription failure.
       content = result.code === 'STOPPED' ? result.error : `Transcription failed: ${result.error}`;

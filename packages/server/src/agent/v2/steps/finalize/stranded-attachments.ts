@@ -7,6 +7,7 @@ import { createLogger } from '../../../../logger.js';
 import { withUnit } from '../../../../db/unit.js';
 import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { advance, type AgentTurnState } from '../../state.js';
+import { answersAContact } from '../../turn-address.js';
 import { turnParkedTheJob } from '../../engine-exit.js';
 import { filesNotCarried } from '../../../tools/util.js';
 import type { FinalizeContext } from './index.js';
@@ -67,6 +68,7 @@ export async function surfaceStrandedAttachments(
         fileCount: stranded.attachments.length,
         captionCount: stranded.captions.length,
       }, agentId);
+      if (answersAContact(counterparty)) return state;   // shown to the owner, caption and all: no part of the contact's reply
       turnCtx.replyFiles.push(...stranded.attachments);
       const reply = state.lastAssistantTextForIM;
       if (!reply) {

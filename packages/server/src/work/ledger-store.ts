@@ -229,7 +229,7 @@ export function setMeasure(workId: string, measure: Measure, raw: MeasureCount, 
 /** A task's measure was re-read; `remaining` null on the row = it could not be read at `at`. With
  *  `opts.keepStoredOnFailure` (the turn end's re-count) a failed reading is recorded but the row keeps its reading,
  *  so one failed sweep cannot end the job or free a close. The close door never passes it: an outage never
- *  refuses a close. */
+ *  refuses the close of a task that was counted before. */
 export function recordMeasured(
   workId: string, raw: MeasureCount, at: number, opts?: { keepStoredOnFailure?: boolean },
 ): void {

@@ -50,7 +50,6 @@ export interface UseVoiceModeResult {
 interface SavedVoiceSettings {
   wakeWordEnabled: boolean;
   wakePhrase: string;
-  sleepPhrase: string;
   bargeInEnabled: boolean;
   soundEffectsEnabled: boolean;
 }
@@ -61,23 +60,21 @@ export function invalidateSavedVoiceSettings(): void { savedPromise = null; }
 export async function loadSavedVoiceSettings(): Promise<SavedVoiceSettings> {
   if (savedPromise) return savedPromise;
   savedPromise = (async () => {
-    const [wake, wp, sp, primaryName, bargeIn, sfx] = await Promise.all([
+    const [wake, wp, primaryName, bargeIn, sfx] = await Promise.all([
       api.getSetting('voice.wake_word_enabled'),
       api.getSetting('voice.wake_phrase'),
-      api.getSetting('voice.sleep_phrase'),
       api.getSetting('primary_agent_name'),
       api.getSetting('voice.barge_in_enabled'),
       api.getSetting('voice.sound_effects_enabled'),
     ]);
     // A read that failed says nothing about what the owner saved: use defaults for this call
     // only, and read again next time rather than remembering them for the page's life.
-    if (![wake, wp, sp, primaryName, bargeIn, sfx].every((r) => r.ok)) savedPromise = null;
+    if (![wake, wp, primaryName, bargeIn, sfx].every((r) => r.ok)) savedPromise = null;
     const primary = (primaryName.ok && primaryName.data.value && primaryName.data.value.trim()) || 'agent';
     const defaultWakePhrase = `hey ${primary.toLowerCase()}`;
     return {
       wakeWordEnabled: wake.ok && wake.data.value === 'true',
       wakePhrase: (wp.ok && wp.data.value && wp.data.value.trim()) || defaultWakePhrase,
-      sleepPhrase: (sp.ok && sp.data.value && sp.data.value.trim()) || 'stop listening',
       // Off by default: phone speakers echo the agent's TTS into the mic, so voice
       // barge-in is unreliable. Headphone users can enable it in Settings.
       bargeInEnabled: bargeIn.ok && bargeIn.data.value === 'true',
@@ -144,8 +141,6 @@ export function useVoiceMode({ agentId, reply }: UseVoiceModeOptions): UseVoiceM
     setResolvedBargeInEnabled(saved.bargeInEnabled);
     setResolvedSoundEffectsEnabled(saved.soundEffectsEnabled);
     const heard = {
-      wakePhrase: saved.wakePhrase,
-      sleepPhrase: saved.sleepPhrase,
       bargeInEnabled: saved.bargeInEnabled,
       soundEffectsEnabled: saved.soundEffectsEnabled,
     };

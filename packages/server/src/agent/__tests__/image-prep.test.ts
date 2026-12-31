@@ -28,10 +28,10 @@ afterEach(() => {
 });
 
 describe('prepareImageForModel', () => {
-  it('passes through a small image under the size budget', () => {
+  it('passes through a small image under the size budget', async () => {
     const p = path.join(tmpDir, 'tiny.png');
     fs.writeFileSync(p, TINY_PNG);
-    const result = prepareImageForModel(p, 'image/png');
+    const result = await prepareImageForModel(p, 'image/png');
     expect(result).not.toBeNull();
     expect(result!.freshlyResized).toBe(false);
     expect(result!.mediaType).toBe('image/png');
@@ -39,19 +39,19 @@ describe('prepareImageForModel', () => {
     expect(result!.originalSize).toBeLessThan(SAFE_RAW_BYTES);
   });
 
-  it('normalizes unusual media types to canonical strings', () => {
+  it('normalizes unusual media types to canonical strings', async () => {
     const p = path.join(tmpDir, 'tiny.jpg');
     fs.writeFileSync(p, TINY_PNG); // bytes are PNG but the media type lookup is what we check
-    const result = prepareImageForModel(p, 'image/JPG');
+    const result = await prepareImageForModel(p, 'image/JPG');
     expect(result!.mediaType).toBe('image/jpeg');
   });
 
-  it('a picture of a type the models do not take is converted, never relabelled', () => {
+  it('a picture of a type the models do not take is converted, never relabelled', async () => {
     const png = path.join(tmpDir, 'tiny.png');
     fs.writeFileSync(png, TINY_PNG);
     const tiff = path.join(tmpDir, 'small.tiff');
     execFileSync('/usr/bin/sips', ['-s', 'format', 'tiff', png, '--out', tiff], { stdio: 'pipe' });
-    const result = prepareImageForModel(tiff, 'image/tiff');
+    const result = await prepareImageForModel(tiff, 'image/tiff');
     expect(result).not.toBeNull();
     expect(result!.mediaType).toBe('image/jpeg');
     expect(result!.data[0]).toBe(0xff);
@@ -59,8 +59,8 @@ describe('prepareImageForModel', () => {
     expect(fs.readdirSync(tmpDir).sort(), 'the smaller copy is not written beside the picture').toEqual(['small.tiff', 'tiny.png']);
   });
 
-  it('returns null when the source file does not exist', () => {
-    const result = prepareImageForModel(path.join(tmpDir, 'nope.jpg'), 'image/jpeg');
+  it('returns null when the source file does not exist', async () => {
+    const result = await prepareImageForModel(path.join(tmpDir, 'nope.jpg'), 'image/jpeg');
     expect(result).toBeNull();
   });
 });

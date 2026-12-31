@@ -9,7 +9,7 @@ vi.mock('../lib/api', async () => {
     ...(await vi.importActual<Record<string, unknown>>('../lib/api')),
     request: vi.fn(async (path: string, init?: { method?: string }) => {
       if (init?.method === 'DELETE') { deletes.asked++; return { ok: false, error: 'The model is in use.' }; }
-      if (path.endsWith('/deps/check')) return { ok: true, data: { node: there, brew: there, ollama: there, cliclick: there, playwright: there, nomic: there } };
+      if (path.endsWith('/deps/check')) return { ok: true, data: { node: there, brew: there, ollama: there, playwright: there, nomic: there } };
       return { ok: true, data: path.endsWith('/ollama/models') ? [{ name: 'llama3.3', size: 1 }] : {} };
     }),
   };

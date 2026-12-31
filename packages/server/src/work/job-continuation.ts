@@ -6,7 +6,7 @@ import { serveLater } from '../agent/v2/serve-later.js';
 import { linkedTaskOf } from './ask-settlement.js';
 import { originOfTasks } from './job-origin.js';
 import { askIdForMessage } from './store.js';
-import { requestsTakenUpBy, tasksServedBy } from './task-turns.js';
+import { requestsClaimedBy, tasksServedBy } from './task-turns.js';
 import { ENGINE_SCAFFOLD_ROOT_KIND, PARKED_JOB_TITLE } from './tracker-view.js';
 import { openTrackerTask } from './tracker-store.js';
 
@@ -36,14 +36,14 @@ export function requestBesideJob(agentId: string): string | null {
 export const jobOfTurn = (agentId: string, request: string | null): string | null =>
   requestBesideJob(agentId) ? linkedTaskOf(agentId, request) : turnContext(agentId)?.servedJob ?? linkedTaskOf(agentId, request) ?? tasksServedBy(agentId)[0] ?? null;
 
-/** The request this turn serves: the one beside a carried job, else the one person's request it took up (none when it
- *  took up two), else another agent's request. */
+/** The request this turn serves: the one beside a carried job, else the one person's request it claimed (none when it
+ *  claimed two), else another agent's request. */
 export function requestOfTurn(agentId: string): string | null {
   const bag = turnContext(agentId);
   if (bag?.turnNumber === undefined) return null;
   const beside = requestBesideJob(agentId);
   if (beside) return beside;
-  const asks = requestsTakenUpBy(agentId, bag.turnNumber);
+  const asks = requestsClaimedBy(agentId, bag.turnNumber);
   if (asks.length > 1) return null;
   return asks.length === 1 ? asks[0]!.slice('ask:'.length) : bag.servedRequest?.messageId ?? null;
 }

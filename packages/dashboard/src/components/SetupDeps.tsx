@@ -20,7 +20,6 @@ interface DepState {
   brew: DepStatus;
   ollama: DepStatus;
   ollamaRunning: boolean;
-  cliclick: DepStatus;
   playwright: DepStatus;
   nomic: DepStatus;
 }
@@ -71,7 +70,7 @@ const DepItem = ({ label, status, detail, error, onRetry, onStart }: {
 export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
   const [deps, setDeps] = useState<DepState>({
     node: 'checking', brew: 'checking', ollama: 'checking',
-    ollamaRunning: false, cliclick: 'checking', playwright: 'checking', nomic: 'checking',
+    ollamaRunning: false, playwright: 'checking', nomic: 'checking',
   });
   const [depErrors, setDepErrors] = useState<Record<string, string>>({});
   const [checkError, setCheckError] = useState<string | null>(null);   // the check itself failed: nothing is known
@@ -95,7 +94,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
     deps.ollamaRunning &&
     deps.nomic === 'installed';
 
-  const allInstalling = [deps.ollama, deps.cliclick, deps.playwright, deps.nomic].some(s => s === 'installing');
+  const allInstalling = [deps.ollama, deps.playwright, deps.nomic].some(s => s === 'installing');
 
   useEffect(() => {
     onReady?.(requiredReady);
@@ -104,7 +103,9 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   // ── Check deps (no auto-install) ──
 
   const checkDeps = useCallback(async () => {
-    setDeps(d => ({ ...d, node: 'checking', brew: 'checking', ollama: 'checking', cliclick: 'checking', playwright: 'checking', nomic: 'checking' }));
+    // What is already installed stays shown while it is checked again, so the cards it opens stay put.
+    const again = (s: DepStatus): DepStatus => (s === 'installed' ? s : 'checking');
+    setDeps(d => ({ ...d, node: again(d.node), brew: again(d.brew), ollama: again(d.ollama), playwright: again(d.playwright), nomic: again(d.nomic) }));
     setDepErrors({});
     setCheckError(null);
 
@@ -112,13 +113,12 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
       node: { installed: boolean; version: string };
       brew: { installed: boolean };
       ollama: { installed: boolean; running: boolean };
-      cliclick: { installed: boolean };
       playwright: { installed: boolean };
       nomic: { installed: boolean };
     }>(`${API}/deps/check`);
 
     if (!result.ok) {
-      setDeps(d => ({ ...d, node: 'unknown', brew: 'unknown', ollama: 'unknown', cliclick: 'unknown', playwright: 'unknown', nomic: 'unknown' }));
+      setDeps(d => ({ ...d, node: 'unknown', brew: 'unknown', ollama: 'unknown', playwright: 'unknown', nomic: 'unknown' }));
       setCheckError(result.error);
       return;
     }
@@ -129,7 +129,6 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
       brew: d.brew.installed ? 'installed' : 'not-installed',
       ollama: d.ollama.installed ? 'installed' : 'not-installed',
       ollamaRunning: d.ollama.running,
-      cliclick: d.cliclick.installed ? 'installed' : 'not-installed',
       playwright: d.playwright.installed ? 'installed' : 'not-installed',
       nomic: d.nomic.installed ? 'installed' : 'not-installed',
     });
@@ -161,10 +160,6 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
         setDeps(d => ({ ...d, ollama: 'failed' }));
         setDepErrors(e => ({ ...e, ollama: r.error }));
       }
-    } else if (dep === 'cliclick') {
-      const r = await request(`${API}/deps/install/cliclick`, { method: 'POST' });
-      setDeps(d => ({ ...d, cliclick: r.ok ? 'installed' : 'failed' }));
-      if (!r.ok) setDepErrors(e => ({ ...e, cliclick: r.error }));
     } else if (dep === 'playwright') {
       const r = await request(`${API}/deps/install/playwright`, { method: 'POST' });
       setDeps(d => ({ ...d, playwright: r.ok ? 'installed' : 'failed' }));
@@ -203,7 +198,6 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
       }
     }
 
-    if (!d.cliclick.installed) await installDep('cliclick');
     if (!d.playwright.installed) await installDep('playwright');
 
     // Re-check Ollama running state before pulling nomic
@@ -290,7 +284,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
     setRemoving(r.ok ? null : { name, refused: r.error });
   };
 
-  const hasFailed = [deps.ollama, deps.cliclick, deps.playwright, deps.nomic].some(s => s === 'failed');
+  const hasFailed = [deps.ollama, deps.playwright, deps.nomic].some(s => s === 'failed');
 
   const pct = pullProgress && pullProgress.total > 0 ? Math.round((pullProgress.completed / pullProgress.total) * 100) : null;
   const speed = pullProgress && pullElapsed > 0 && pullProgress.completed > 0 ? `${(pullProgress.completed / 1048576 / pullElapsed).toFixed(1)} MB/s` : null;
@@ -310,13 +304,6 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
           error={depErrors.ollama}
           onRetry={() => installDep('ollama')}
           onStart={deps.ollama === 'installed' && !deps.ollamaRunning && !allInstalling ? installAllMissing : undefined}
-        />
-        <DepItem
-          label="cliclick"
-          status={deps.cliclick}
-          detail="Mouse and keyboard control"
-          error={depErrors.cliclick}
-          onRetry={() => installDep('cliclick')}
         />
         <DepItem
           label="Playwright Chromium"
@@ -436,9 +423,9 @@ export const SetupPermissions = () => {
     {
       key: 'accessibility',
       apiKey: 'accessibility',
-      label: 'Accessibility',
-      description: 'Lets agents control the mouse and keyboard',
-      hint: 'In System Settings, Privacy & Security, Accessibility, click "+" and add /opt/homebrew/bin/cliclick (Apple Silicon) or /usr/local/bin/cliclick (Intel). Not there? Type "which cliclick" in Terminal and add that path.',
+      label: 'Device Control and Data Access (Accessibility)',
+      description: 'Lets agents work the controls of Mac apps, the mouse and the keyboard',
+      hint: 'Click "Open Settings": macOS then lists the program that runs the Dojo, often called "node". Turn it on under Privacy & Security, "Device Control and Data Access" (older macOS: "Accessibility"). An entry for cliclick is no longer used and can be removed.',
     },
     {
       key: 'full_disk',
@@ -456,8 +443,8 @@ export const SetupPermissions = () => {
     },
   ];
 
-  // Three states because `unknown` is a real server answer (e.g. Accessibility without
-  // cliclick); folding it into denied would accuse an owner of denying what they never denied.
+  // Three states because `unknown` is a real server answer (e.g. the screen helper
+  // cannot start); folding it into denied would accuse an owner of denying what they never denied.
   const STATE = {
     granted: { icon: 'check', color: 'text-good', word: 'Granted' },
     denied: { icon: 'x', color: 'text-error', word: 'Not granted' },

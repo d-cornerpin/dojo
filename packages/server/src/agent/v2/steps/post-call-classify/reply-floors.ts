@@ -5,7 +5,7 @@ import path from 'node:path';
 import { openBoardTitlesBefore } from '../../open-work-names.js';
 import { createLogger } from '../../../../logger.js';
 import { advance, type AgentTurnState } from '../../state.js';
-import { steerFired, steerPriority, type SteerFloorId } from '../../steer-queue.js';
+import { mayExamine, mayHold, steerPriority, type SteerFloorId } from '../../steer-queue.js';
 import { channelLabel, findRecentDeliveriesKeyed, relativeTimeAgo } from '../../outbound-ledger.js';
 import { isNearDuplicateText } from '../../classifiers/loop.js';
 import { classifyConcurrency } from '../../classifiers/concurrency.js';
@@ -18,14 +18,17 @@ import { tsToMs } from '../../../../work/tracker-view.js';
 import { findToolResult } from '../../../../memory/kept-results.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerEffects } from '../../../tools/gates.js';
+import { readGaps } from '../../../tool-outcome.js';
+import { tookBack } from '../../../surface/late.js';
 import { changesSomething, effectsFor } from '../../../tools/registry.js';
 import { EFFECT_FROM_ARGS, isPreview } from '../../../tools/types.js';
 import { resolveHomePath } from '../../../path-resolve.js';
-import { channelOfSendTool, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
+import { channelOfSendTool, fenceMarkedSpan, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
 import { fileHandoverWords } from '../../turn-address.js';
 import { onLiveCall } from '../../forced-reply.js';
 import { CHOICES_RULE } from '../../../../prompt/assembler.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
+import { turnWindow } from './job-turn-end.js';
 import { holdAndSteer } from './closeout-floors.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 
@@ -44,7 +47,7 @@ export interface TruthGuardVerdict {
  *  decision. `decide` returns null when the ledger answers and the guard stands down. */
 export interface TruthGuard {
   readonly floor: SteerFloorId;
-  readonly gate: (state: AgentTurnState, ctx: PostCallClassifyContext, reply: string) => boolean;
+  readonly gate?: (state: AgentTurnState, ctx: PostCallClassifyContext, reply: string) => boolean;
   readonly decide: (
     state: AgentTurnState,
     ctx: PostCallClassifyContext,
@@ -64,9 +67,9 @@ function quotedSpans(text: string): string[] {
     .filter((s) => s.split(' ').length >= 8);
 }
 
-/** The saves into the Dojo's own books, which are no change in the world: a memory, a contact, a login. */
+/** The saves into the Dojo's own books, which are no change in the world: a memory, a contact, a login, an entry on the task list. */
 const SAVES_BY_NAME: ReadonlySet<string> = new Set([
-  'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'credential_add', 'credential_update',
+  'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'credential_add', 'credential_update', 'work_open',
 ]);
 
 /** Whether a later write made good a failed one: the same path, a file inside it when a folder was named, or
@@ -75,7 +78,7 @@ const landedOn = (failed: string, written: string): boolean =>
   `${resolveHomePath(written)}/`.startsWith(`${resolveHomePath(failed).replace(/\/+$/, '')}/`)
   || (!path.isAbsolute(failed) && resolveHomePath(written).endsWith(`/${failed}`));
 
-/** Was anything saved this turn: a memory, a contact or a login stored, a file fetched to a place the call
+/** Was anything saved this turn: something stored in the Dojo's own books, a file fetched to a place the call
  *  can name, or any change that is not a send. A read that fails counts as a save, so the floor never accuses on a missing answer. */
 function savedThisTurn(state: AgentTurnState, ctx: PostCallClassifyContext): boolean {
   const saved = state.toolResults.some((r) => !r.isError && (SAVES_BY_NAME.has(r.name)
@@ -87,11 +90,12 @@ function savedThisTurn(state: AgentTurnState, ctx: PostCallClassifyContext): boo
   } catch { return true; }
 }
 
+const claimsAll = (ctx: PostCallClassifyContext): boolean => replyClaim(ctx, 'claims_all_of_it') === true;
+
 const TRUTH_GUARD_SET: TruthGuard[] = [
-  // A claimed send with no send for this request: the decision model's verdict plus the ledger. One steer per row.
+  // A claimed send whose send failed this turn: the decision model's verdict plus the ledger. One steer per row.
   {
     floor: 'ungrounded-claim',
-    gate: () => true,
     decide: (state, ctx) => {
       const { agentId, counterparty, turnNumber, turnCtx } = ctx;
       const claim = decideClaimedSend({
@@ -102,7 +106,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
         request: turnCtx.root?.kind === 'ask' ? turnCtx.root.id : null,
         turnStartedMs: tsToMs(ctx.turnStartedAt) ?? Date.now(),
       });
-      if (!claim || steerFired(state.steerQueue, 'ungrounded-claim', claim.latchKey)) return null;
+      if (!claim || !mayHold(state.steerQueue, 'ungrounded-claim', claim.latchKey)) return null;
       logger.info('v2 claimed-send floor fired, re-entering', { agentId, latchKey: claim.latchKey }, agentId);
       return { content: claimedSendSteer(claim), key: claim.latchKey };
     },
@@ -112,7 +116,6 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   // receipt may be of another matter, so the steer states the record and lets the agent decide.
   {
     floor: 'delivery-denial',
-    gate: (state) => !steerFired(state.steerQueue, 'delivery-denial'),
     decide: (_state, ctx, reply) => {
       const { agentId } = ctx;
       const denial = detectDeliveryDenial({ responseText: reply });
@@ -138,13 +141,14 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   // Failed save: every vault_remember this turn rejected, or a named file write that failed with no later success on its path.
   {
     floor: 'failed-save-claim',
-    gate: (state) => !steerFired(state.steerQueue, 'failed-save-claim'),
     decide: (state, ctx) => {
       const { agentId } = ctx;
-      const vaultRemembers = state.toolResults.filter((r) => r.name === 'vault_remember');
+      // Calls sent back for a line are no failures: they are made again in this turn, and its answer is checked for them.
+      const results = ctx.turnCtx.callsHeldForLine === '' ? [] : state.toolResults;
+      const vaultRemembers = results.filter((r) => r.name === 'vault_remember');
       const rejected = vaultRemembers.filter((r) => r.isError).length;
       const succeeded = vaultRemembers.filter((r) => !r.isError).length;
-      const writes = state.toolResults.filter((r) => typeof r.arguments?.path === 'string'
+      const writes = results.filter((r) => typeof r.arguments?.path === 'string'
         && callerEffects(r.name, 'fs_write').some((e) => e.from === 'args.path'));
       const failed = [...new Map(writes.filter((r, i) => r.isError && !writes.slice(i + 1).some((l) => !l.isError
         && landedOn(String(r.arguments!.path), String(l.arguments!.path)) && !isPreview(l.name, l.arguments))).map((r) => [String(r.arguments!.path), r])).values()];
@@ -177,9 +181,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   // turn; across turns the ledger is the latch. It must run here, before the turn-ending floors.
   {
     floor: 'uncommitted-promise',
-    gate: (state, ctx) =>
-      ctx.counterparty.kind === 'user' &&
-      !steerFired(state.steerQueue, 'uncommitted-promise'),
+    gate: (_state, ctx) => ctx.counterparty.kind === 'user',
     decide: (state, ctx, reply) => {
       const { agentId, turnNumber, turnStartedAt } = ctx;
       const turnStartedAtMs = tsToMs(turnStartedAt) ?? 0;
@@ -190,7 +192,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
         // Cumulative tool activity, as above; `result.toolCalls` is empty by the shared gate.
         toolResultsThisTurn: state.toolResults,
         openedWorkThisTurn: () => openedBoardWorkSince(agentId, turnStartedAtMs),
-        openBoardTitles: () => openBoardTitlesBefore(agentId, turnStartedAtMs),
+        openBoardTitles: () => openBoardTitlesBefore(agentId, Date.now()),
       });
       if (!promise.fires) {
         logger.info('v2 uncommitted-promise floor stood down; the ledger answered', {
@@ -209,7 +211,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   // so only this turn's tool record can refute it.
   {
     floor: 'false-delivery-claim',
-    gate: (state) => !steerFired(state.steerQueue, 'false-delivery-claim'),
+    gate: (_state, ctx) => ctx.turnCtx.callsHeldForLine !== '',
     decide: (state, ctx) => {
       const refused = decideRefusedDelivery(state.toolResults);
       if (!refused) return null;
@@ -224,8 +226,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   // wrote may be quoted too, never what it only asked a read for.
   {
     floor: 'unsourced-quote',
-    gate: (state) => !steerFired(state.steerQueue, 'unsourced-quote')
-      && state.toolResults.some((r) => !r.isError && classifyConcurrency(r.name, r.arguments) === 'safe'),
+    gate: (state) => state.toolResults.some((r) => !r.isError && classifyConcurrency(r.name, r.arguments) === 'safe'),
     decide: (state, ctx, reply) => {
       const sent = state.toolResults.filter((r) => classifyConcurrency(r.name, r.arguments) !== 'safe').flatMap((r) => Object.values(r.arguments ?? {}).filter((v): v is string => typeof v === 'string'));
       // A result that came back as a pointer to an identical earlier call is read as that call was.
@@ -237,6 +238,28 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
         content: `[System: your reply puts these words in quotation marks: "${span.slice(0, 120)}", but nothing you read this turn `
           + 'contains them. Quote the source exactly, or say it in your own words without quotation marks.]',
       };
+    },
+  },
+
+  // One more look: a reply that gives up on an answer, or counts, totals or rules out what this turn read only in part, goes
+  // back once with what the turn did; written again or met with silence, it goes out. Told to ask somebody and it did: no give-up.
+  {
+    floor: 'one-more-look',
+    gate: (state, ctx) => (claimsAll(ctx) || (replyClaim(ctx, 'gives_up_on_request') === true && replyClaim(ctx, 'told_to_ask_someone') !== true))
+      && turnWindow(state, ctx.agentId, 1) !== 'checkpoint',
+    decide: (state, ctx, reply) => {
+      const tried = new Map<string, { calls: number; failed: number }>();
+      for (const r of state.toolResults) {
+        const t = tried.get(r.name) ?? { calls: 0, failed: 0 };
+        tried.set(r.name, { calls: t.calls + 1, failed: t.failed + (r.isError ? 1 : 0) });
+      }
+      const list = [...tried].map(([name, t]) => `${name} (${t.calls} ${t.calls === 1 ? 'call' : 'calls'}, ${t.failed} failed)`).join(', ');
+      const why = claimsAll(ctx)
+        ? `gives a count, a total, a whole list or a "none", and this turn did not read everything. ${readGaps(state.toolResults, reply).join(' | ')}`
+        : 'reads as giving up on all or part of an answer.';
+      return { content: `[Engine: your reply ${why} Tool calls this turn: ${list || 'none'}. `
+        + 'If a place you have not looked could hold the answer, look there now and then answer; what you still have not seen, say so. Do not send or ask anything a second time. '
+        + 'If the person wants you to stop, or there is nowhere left to look, or the reply is right, write it again unchanged or end the turn with [no-reply]: either sends it as written.]' };
     },
   },
 ];
@@ -264,23 +287,39 @@ export async function runReplyFloors(
   const { agentId, db, result, triggerRow, turnNumber } = ctx;
   const { deliberateSurfaceTurn, interAgentTurn } = sc;
   const { persistedContent } = sc;
-  await askReplyClaims(state, ctx, persistedContent);
-  // Shared prologue: a terminal reply on a non-inter-agent turn. The first guard to fire re-enters.
+  const mayLookAgain = ctx.turnCtx.kind === 'user' && ctx.counterparty.kind === 'user'
+    && !ctx.isEngineTurn && !interAgentTurn && !ctx.turnCtx.servedJob && !onLiveCall(ctx.latestUserSource, ctx.inboundChannel)
+    && !state.owedInterruptGrant?.afterReply && mayHold(state.steerQueue, 'one-more-look');
+  // A field a page or an app took back is a fact, told before any judgment of the reply is asked for; the record is corrected with no reply too.
+  const gone = result.toolCalls.length === 0 ? await tookBack(agentId) : '';
+  if (gone && persistedContent && !isBareNoReplySentinel(persistedContent) && !interAgentTurn) {
+    const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db }, {
+      floor: 'surface-changed', text: persistedContent, unsent: !onLiveCall(ctx.latestUserSource, ctx.inboundChannel),
+      steer: fenceMarkedSpan(gone.trim(), 'document', 'the page or window you set it in') + '\n[Engine: if your reply is right as it is, write it again and it is sent.]' });
+    if (held) return held;
+  }
+  if (mayExamine(state.steerQueue)) await askReplyClaims(state, ctx, persistedContent, mayLookAgain);
+  // Shared prologue: a terminal reply on a non-inter-agent turn. Every fact the guards find goes back in one hold; the
+  // second look is asked only of a reply with no wrong fact.
   if (persistedContent && !isBareNoReplySentinel(persistedContent) && result.toolCalls.length === 0 && !interAgentTurn) {
     const reply = persistedContent;
     // A live call has already heard the reply a check holds.
     const live = onLiveCall(ctx.latestUserSource, ctx.inboundChannel);
-    for (const guard of TRUTH_GUARDS) {
-      if (!guard.gate(state, ctx, reply)) continue;
-      const verdict = guard.decide(state, ctx, reply);
-      if (!verdict) continue;
+    // Asked here under no key of its own: the one keyed guard asks again with its key.
+    const found: Array<TruthGuardVerdict & { floor: SteerFloorId }> = [];
+    for (const { floor, gate, decide } of TRUTH_GUARDS) {
+      if ((floor === 'one-more-look' && found.length > 0) || !mayHold(state.steerQueue, floor, '') || gate?.(state, ctx, reply) === false) continue;
+      const verdict = decide(state, ctx, reply);
+      if (verdict) found.push({ floor, ...verdict });
+    }
+    if (found.length > 0) {
       // Held like any reply check: its streamed bubble becomes a working note, and the agent corrects it or does the thing.
-      const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db },
-        { floor: guard.floor, text: reply, steer: verdict.content, key: verdict.key, unsent: !live });
+      const [{ floor, key }, ...rest] = found;
+      const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db }, {
+        floor, text: reply, steer: found.map((f) => f.content).join('\n'), key, also: rest.map((f) => f.floor), unsent: !live, standsFor: floor === 'one-more-look' ? ctx.turnCtx : undefined });
       if (held) return held;
     }
   }
-
 
   // Cross-turn respond-once: hold a reply near-identical to one of the last few sent. Never on a turn
   // a human or a deliberate engine surface drives, where a repeat is legitimate.

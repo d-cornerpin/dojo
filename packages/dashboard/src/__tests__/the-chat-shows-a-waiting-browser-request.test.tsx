@@ -32,3 +32,13 @@ it('stands under the welcome with its reason, and gives way to the browser it op
   await waitFor(() => expect(screen.queryByText('Your browser needs you')).toBeNull());
   page.unmount();
 });
+
+it('stands in a helper\'s own chat when that helper asks', async () => {
+  const answer = vi.mocked(api.request).getMockImplementation()!;
+  vi.mocked(api.request).mockImplementation(async (url, init) => (url === '/browser/status' ? { ok: true, data: { ...status, agent: 'agent-two' } } : answer(url, init)) as never);
+  const page = await comeHome();
+  expect(screen.queryByText('Your browser needs you')).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByText('switch-agent')); });
+  expect(await screen.findByText('Your browser needs you')).toBeTruthy();
+  page.unmount();
+});

@@ -44,8 +44,8 @@ describe('The Profile tab lists your mailboxes', () => {
     identityAnswers({ content: '# User Profile', mailboxes: TWO_MAILBOXES });
     render(<ProfileTab />);
 
-    await screen.findByText('Your mailboxes');
-    expect(screen.getByText('me@gmail.test')).toBeTruthy();
+    expect(await screen.findByText('me@gmail.test')).toBeTruthy();
+    expect(screen.getByText('Your mailboxes')).toBeTruthy();
     expect(screen.getByText('me@work.test')).toBeTruthy();
     expect(screen.getByText('Google')).toBeTruthy();
     expect(screen.getByText('Microsoft')).toBeTruthy();

@@ -54,6 +54,7 @@ export function readFileSync(target: fs.PathLike, encoding?: BufferEncoding): st
 /** A file as a Blob that streams from disk, for an upload too big to hold in memory. */
 export function openAsBlob(target: string): Promise<Blob> {
   check('fs_read', target);
+  fs.closeSync(fs.openSync(target, 'r'));   // openAsBlob reports an unreadable file only later, and without its reason
   return fs.openAsBlob(target);
 }
 
