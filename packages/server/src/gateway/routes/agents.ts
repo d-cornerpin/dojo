@@ -11,6 +11,7 @@ import { refuseStaleWholeDocument } from './whole-document-guard.js';
 import { readAgentPromptSurface, writeAgentPromptSurface } from '../../prompt/agent-prompt-surface.js';
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../ws.js';
+import { submitUserMessage } from './chat.js';
 import { isPrimaryAgent, getPrimaryAgentId } from '../../config/platform.js';
 import { setAgentModel } from '../../agent/model-switch.js';
 import type { AccessGrants, AgentDetail, Model } from '@dojo/shared';
@@ -211,29 +212,8 @@ agentsRouter.post('/', async (c) => {
     // Store system prompt as first message (no spawn injection)
     insertMessageIfAbsent({ id: uuidv4(), agentId, role: 'system', content: body.systemPrompt });
 
-    // Store initial user message (just the task)
-    const initMsgId = uuidv4();
-    insertMessageIfAbsent({ id: initMsgId, agentId, role: 'user', content: body.systemPrompt });
-    // Broadcast the owner-lane user row so the agent's first message shows without a reload; the
-    // agent:created event below says nothing about it.
-    broadcast({
-      type: 'chat:message',
-      agentId,
-      message: {
-        id: initMsgId, agentId, role: 'user' as const, content: body.systemPrompt,
-        tokenCount: null, modelId: null, cost: null, latencyMs: null,
-        createdAt: new Date().toISOString(),
-      },
-    });
-
-    // Start the agent runtime
-    const runtime = getAgentRuntime();
-    runtime.handleMessage(agentId, body.systemPrompt).catch(err => {
-      logger.error('Dashboard agent initial run failed', {
-        agentId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+    // The form's text is also the owner's first message to the agent, sent through his own door: saved, shown and answered.
+    await submitUserMessage(agentId, body.systemPrompt);
 
     logger.info('Dashboard agent created', { agentId, name });
 
