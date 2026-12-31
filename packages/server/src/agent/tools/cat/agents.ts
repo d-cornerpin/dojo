@@ -1284,7 +1284,7 @@ export const agentsHandlers: ToolHandlerMap = {
       switch (a.status) {
         case 'idle': return 'ready';
         case 'working': return 'working';
-        case 'paused': return brief ? 'PAUSED' : needsHealing(a) ? 'PAUSED (hit error loop, needs reset_session to recover)' : 'PAUSED (on purpose, not by a fault)';
+        case 'paused': return brief ? 'PAUSED' : needsHealing(a) ? 'PAUSED (hit error loop; a message from the main agent starts it again, or reset_session clears its session)' : 'PAUSED (on purpose, not by a fault)';
         case 'error': return brief ? 'INJURED' : 'INJURED (runtime error, needs reset_session to recover, or will retry on next message but may re-fail)';
         case 'terminated': return 'terminated';
         default: return String(a.status);

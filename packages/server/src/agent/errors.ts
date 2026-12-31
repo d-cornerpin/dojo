@@ -68,7 +68,7 @@ export function recordError(agentId: string): boolean {
     const words = pausedWords(agentId);
     tellOwner(`paused:${agentId}`, words);
     void sendAlert(words, 'notice', { kind: 'broken-agent', agentId });
-    broadcast({ type: 'chat:error', agentId, error: words, code: 'ERROR_LOOP', severity: 'error', cardClass: 'action', retryable: false });   // paused until he acts
+    broadcast({ type: 'chat:error', agentId, error: words, code: 'ERROR_LOOP', severity: 'error', cardClass: 'action', retryable: false });   // paused until a message or a reset
 
     return true;
   }

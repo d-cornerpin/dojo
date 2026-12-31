@@ -1,4 +1,4 @@
-// The gates that can refuse a call before it runs: the start-line hold, the main agent's warn-once hurdle, the routine-makes-routine hold, the send holds (`holdSendOnce`:
+// The gates that can refuse a call before it runs: the room of one answer, the start-line hold, the main agent's warn-once hurdle, the routine-makes-routine hold, the send holds (`holdSendOnce`:
 // each reason holds a call that speaks to a person once; the identical call goes) and the never-mind hold, plus the hoarding advisory, which refuses nothing.
 // A refusal comes back as `{ state, refusal }` and `run-one.ts` returns it as the call's result.
 
@@ -12,7 +12,7 @@ import { isOwnerIMessageRecipient } from '../../../../services/safe-senders.js';
 import { LOADING_GATE_THRESHOLD, isStructuringTool } from '../../classifiers/hoarding.js';
 import { classifyConcurrency } from '../../classifiers/concurrency.js';
 import { persistEngineSteer } from '../../engine-steer.js';
-import type { AgentTurnState } from '../../state.js';
+import { CALLS_PER_ANSWER, type AgentTurnState } from '../../state.js';
 import { steerFired } from '../../steer-queue.js';
 import { replyChannelWords, userWords } from '../../turn-address.js';
 import { personShownALineThisTurn } from '../../person-shown-this-turn.js';
@@ -40,6 +40,15 @@ import { stopCutOutcome } from './stop-race.js';
 import { techniqueChangeGate } from '../../../../techniques/change-gate.js';
 
 const logger = createLogger('v2-loop');
+
+/** The one call kept past the limit does not run; its result tells the agent of every call that did not. */
+function pastTheAnswersRoom(tc: ToolCall, { toolCalls, callsAsked = toolCalls.length }: ExecuteContext['result']): PendingToolResult | null {
+  if (toolCalls.findIndex((c) => c.id === tc.id) < CALLS_PER_ANSWER) return null;
+  const after = callsAsked - CALLS_PER_ANSWER - 1;
+  return { toolCallId: tc.id, name: tc.name, isError: true,
+    content: `${NOTHING_RAN} This answer asked for ${callsAsked} calls, and only the first ${CALLS_PER_ANSWER} of an answer run: this call${after > 0 ? ` and the ${after} after it` : ''} did not. `
+      + 'Make what you still need of them in your next answer.' };
+}
 
 /** Hurdle, never a block: a main-agent call that could wreck the Mac or the Dojo is warned once; the identical repeat runs. */
 function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: TurnContext['refusedOnceSigs']): PendingToolResult | null {
@@ -225,6 +234,8 @@ export function runRefusalGates(
   const { refusedOnceSigs } = turnCtx;
   refusedOnceSigs.answer = ctx.result.toolCalls;   // every once-key, here or in the tool, is counted against this answer
 
+  const past = pastTheAnswersRoom(tc, ctx.result);
+  if (past) return { state, refusal: past };
   // The start-line hold, once per turn: a person who has heard nothing gets the line before this pass's work runs, if it can run.
   if (turnCtx.startAckSteersInjected === 2 && !turnCtx.toolPhaseEndedByRepeats && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
       && !turnCtx.engineStartAckDeliveredThisTurn && !turnCtx.heldLine && !personShownALineThisTurn(agentId, turnNumber)) {

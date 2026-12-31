@@ -10,7 +10,7 @@ import type { ModelCallParams } from '../../../model.js';
 type ModelMessage = ModelCallParams['messages'][number];
 import type { callModel } from '../../../model.js';
 import type { SteerEntry } from '../../steer-queue.js';
-import { advance, type AgentTurnState } from '../../state.js';
+import { advance, CALLS_PER_ANSWER, type AgentTurnState } from '../../state.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import { resolveToolAlias } from '../../../../tools/aliases.js';
 import { toolDefinitionsByName } from '../../../tools/definitions.js';
@@ -149,6 +149,13 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
     tc.arguments = repairArgTypes(toolDefinitionsByName().get(tc.name), tc.arguments ?? {});
   }
 
-  state = advance(state, { lastResponse: result, toolCalls: result.toolCalls });
+  // Cut before the row is stored: some providers refuse every later request that holds an answer with more than 128 calls.
+  // The first call past the limit stays, and its result tells the agent of the rest (`refusal-gates.ts`).
+  if (result.toolCalls.length > CALLS_PER_ANSWER + 1) {
+    result.callsAsked = result.toolCalls.length;
+    result.toolCalls.length = CALLS_PER_ANSWER + 1;
+  }
+
+  state = advance(state, { lastResponse: result });
   return { ...proceed(state), directive: 'proceed', state, messageId, result } as CallLLMOutcome;
 }

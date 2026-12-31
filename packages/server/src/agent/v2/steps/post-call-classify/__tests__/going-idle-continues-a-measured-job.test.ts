@@ -100,7 +100,6 @@ function ranCalls(state: AgentTurnState, taskId: string, calls: ToolCall[], touc
   chargeEffortCalls(calls, { succeeded: () => !failed });
   if (touched.length > 0 && !failed) recordTouched(taskId, 'gmail_label', touched, state.turnStartMs + 1);
   return advance(state, {
-    toolCalls: [...state.toolCalls, ...calls],
     toolResults: [...state.toolResults, ...calls.map((c) => ({ toolCallId: c.id, name: c.name, isError: failed, content: failed ? 'Error: failed' : '[OK]' }) as AgentTurnState['toolResults'][number])],
   });
 }
@@ -420,7 +419,6 @@ describe('D1 fix round 1: the stop is the job task\'s own successful effects; mo
     expect(refused.content).toMatch(/^Refused: [\s\S]*still lists 10412/);
     const close = { id: 'tc-close', name: 'work_update', arguments: { action: 'hand_in', task_id: id, outcome: 'finished' } } as ToolCall;
     state = advance(state, {
-      toolCalls: [...state.toolCalls, close],
       toolResults: [...state.toolResults, { toolCallId: 'tc-close', name: 'work_update', isError: true, content: refused.content } as AgentTurnState['toolResults'][number]],
       trackerStatusUpdatedThisTurn: true,
     });
@@ -437,7 +435,6 @@ describe('D1 fix round 1: the stop is the job task\'s own successful effects; mo
     let state = ranCalls(freshTurn(), id, [labelCall(50)], ids(50));
     const move = { id: 'tc-other', name: 'work_update', arguments: { action: 'status', task_id: other, status: 'blocked' } } as ToolCall;
     state = advance(state, {
-      toolCalls: [...state.toolCalls, move],
       toolResults: [...state.toolResults, { toolCallId: 'tc-other', name: 'work_update', isError: true, content: 'Error: no' } as AgentTurnState['toolResults'][number]],
       trackerStatusUpdatedThisTurn: true,
     });

@@ -84,12 +84,4 @@ describe('validate', () => {
   it('a long moving job has no step or call ceiling', () => {
     expect(() => validate({ ...freshState(), toolCallsExecutedThisTurn: 250, loopCount: 600 })).not.toThrow();
   });
-
-  it('throws on excessive tool batch', () => {
-    const longBatch = Array.from({ length: 150 }, (_, i) => ({
-      id: `tc_${i}`, name: 'file_read', arguments: {} as Record<string, unknown>,
-    }));
-    const s = { ...freshState(), toolCalls: longBatch };
-    expect(() => validate(s)).toThrow(/unreasonable tool call batch/);
-  });
 });

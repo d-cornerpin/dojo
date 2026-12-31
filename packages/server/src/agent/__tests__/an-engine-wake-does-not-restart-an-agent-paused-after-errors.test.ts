@@ -19,7 +19,7 @@ vi.mock('../../services/imessage-bridge.js', async (original) => ({
 
 const box = await import('../../scheduler/__tests__/helpers/reminders-box.js');
 const { db, at, MAIN, checkScheduledTasks, reminder, openRun, OWNER_PHONE } = box;
-const { recordError } = await import('../errors.js');
+const { recordError, pausedWords } = await import('../errors.js');
 const { tellAgentAndWake } = await import('../wake-with-notice.js');
 const { writeAgentStatus } = await import('../agent-status.js');
 const { getAgentRuntime } = await import('../runtime.js');
@@ -82,7 +82,8 @@ describe('an engine wake does not restart an agent paused after errors', () => {
     expect(savedRows('background_command_done')).toBe(1);
   }, 30_000);
 
-  it('a person\'s message to the paused agent still starts a turn', async () => {
+  it('a person\'s message to the paused agent still starts a turn, and its card says so', async () => {
+    expect(pausedWords(MAIN)).toContain('A message from you starts it again.');
     writeAgentStatus(MAIN, 'paused');
     // The owner's safe-sender record: the door wakes only for a sender it knows.
     db().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")

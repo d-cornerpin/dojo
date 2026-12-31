@@ -241,6 +241,8 @@ const REPLY_TOOL = {
 export interface ModelCallResult {
   content: string;
   toolCalls: ToolCall[];
+  /** How many calls the answer asked for, when `toolCalls` was cut to what one answer may hold. */
+  callsAsked?: number;
   inputTokens: number;
   outputTokens: number;
   stopReason: string | null;

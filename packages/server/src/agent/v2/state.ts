@@ -20,6 +20,9 @@ export type TurnPhase =
   // Entered at the top of finally, so on the throw path too: a phase-only advance cannot newly throw.
   | 'teardown';        // the exit path: the turn's own catch + finally
 
+/** The calls of one answer that run; the agent can make the rest in its next answer. */
+export const CALLS_PER_ANSWER = 100;
+
 export interface ModelCallResult {
   content: string;
   toolCalls: ToolCall[];
@@ -89,7 +92,6 @@ export interface AgentTurnState {
   lockedTier: string | null;
 
   lastResponse: ModelCallResult | null;
-  toolCalls: ToolCall[];
   toolResults: ToolResultRecord[];
   /** Steers for the model, drained into the assembled array as synthetic user messages, never persisted. */
   steerQueue: SteerQueue;
@@ -177,7 +179,6 @@ export function initState(params: InitStateParams): AgentTurnState {
     lockedTier: null,
 
     lastResponse: null,
-    toolCalls: [],
     toolResults: [],
     steerQueue: emptySteerQueue(),
     owedInterruptGrant: null,
@@ -230,12 +231,5 @@ export function validate(state: AgentTurnState): void {
   // outputTokensEscalated is bounded where it is spent (the model call); here it need only be a sane count.
   if (!Number.isFinite(state.outputTokensEscalated) || state.outputTokensEscalated < 0) {
     throw new StateValidationError(`outputTokensEscalated invalid: ${state.outputTokensEscalated}`);
-  }
-  // Guards the whole steer queue, so any floor storming trips it.
-  if (state.steerQueue.fired.length > 40) {
-    throw new StateValidationError(`steer runaway: ${state.steerQueue.fired.length} steers this turn`);
-  }
-  if (state.toolCalls.length > 100) {
-    throw new StateValidationError(`unreasonable tool call batch: ${state.toolCalls.length}`);
   }
 }
