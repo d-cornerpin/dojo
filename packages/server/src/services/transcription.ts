@@ -11,7 +11,7 @@ import { getProviderCredential } from '../config/loader.js';
 import { isStopFenced } from '../agent/shared-state.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
 import { getEffectiveTranscriptionModel, type LocalTranscriptionEngine, type TranscriptionModelChoice } from './transcription-model.js';
-import { transcribeBuffer as localTranscribe, isWhisperBinaryAvailable } from '../voice/stt-service.js';
+import { ensureSttReady, transcribeBuffer as localTranscribe, isWhisperBinaryAvailable } from '../voice/stt-service.js';
 import { DEFAULT_WHISPER } from '../voice/model-manager.js';
 import { failureReason, phasedTransferDeadline } from './transfer-deadline.js';
 import { uploadFromDisk } from './upload-from-disk.js';
@@ -20,6 +20,8 @@ import { openAiCompatibleUrl } from './openai-compatible-url.js';
 // Local clips longer than this (seconds of 16 kHz mono PCM) fall back from Moonshine, which loops on
 // long-form audio, to Whisper, which chunks internally.
 const MOONSHINE_MAX_SECONDS = 30;
+// What this Mac may spend on a conversion, and on the words beyond the recording's own length.
+const LOCAL_LIMIT_MS = 10 * 60_000;
 
 const logger = createLogger('transcription');
 
@@ -192,14 +194,22 @@ function isVideoInput(mimeType: string, filename: string): boolean {
   return VIDEO_EXTENSIONS.has(ext);
 }
 
+/** What `work` gives, or the signal's reason as soon as it is cut: an engine deep in one piece must not hold the agent. */
+const untilCut = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => Promise.race([work,
+  new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))]);
+
 async function transcribeLocal(
   engine: LocalTranscriptionEngine,
   req: TranscribeAudioRequest,
 ): Promise<TranscribeAudioResult> {
   const start = Date.now();
+  const { audio } = req;
+  const estimatedSeconds = wavSeconds(audio.blob.size);
+  const limitMs = LOCAL_LIMIT_MS + Math.round(estimatedSeconds * 1000);
+  const slot = openAgentCall(req.agentId, 'turn');
+  let limit: AbortSignal | undefined;
   try {
-    const { audio } = req;
-    const estimatedSeconds = wavSeconds(audio.blob.size);
+    if (slot.refused) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
 
     // Long clips swap Moonshine for Whisper; without Whisper installed Moonshine runs anyway.
     let effectiveEngine = engine;
@@ -212,11 +222,12 @@ async function transcribeLocal(
       effectiveEngine = 'whisper';
     }
 
-    const result = await localTranscribe(audio.blob, {
-      modelKey: localEngineToSttModelKey(effectiveEngine),
-      language: req.language,
-      mime: 'audio/wav',
-    });
+    const modelKey = localEngineToSttModelKey(effectiveEngine);
+    await untilCut(ensureSttReady(modelKey), slot.signal);
+    // The clock starts with the engine ready: fetching its model says nothing about the recording.
+    limit = AbortSignal.timeout(limitMs);
+    const signal = AbortSignal.any([slot.signal, limit]);
+    const result = await untilCut(localTranscribe(audio.blob, { modelKey, language: req.language, mime: 'audio/wav', signal }), signal);
     return {
       ok: true,
       text: result.text.trim(),
@@ -227,9 +238,14 @@ async function transcribeLocal(
       costMode: 'local',
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    if (slot.cutByStop()) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
+    const message = limit?.aborted
+      ? `gave up after ${Math.round(limitMs / 60_000)} minutes. Try a shorter recording, or check that the file plays.`
+      : err instanceof Error ? err.message : String(err);
     logger.warn('Local transcription failed', { engine, error: message });
     return { ok: false, error: `Local ${engine} transcription failed: ${message}`, code: 'LOCAL_ENGINE_ERROR' };
+  } finally {
+    slot.release();
   }
 }
 
@@ -347,7 +363,7 @@ export async function transcribeAudio(req: TranscribeAudioRequest, choice: Trans
   let dispose: (() => Promise<void>) | undefined;
   try {
     if (video || (choice.kind === 'local' && !await isReady(req.audio)) || (choice.kind === 'cloud' && CLOUD_UNREADABLE_EXTENSIONS.has(ext))) {
-      const audioWav = await (video ? extractAudioFromVideo : decodeToWav16kMono)(req.audio.path);
+      const audioWav = await (video ? extractAudioFromVideo : decodeToWav16kMono)(req.audio.path, AbortSignal.timeout(LOCAL_LIMIT_MS));
       dispose = audioWav.dispose;
       // The .wav extension keeps the upload sane for cloud providers; the stem keeps the source recognizable.
       const stem = path.basename(req.filename, path.extname(req.filename)) || 'audio';

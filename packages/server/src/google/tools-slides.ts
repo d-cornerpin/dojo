@@ -2443,18 +2443,15 @@ export async function executeGoogleSlidesTool(
         // gracefully or delegates to a vision-capable peer.
         try {
           const { ownModel } = await import('../memory/writer.js');
-          const { getModelCapabilities } = await import('../services/capabilities.js');
+          const { lacksCapability } = await import('../services/capabilities.js');
           const modelId = ownModel(agentId) ?? null;
           // Auto-routed agents pick a model per-turn so we can't guarantee
           // the file_read call lands on a vision model; let it through with
           // a warning. Same for missing model_id (unusual). Only block when
           // we KNOW the model can't see.
           if (modelId && modelId !== 'auto') {
-            const caps = getModelCapabilities(modelId);
-            // caps.length === 0 means "unknown (never probed)": don't block,
-            // just like enforceModelCapabilities. We only block when we have
-            // a known cap list AND vision isn't in it.
-            if (caps.length > 0 && !caps.includes('vision')) {
+            // Unknown abilities don't block, just like enforceModelCapabilities.
+            if (lacksCapability(modelId, 'vision')) {
               return err(
                 `Your model does not support vision input: exporting slide PNGs would be wasteful because file_read on the resulting paths would have its image blocks stripped before the model sees them. ` +
                 `Skip slides_export_pngs for this turn. Options: (a) ask the owner to switch your model to a vision-capable one (look for the "Vision" badge in Settings → Models), or (b) delegate the visual review to a vision-capable peer agent via send_to_agent + spawn_agent.`,

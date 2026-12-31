@@ -17,6 +17,7 @@ import { insertMessage } from '../../../memory/message-store.js';
 import { assembleContext } from '../../../memory/assembler.js';
 import { initState } from '../state.js';
 import { recoverFromError } from '../recovery.js';
+import { getModelCapabilities } from '../../../services/capabilities.js';
 import { openTurnContext, endTurnContext } from '../../turn-context.js';
 import { recoveryRunStreak } from '../../shared-state.js';
 import { classifyRecoverableProviderError } from '../classifiers/provider.js';
@@ -45,8 +46,7 @@ describe('a refused ability is its own kind of refusal', () => {
 
 describe('a refused ability is learned on the model that refused', () => {
   const db = (): Database.Database => mockDb.current!;
-  const capsOf = (id: string): string[] =>
-    JSON.parse((db().prepare('SELECT capabilities FROM models WHERE id = ?').get(id) as { capabilities: string }).capabilities) as string[];
+  const capsOf = (id: string): string[] => getModelCapabilities(id);
   const allCaps = (): string[][] => MODELS.map(capsOf);
   const turn = () => initState({ agentId: AGENT, turnNumber: 1, lastUserMessageContent: 'Read the build log' } as unknown as Parameters<typeof initState>[0]);
   async function refuse(err: Error, agentModel: string, dialled: string | null): Promise<void> {

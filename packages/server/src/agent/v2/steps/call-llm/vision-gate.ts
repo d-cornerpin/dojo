@@ -6,7 +6,7 @@ import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { tagMessageLane } from '../../../../memory/message-lane-tag.js';
-import { getModelCapabilities } from '../../../../services/capabilities.js';
+import { lacksCapability } from '../../../../services/capabilities.js';
 import { userWords, currentAddress } from '../../turn-address.js';
 
 const logger = createLogger('runtime');
@@ -19,17 +19,11 @@ export async function enforceModelCapabilities(
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
   opts: { retryFailed?: boolean } = {},
 ): Promise<number | undefined> {
-  const caps = getModelCapabilities(modelId);
-
-  // Unknown capability set must not gate: better a provider error than locking out a working model.
-  if (caps.length === 0) {
-    return undefined;
-  }
-
   let nudgeAt: number | undefined;
   // No vision: describe each image via the configured fallback model; with none, strip and keep text.
   // A PDF document block is no picture: it is left as it is.
-  if (!caps.includes('vision')) {
+  // Unknown abilities must not gate: better a provider error than locking out a working model.
+  if (lacksCapability(modelId, 'vision')) {
     // Resolve the fallback vision model once per call; the helper checks validity itself.
     const { getFallbackVisionModel } = await import('../../../../services/vision-model.js');
     const fallback = getFallbackVisionModel();

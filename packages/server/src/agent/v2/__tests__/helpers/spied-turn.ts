@@ -188,6 +188,7 @@ export const maintenanceMock = () => ({
 export const capabilitiesMock = () => ({
   removeCapability: (...args: unknown[]) => removeCapabilitySpy(...args),
   getModelCapabilities: () => ['tools'],
+  lacksCapability: (_model: string, cap: string) => cap !== 'tools',
   usableCapabilities: () => ['tools'],
 });
 export const presenceMock = () => ({ getPresence: () => 'present', isImessageConfigured: () => false, setPresence: vi.fn() });

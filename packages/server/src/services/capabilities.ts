@@ -372,32 +372,39 @@ export function usableCapabilities(stored: string | null, authType: string | nul
   }
 }
 
-// Called when a provider response proves the model cannot do `cap` (e.g. a 404 "no endpoints found that support
-// image input"): drop it from the stored set so the pre-flight gate catches it later. An absent cap is a no-op.
-export function removeCapability(modelId: string, cap: Capability): boolean {
-  const current = getModelCapabilities(modelId);
-  if (current.length === 0) {
-    // Unknown caps: set the row to "everything except this cap" so the gate
-    // becomes meaningful. Defaults match what most modern chat models can do.
-    const inferred: Capability[] = (['text', 'tools', 'vision', 'thinking'] as Capability[]).filter(c => c !== cap);
-    const db = getDb();
-    db.prepare("UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?").run(
-      JSON.stringify(inferred), modelId,
-    );
-    logger.warn('Capability removed via runtime correction (caps were unknown: inferred default minus cap)', {
-      modelId, removedCap: cap, newCaps: inferred,
-    });
-    return true;
+// A refusal a provider proved is stored beside the abilities as `no-<ability>`: it says nothing about the others.
+const REFUSAL = 'no-';
+
+function storedRefusals(modelId: string): string[] {
+  const row = getDb().prepare('SELECT capabilities FROM models WHERE id = ?').get(modelId) as { capabilities: string | null } | undefined;
+  try {
+    const parsed: unknown = JSON.parse(row?.capabilities ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((c): c is string => typeof c === 'string' && c.startsWith(REFUSAL)) : [];
+  } catch {
+    return [];
   }
-  if (!current.includes(cap)) return false;
-  const next = capabilitiesLeft(current.filter(c => c !== cap));
-  const db = getDb();
-  db.prepare("UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?").run(
-    JSON.stringify(next), modelId,
+}
+
+/** Whether the model is known not to do `cap`: its known set leaves it out, or a provider refused it. */
+export function lacksCapability(modelId: string, cap: Capability): boolean {
+  const caps = getModelCapabilities(modelId);
+  return caps.length > 0 ? !caps.includes(cap) : storedRefusals(modelId).includes(REFUSAL + cap);
+}
+
+/** Stores what a look at the model found (none: still unknown); what a provider has refused stays off it. */
+export function storeCapabilities(modelId: string, found: string[], refusals = storedRefusals(modelId)): void {
+  const left = found.length > 0 ? capabilitiesLeft(found.filter((c) => !refusals.includes(REFUSAL + c))) : [];
+  getDb().prepare("UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?").run(
+    JSON.stringify([...left, ...refusals]), modelId,
   );
-  logger.warn('Capability removed via runtime correction', {
-    modelId, removedCap: cap, oldCaps: current, newCaps: next,
-  });
+}
+
+// Called when a provider response proves the model cannot do `cap` (e.g. a 404 "no endpoints found that support
+// image input"), so the pre-flight gate catches it later. A cap already known to be missing is a no-op.
+export function removeCapability(modelId: string, cap: Capability): boolean {
+  if (lacksCapability(modelId, cap)) return false;
+  storeCapabilities(modelId, getModelCapabilities(modelId), [...storedRefusals(modelId), REFUSAL + cap]);
+  logger.warn('Capability removed via runtime correction', { modelId, removedCap: cap });
   return true;
 }
 
@@ -430,10 +437,7 @@ export async function probeAndStoreCapabilities(modelId: string): Promise<Capabi
   });
 
   if (caps.length > 0) {
-    db.prepare("UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?").run(
-      JSON.stringify(caps),
-      modelId,
-    );
+    storeCapabilities(modelId, caps);
     logger.info('Capabilities probed and stored', {
       modelId,
       apiModelId: row.api_model_id,
@@ -497,7 +501,7 @@ export async function backfillEmptyCapabilities(): Promise<void> {
       const raw = JSON.parse(r.capabilities);
       if (Array.isArray(raw)) {
         for (const c of raw) {
-          if (typeof c === 'string' && !isCapability(c)) {
+          if (typeof c === 'string' && !isCapability(c) && !c.startsWith(REFUSAL)) {
             return true;
           }
         }

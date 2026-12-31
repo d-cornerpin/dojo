@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
+import { Agent } from 'undici';
 import { createLogger } from '../logger.js';
 import { wavToFloat32 } from './wav.js';
 import {
@@ -44,13 +45,15 @@ export function parseSttModelKey(key: string): ParsedSttModel {
 interface SttEngine {
   readonly key: string;
   load(): Promise<void>;
-  transcribeBuffer(audio: Buffer | Blob, options?: { language?: string; mime?: string }): Promise<{ text: string; durationMs: number }>;
+  transcribeBuffer(audio: Buffer | Blob, options?: { language?: string; mime?: string; signal?: AbortSignal }): Promise<{ text: string; durationMs: number }>;
   dispose(): Promise<void>;
 }
 
 // Whisper engine: a local whisper-server child process (spawn, free port, TCP poll, multipart POST, backoff).
 
 const WHISPER_SERVER_BINARY = '/opt/homebrew/bin/whisper-server';
+// whisper-server answers only when it has every word, and fetch by itself gives up after five minutes of silence.
+const untilAnswered = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 export function isWhisperBinaryAvailable(): boolean {
   return fs.existsSync(WHISPER_SERVER_BINARY);
@@ -202,7 +205,7 @@ class WhisperEngine implements SttEngine {
     }, delay);
   }
 
-  async transcribeBuffer(audio: Buffer | Blob, options: { language?: string; mime?: string } = {}): Promise<{ text: string; durationMs: number }> {
+  async transcribeBuffer(audio: Buffer | Blob, options: { language?: string; mime?: string; signal?: AbortSignal } = {}): Promise<{ text: string; durationMs: number }> {
     await this.load();
     if (!this.server) throw new Error('whisper-server not running');
     const start = Date.now();
@@ -214,8 +217,9 @@ class WhisperEngine implements SttEngine {
     if (options.language) form.append('language', options.language);
     form.append('temperature', '0.0');
     const res = await fetch(`http://127.0.0.1:${this.server.port}/inference`, {
-      method: 'POST', body: form, redirect: 'error', // Never hold a replay copy of a disk recording.
-    });
+      method: 'POST', body: form, signal: options.signal, redirect: 'error', // Never hold a replay copy of a disk recording.
+      ...(options.signal ? { dispatcher: untilAnswered } : {}),   // the caller's signal is the limit
+    } as RequestInit);
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       throw new Error(`whisper inference failed: ${res.status} ${errText}`);
@@ -303,7 +307,7 @@ class MoonshineEngine implements SttEngine {
     await this.pipelinePromise;
   }
 
-  async transcribeBuffer(audio: Buffer | Blob, _options: { language?: string; mime?: string } = {}): Promise<{ text: string; durationMs: number }> {
+  async transcribeBuffer(audio: Buffer | Blob, options: { signal?: AbortSignal } = {}): Promise<{ text: string; durationMs: number }> {
     await this.load();
     if (!this.pipelinePromise) throw new Error('moonshine pipeline not ready');
     const pipe = await this.pipelinePromise;
@@ -323,6 +327,7 @@ class MoonshineEngine implements SttEngine {
     // per WHOLE second of a piece, so a short last piece would lose its words.
     const pieces: string[] = [];
     for (let at = 0; at < pcm.length;) {
+      options.signal?.throwIfAborted();
       const left = pcm.length - at;
       const size = Math.floor(left / Math.ceil(left / (30 * 16000)));
       let end = at + size;
@@ -404,10 +409,10 @@ export async function ensureSttReady(modelKey: string = DEFAULT_STT_MODEL_KEY, s
 
 export function transcribeBuffer(
   audio: Buffer | Blob,
-  options: { modelKey?: string; language?: string; mime?: string; session?: AbortSignal } = {},
+  options: { modelKey?: string; language?: string; mime?: string; session?: AbortSignal; signal?: AbortSignal } = {},
 ): Promise<{ text: string; durationMs: number }> {
   return recognize(options.modelKey ?? DEFAULT_STT_MODEL_KEY, options.session,
-    engine => engine.transcribeBuffer(audio, { language: options.language, mime: options.mime }));
+    engine => engine.transcribeBuffer(audio, { language: options.language, mime: options.mime, signal: options.signal }));
 }
 
 async function pickFreePort(): Promise<number> {

@@ -13,7 +13,7 @@
 import { settingsPath } from '@dojo/shared';
 import { getDb } from '../../../db/connection.js';
 import { broadcast } from '../../../gateway/ws.js';
-import { getModelCapabilities } from '../../../services/capabilities.js';
+import { lacksCapability } from '../../../services/capabilities.js';
 import { settleAskOnJobEnded } from '../../../work/ask-settlement.js';
 import { auditLog, toolsLogger as logger } from '../util.js';
 import * as effectFs from '../../effects/fs.js';
@@ -230,8 +230,7 @@ const handlers = {
     let visionTail = '';
     try {
       const callerModel = ownModel(agentId);
-      const callerCaps = callerModel ? getModelCapabilities(callerModel) : [];
-      if (callerCaps.length > 0 && !callerCaps.includes('vision')) {
+      if (callerModel && lacksCapability(callerModel, 'vision')) {
         visionTail =
           `\n\nNote: your current model does NOT support image input. The image will be delivered to ${userWords(currentAddress(agentId))} as an attachment and ${userWords(currentAddress(agentId))} will see it; you will NOT see it. ` +
           `Acknowledge delivery with a short message ("here's the image you asked for" or similar) but do NOT describe what is "in" the image as if you can see it, anything you write about its visual contents will be a hallucination.`;

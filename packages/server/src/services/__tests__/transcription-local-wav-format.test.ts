@@ -10,6 +10,7 @@ const sttMock = vi.hoisted(() => vi.fn(async (_a: Blob, _o: unknown) => ({ text:
 const decodeMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../voice/stt-service.js', () => ({
+  ensureSttReady: async (): Promise<void> => {},
   transcribeBuffer: sttMock,
   isWhisperBinaryAvailable: (): boolean => true,
 }));

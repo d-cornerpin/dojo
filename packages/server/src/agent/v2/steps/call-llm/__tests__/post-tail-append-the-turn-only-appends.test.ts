@@ -90,7 +90,7 @@ vi.mock('../../../../../config/platform.js', () => ({
 vi.mock('../../../../spawner.js', () => ({ checkTimeouts: vi.fn() }));
 vi.mock('../../../../../healer/injury-recovery.js', () => ({ onAgentInjured: vi.fn(), onAgentRecovered: vi.fn(), rehydrateInjuredAgents: vi.fn() }));
 vi.mock('../../../../../vault/maintenance.js', () => ({ isContextOverflowError: () => false, recoverDreamerFromContextOverflow: async () => false }));
-vi.mock('../../../../../services/capabilities.js', () => ({ removeCapability: vi.fn(), getModelCapabilities: () => ['tools'] }));
+vi.mock('../../../../../services/capabilities.js', () => ({ removeCapability: vi.fn(), getModelCapabilities: () => ['tools'], lacksCapability: (_m: string, c: string) => c !== 'tools' }));
 vi.mock('../../../../../services/presence.js', () => ({
   getPresence: () => 'present', isImessageConfigured: () => false,
   setPresence: vi.fn(),

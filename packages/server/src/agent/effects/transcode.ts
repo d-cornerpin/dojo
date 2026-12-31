@@ -17,10 +17,10 @@ export async function sweepRecordings(): Promise<void> {
   }
 }
 
-export const decodeToWav16kMono = (inPath: string) => convert(inPath, false);
-export const extractAudioFromVideo = (inPath: string) => convert(inPath, true);
+export const decodeToWav16kMono = (inPath: string, limit?: AbortSignal) => convert(inPath, false, limit);
+export const extractAudioFromVideo = (inPath: string, limit?: AbortSignal) => convert(inPath, true, limit);
 
-async function convert(inPath: string, video: boolean) {
+async function convert(inPath: string, video: boolean, limit?: AbortSignal) {
   const dir = await workspace();
   const dispose = () => fs.promises.rm(dir, { recursive: true, force: true });
   const outPath = path.join(dir, 'sound.wav');
@@ -34,6 +34,7 @@ async function convert(inPath: string, video: boolean) {
         '-c:a', 'pcm_s16le', // signed 16-bit little-endian PCM
         outPath,
       ]);
+      limit?.addEventListener('abort', () => { proc.kill('SIGKILL'); reject(new Error('ffmpeg did not finish within the time limit')); }, { once: true });
       let stderr = '';
       proc.stderr.on('data', (d: Buffer) => { stderr += d.toString(); });
       proc.on('error', (err) => reject(new Error(`ffmpeg failed to spawn: ${err.message}`)));

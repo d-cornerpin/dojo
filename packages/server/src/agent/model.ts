@@ -11,7 +11,7 @@ import { thinkTagSplitter, type Split } from './think-tags.js';
 import { isContextOverflowError } from './context-overflow.js';
 import { AgentError } from './errors.js';
 import { apiRootIsBareHost, contractForModel, contractForModelId, type ModelContract } from './model-contract.js';
-import { getModelCapabilities } from '../services/capabilities.js';
+import { getModelCapabilities, lacksCapability } from '../services/capabilities.js';
 import { classifyProviderError, classifyProviderErrorText, isRetryableProviderClass } from './provider-error.js';
 import {
   resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, doomGuardApplies,
@@ -723,7 +723,7 @@ export async function buildNativeOllamaMessages(
 
 /** The tools a request carries: two-phase loading sends only always-loaded and session-loaded tools. A model whose
  *  known abilities lack tools reads them in its instructions (`toolsByText`); else they travel as function tools. */
-async function requestTools(agentId: string, tools: boolean, capabilities: string[]): Promise<{
+async function requestTools(agentId: string, tools: boolean, modelId: string): Promise<{
   filtered: ToolDefinition[];
   toolsByText: boolean;
   wireTools: Array<{ type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }> | undefined;
@@ -733,7 +733,7 @@ async function requestTools(agentId: string, tools: boolean, capabilities: strin
     const { filterToolsForApiCall, getAgentAlwaysLoadedTools } = await import('../tools/tool-docs.js');
     filtered = filterToolsForApiCall(agentId, getFilteredTools(agentId), getAgentAlwaysLoadedTools(agentId));
   }
-  const toolsByText = tools && capabilities.length > 0 && !capabilities.includes('tools');
+  const toolsByText = tools && lacksCapability(modelId, 'tools');
   const wireTools = !toolsByText && filtered.length > 0
     ? filtered.map(t => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.input_schema as Record<string, unknown> } }))
     : undefined;
@@ -748,7 +748,7 @@ async function callOllamaModel(
   const baseUrl = (modelInfo.providerBaseUrl ?? 'http://localhost:11434').replace(/\/+$/, '');
   const ollamaModelName = modelInfo.apiModelId;
 
-  const { filtered, toolsByText, wireTools: nativeTools } = await requestTools(agentId, tools, modelInfo.capabilities);
+  const { filtered, toolsByText, wireTools: nativeTools } = await requestTools(agentId, tools, modelId);
   const nativeMessages = await buildNativeOllamaMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId);
 
   // One resolver, `resolveNumCtx`, shared by the wire and the engine's context budget; see its doc.
@@ -1457,7 +1457,7 @@ async function callOpenAIModel(
   // Which knobs a provider needs is the contract's business, not a name check.
   const contract = contractForModel(modelInfo);
 
-  const { filtered, toolsByText, wireTools: openaiTools } = await requestTools(agentId, tools, modelInfo.capabilities);
+  const { filtered, toolsByText, wireTools: openaiTools } = await requestTools(agentId, tools, modelId);
   const openaiMessages = await buildOpenAIMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId, contract, params.stableUntil);
 
   // No front-trimmer: NEVER EXCEED THE PROVIDER'S WINDOW; upstream (allocator + assembly) enforces it.
@@ -1862,7 +1862,7 @@ async function callAnthropicSdkModel(
 
   const { callAnthropicViaSdk, AgentSdkVisionUnsupportedError, AgentSdkPatienceExceededError } = await import('../providers/anthropic-sdk.js');
 
-  const { filtered: toolDefs } = await requestTools(agentId, tools, modelInfo.capabilities);
+  const { filtered: toolDefs } = await requestTools(agentId, tools, modelId);
 
   // All transports obey `resolveStreamPatience`; a hung call must not hold the compaction lock.
   // `query()` yields a message per chunk, so both bounds apply as inter-read gaps.

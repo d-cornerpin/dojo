@@ -1,6 +1,7 @@
 // The database rows the Dojo's two standard models carry, written after each look at what Ollama lists.
 
 import { getDb } from '../db/connection.js';
+import { storeCapabilities } from './capabilities.js';
 
 /** The `models` row for `tag` on the provider: made, or repaired and re-enabled when discovery made it first. */
 export function registerStandardRow(providerId: string, tag: string, capabilities: string[], info: { contextWindow: number | null; maxOutputTokens: number | null } | null): string {
@@ -8,7 +9,8 @@ export function registerStandardRow(providerId: string, tag: string, capabilitie
   const existing = db.prepare('SELECT id FROM models WHERE provider_id = ? AND api_model_id = ?').get(providerId, tag) as { id: string } | undefined;
   if (existing) {
     // A row discovery made first lacks the `decision` capability: repair it, and re-enable it even if disabled.
-    db.prepare("UPDATE models SET is_enabled = 1, capabilities = ?, updated_at = datetime('now') WHERE id = ?").run(JSON.stringify(capabilities), existing.id);
+    db.prepare('UPDATE models SET is_enabled = 1 WHERE id = ?').run(existing.id);
+    storeCapabilities(existing.id, capabilities);
     return existing.id;
   }
   const id = `ollama-${tag.replace(/[^a-z0-9]/gi, '-')}`;
