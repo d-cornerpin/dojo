@@ -41,6 +41,8 @@ vi.mock('../../config/platform.js', () => ({
   isPrimaryAgent: () => false,
   isPMAgent: () => false,
   isDreamerAgent: () => false,
+  isTrainerAgent: () => false,
+  getTrainerAgentName: () => 'trainer',
   getDreamerAgentId: () => 'dreamer',
   getPrimaryAgentId: () => 'primary',
 }));

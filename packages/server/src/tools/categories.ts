@@ -175,7 +175,7 @@ export const TOOL_CATEGORIES: Array<{ label: string; tools: string[] }> = [
     tools: ['sms_send', 'voice_call', 'voice_call_end', 'voice_call_status'],
   },
   {
-    label: 'Microsoft Contacts (read-only escape hatch into the Microsoft directory)',
+    label: 'Microsoft Contacts (the Microsoft directory: read and change)',
     tools: ['contacts_search', 'contacts_list', 'contacts_get', 'contacts_create', 'contacts_update', 'contacts_delete'],
   },
   {

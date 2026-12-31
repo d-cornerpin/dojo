@@ -115,7 +115,7 @@ const LABEL_FAMILY: Record<string, IntegrationFamily> = {
   'Google Slides': 'google',
   'Google Forms': 'google',
   'Outlook': 'microsoft',
-  'Microsoft Contacts (read-only escape hatch into the Microsoft directory)': 'microsoft',
+  'Microsoft Contacts (the Microsoft directory: read and change)': 'microsoft',
   'Microsoft Calendar': 'microsoft',
   'Microsoft To Do': 'microsoft',
   'OneDrive': 'microsoft',

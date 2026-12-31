@@ -18,6 +18,7 @@ import { isPrimaryAgent, isPMAgent, isHealerAgent } from '../../config/platform.
 import { holdsResetSession, HEALER_REPAIR_TOOLS } from './gate-eval.js';
 import { getToolConfigGeneration } from '../tool-config-generation.js';
 import { pdfToolDefinitions } from '../pdf-tools.js';
+import { authorizeTechniqueMutation } from '../../techniques/tools.js';
 import { googleReadToolDefinitions } from '../../google/tools-read.js';
 import { googleWriteToolDefinitions } from '../../google/tools-write.js';
 import { slidesToolDefinitions } from '../../google/tools-slides.js';
@@ -51,6 +52,10 @@ const filteredToolsCache = new Map<string, FilteredToolsCacheEntry>();
 // forever. FIFO (Map keeps insertion order); an evicted agent just recomputes on its next call.
 const FILTERED_TOOLS_CACHE_MAX = 512;
 
+/** The door's own answer, asked of a plain save: the write tools are shown only to an agent it lets through. */
+const mayWriteTechniques = (agentId: string, classification: string | null | undefined): boolean =>
+  authorizeTechniqueMutation(agentId, classification ?? 'apprentice', 'save_technique') === null;
+
 /** ONE SELECT of everything AGENT-SPECIFIC getFilteredTools consumes: manifest source, tools
  * policy/group/lifecycle columns and primary/PM identity; any change flips the memo's key. */
 function computeAgentToolFingerprint(agentId: string): string {
@@ -77,6 +82,7 @@ function computeAgentToolFingerprint(agentId: string): string {
     row.tools_policy ?? '',
     row.group_id ?? '',
     row.classification ?? '',
+    mayWriteTechniques(agentId, row.classification),
     row.task_id ?? '',
     alwaysHeld(agentId).join(','),
   ].join('\x00');
@@ -190,9 +196,8 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   if (!holdsDojoInspect(agentId)) removeTools.push(DOJO_INSPECT);   // the main agent, the Healer, and agents whose grant names it
   if (isHealerAgent(agentId)) removeTools = removeTools.filter((t) => !HEALER_REPAIR_TOOLS.has(t));
 
-  // Technique tools: only Sensei can save/publish/update, everyone can use/list
-  const agentClassification = agentRow?.classification ?? undefined;
-  if (agentClassification !== 'sensei') {
+  // Technique write tools go to whoever may write (the main agent and the Trainer); everyone can use and list.
+  if (!mayWriteTechniques(agentId, agentRow?.classification)) {
     removeTools.push('save_technique', 'publish_technique', 'update_technique', 'submit_technique_for_review', 'delete_technique', 'technique_set_placeholder', 'technique_finalize');
   }
 
