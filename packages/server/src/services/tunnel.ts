@@ -484,7 +484,9 @@ function startNamedTunnel(): { ok: boolean; error?: string } {
   logger.info('Starting named tunnel');
 
   try {
-    const proc = spawn('cloudflared', ['tunnel', 'run', '--token', token], {
+    // The token goes by environment: a command line is readable by every user of the Mac.
+    const proc = spawn('cloudflared', ['tunnel', 'run'], {
+      env: { ...process.env, TUNNEL_TOKEN: token },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: false,
     });

@@ -1,6 +1,5 @@
 import type { WSContext } from 'hono/ws';
-import jwt from 'jsonwebtoken';
-import { getJwtSecret } from '../config/loader.js';
+import { verifySession } from './middleware/auth.js';
 import { createLogger } from '../logger.js';
 import type { WsEvent } from '@dojo/shared';
 import { deriveOrigin } from '@dojo/shared';
@@ -193,8 +192,7 @@ export function verifyAndTrackClient(ws: WSContext, token: string | null): boole
   }
 
   try {
-    const secret = getJwtSecret();
-    const payload = jwt.verify(token, secret) as { userId: string };
+    const payload = verifySession(token);
 
     const clientId = nextClientId++;
     const client: ConnectedClient = {

@@ -33,7 +33,7 @@ describe('a message that is uploading', () => {
     const sent = { fileId: 'f1', filename: 'first.txt' };
     await act(async () => { finish({ ok: true, data: [sent] }); });
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith('(attached files)', [sent], undefined));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('(attached files)', [sent], undefined, undefined));
     expect(screen.queryByText('first.txt')).toBeNull();
     expect(remove('later.txt')).not.toHaveLength(0);
   });

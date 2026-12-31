@@ -90,6 +90,12 @@ export function issueSession(c: Context, csrfToken = crypto.randomBytes(32).toSt
 }
 
 
+/** The one check that a session token is good, for every door that admits one. Throws when it is not. */
+export function verifySession(token: string): JwtPayload {
+  return jwt.verify(token, getJwtSecret()) as JwtPayload;
+}
+
+
 export const authMiddleware = async (c: Context, next: Next): Promise<Response | void> => {
   const requestPath = new URL(c.req.url).pathname;
 
@@ -123,8 +129,7 @@ export const authMiddleware = async (c: Context, next: Next): Promise<Response |
   }
 
   try {
-    const secret = getJwtSecret();
-    const payload = jwt.verify(token, secret) as JwtPayload;
+    const payload = verifySession(token);
     c.set('userId', payload.userId);
 
     const method = c.req.method;

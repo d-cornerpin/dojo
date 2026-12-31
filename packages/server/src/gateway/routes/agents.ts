@@ -259,7 +259,7 @@ agentsRouter.put('/:id', async (c) => {
   const id = c.req.param('id');
   const db = getDb();
 
-  const agent = db.prepare('SELECT id, model_id FROM agents WHERE id = ?').get(id) as { id: string; model_id: string | null } | undefined;
+  const agent = db.prepare('SELECT id, model_id, classification FROM agents WHERE id = ?').get(id) as { id: string; model_id: string | null; classification: string } | undefined;
   if (!agent) {
     return c.json({ ok: false, error: 'Agent not found' }, 404);
   }
@@ -267,6 +267,11 @@ agentsRouter.put('/:id', async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body) {
     return c.json({ ok: false, error: 'Request body required' }, 400);
+  }
+
+  // The page shows a sensei's rank as locked; so is it here.
+  if (agent.classification === 'sensei' && body.classification !== undefined && body.classification !== 'sensei') {
+    return c.json({ ok: false, error: 'This agent is a sensei, one the Dojo runs on, so its rank cannot be changed.' }, 403);
   }
 
   const refused = typeof body.modelId === 'string' ? await refuseModelChoice(body.modelId, agent.model_id, id) : null;   // before the rename

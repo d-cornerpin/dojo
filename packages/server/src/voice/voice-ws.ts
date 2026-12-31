@@ -8,8 +8,7 @@
  */
 
 import type { WSContext } from 'hono/ws';
-import jwt from 'jsonwebtoken';
-import { getJwtSecret } from '../config/loader.js';
+import { verifySession } from '../gateway/middleware/auth.js';
 import { createLogger } from '../logger.js';
 import { broadcast, onBroadcast } from '../gateway/ws.js';
 import { turnAnswersSpokenRequest, servedOwnerMessageIds } from '../memory/served-ask.js';
@@ -326,7 +325,7 @@ export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, a
   }
 
   try {
-    const payload = jwt.verify(token, getJwtSecret()) as { userId: string };
+    const payload = verifySession(token);
     const saved = loadVoiceSettings();
     const session: VoiceSession = {
       recognizer: new AbortController(),

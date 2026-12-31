@@ -998,7 +998,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
 
   const echoedRef = useRef(new Set<string>());   // user message ids the server has echoed
 
-  const handleSend = async (content: string, attachments?: AttachmentInfo[], reply?: ReplyReference) => {
+  const handleSend = async (content: string, attachments?: AttachmentInfo[], reply?: ReplyReference, id = newMessageId()) => {
     const wasWorking = isWorking; // a send made behind a running turn is the one that can be taken back
     const wasAwaiting = awaitingUserReply;
     const framesAtSend = statusFrameSeqRef.current;
@@ -1017,7 +1017,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
 
     // The bubble has the message's real id from the start: the server stores it under this one.
     const userMsg: ChatMessage = {
-      id: newMessageId(),
+      id,
       pending: true,
       role: 'user',
       content,
@@ -1025,7 +1025,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       attachments,
       inboundMeta: reply && JSON.stringify({ replyTo: reply }),
     };
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, userMsg]));   // a resend may already be shown
 
     const send = () => api.sendMessage(AGENT_ID, outgoing, attachments, userMsg.id, reply?.id);
     let result = await send();
@@ -1042,7 +1042,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       }
       // Take the bubble back out and hand the text (and attachments) to the composer.
       setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
-      setRefused((list) => [...list, { agentId: AGENT_ID, text: content, attachments, reply }]);
+      setRefused((list) => [...list, { agentId: AGENT_ID, text: content, attachments, reply, id: refusedByServer() ? undefined : id }]);
       toast.error(refusedByServer()
         ? `${result.error} Your message was not sent. It goes back in the box for the agent you sent it to, so you can edit and resend.`
         : `${result.error} Your message may or may not have arrived. It goes back in the box for the agent you sent it to: look in the chat before you send it again.`);

@@ -39,7 +39,7 @@ interface PendingFile {
 
 interface Dojo3ComposerProps {
   agentId: string;
-  onSend: (content: string, attachments?: AttachmentInfo[], reply?: ReplyReference) => void;
+  onSend: (content: string, attachments?: AttachmentInfo[], reply?: ReplyReference, id?: string) => void;
   isWorking?: boolean;
   /** Something is stoppable though no turn runs. Separate from `isWorking` on
    *  purpose: this adds a stop BESIDE send instead of taking its seat, because
@@ -462,8 +462,8 @@ export function Dojo3Composer({
     launchMote();
     dojoOrb.setState('thinking');
     if (reply) setReply(agentId, undefined);
-    onSend(content || FILES_ONLY, attachments, reply);
-  }, [input, pendingFiles, restored.kept, uploading, agentId, reply, setReply, launchMote, dojoOrb, onSend]);
+    onSend(content || FILES_ONLY, attachments, reply, restored.idFor(content || FILES_ONLY, attachments, reply));
+  }, [input, pendingFiles, restored.kept, restored.idFor, uploading, agentId, reply, setReply, launchMote, dojoOrb, onSend]);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (isPlainEnter(e)) {

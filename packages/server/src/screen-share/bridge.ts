@@ -12,9 +12,8 @@
 
 import crypto from 'node:crypto';
 import net from 'node:net';
-import jwt from 'jsonwebtoken';
 import type { WSContext } from 'hono/ws';
-import { getJwtSecret } from '../config/loader.js';
+import { verifySession } from '../gateway/middleware/auth.js';
 import { createLogger } from '../logger.js';
 import { isScreenShareEnabled, macAccount, macSignIn, setMacAccount, type MacAccount } from './manager.js';
 
@@ -35,7 +34,7 @@ function sealForMac({ username, password }: MacAccount, generator: Buffer, prime
   return Buffer.concat([crypto.createCipheriv('aes-128-ecb', key, null).setAutoPadding(false).update(plain), ours]);
 }
 
-function userIdOf(token: string | null): string | null { if (!token) return null; try { return (jwt.verify(token, getJwtSecret()) as { userId: string }).userId; } catch { return null; } }
+function userIdOf(token: string | null): string | null { if (!token) return null; try { return verifySession(token).userId; } catch { return null; } }
 
 function toBuffer(data: unknown): Buffer | null {
   if (typeof data === 'string') return null; // RFB is binary; ignore stray text
