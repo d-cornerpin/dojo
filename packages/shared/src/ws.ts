@@ -70,8 +70,8 @@ export interface ChatToolResultEvent {
 }
 
 /** The persisted row behind a `chat:message`, attached at the broadcast seam (`gateway/ws.ts`) by
- *  looking the emission up by its own id. Optional in the type because the seam fills it after the call
- *  sites build the event; absent means no persisted row (a defect). */
+ *  looking the emission up by its own id, for the server's own readers: it is not sent to the dashboard.
+ *  Absent after the seam means no persisted row (a defect). */
 export interface BroadcastRow {
   /** The insertion key (`messages.seq`), strictly monotonic; live and reloaded rows order by it. */
   seq: number;

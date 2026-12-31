@@ -65,7 +65,8 @@ function handlePong(clientId: number): void {
 // ── Broadcast: every frame is sent at once, in the order it was made ──
 
 function sendToAll(event: WsEvent): void {
-  const data = JSON.stringify(event);
+  // `row` is read in the server only: it never goes over the wire.
+  const data = JSON.stringify(event.type === 'chat:message' ? { ...event, row: undefined } : event);
   for (const [id, client] of clients) {
     try {
       client.ws.send(data);
@@ -95,8 +96,8 @@ function notifyInternalListeners(event: WsEvent): void {
 
 // THE BROADCAST SEAM: every `chat:message` and `interagent:message` flows through here. The
 // emission is looked up by its own id and stamped from the stored row, so live view and reload agree:
-// `content` and `createdAt` come off the row, and `chat:message` also gets `row` (epoch-ms,
-// display_kind, display_tier) plus attribution via `deriveOrigin`. The inter-agent payload is
+// `content` and `createdAt` come off the row, and `chat:message` also gets `displayKind`, attribution
+// via `deriveOrigin`, and `row` for the server's own readers. The inter-agent payload is
 // self-sufficient and carries no `row`.
 //
 // An emission with no row is reported at `warn` (a site that broadcasts without persisting; the
@@ -131,6 +132,7 @@ export function stampPersistedRow(event: WsEvent): 'stamped' | 'orphan' | 'not-c
   if (event.type === 'chat:message') {
     const chatMsg = event.message;
     if (row) {
+      chatMsg.displayKind = row.displayKind;
       event.row = {
         seq: row.seq, id: row.id, lane: row.lane,
         displayKind: row.displayKind, displayTier: row.displayTier,

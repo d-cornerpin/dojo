@@ -613,6 +613,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       if (agentResult.ok && statusFrameSeqRef.current === seq) {
         turnEnded = agentResult.data.status !== 'working';
         setIsWorking(!turnEnded);
+        if (turnEnded) setAwaitingUserReply(false);   // its idle may have been lost with the connection
       }
       // Ask on the way in too (a returner mid-render beats the next lifecycle edge); background
       // half only: turns never emit `agent:jobs` (the latch's clearing edge); a turn latch strands Stop.
@@ -896,27 +897,13 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
             // Carry the turn's conversation key so a finalized tool-only row's chips
             // read background-vs-user live exactly as on reload (null = background run).
             conversationId: e.message.conversationId ?? existing.conversationId,
+            displayKind: e.message.displayKind ?? existing.displayKind,
           };
           // Never tail-move a finalized bubble: a mid-stream user message would sit above its response.
           return updated;
         }
 
-        return [
-          ...prev,
-          {
-            id: e.message.id,
-            role: e.message.role,
-            content: e.message.content,
-            createdAt: e.message.createdAt,
-            // Carry attachments from the WS payload so thumbnails render now,
-            // not only after a reload via the HTTP GET.
-            attachments: e.message.attachments,
-            source: e.message.source ?? null,
-            origin: e.message.origin,
-            inboundMeta: e.message.inboundMeta ?? null,
-            conversationId: e.message.conversationId,
-          },
-        ];
+        return [...prev, toMessage(e.message)];
       });
     });
 

@@ -58,6 +58,8 @@ export interface Model {
   notForHelpers?: string | null;
   // True when the model is not a chat model at all (pictures, video, music, speech, embeddings, the decision model): pickers hide it, where a model that is only too small is shown greyed out.
   notAChatModel?: boolean;
+  // One of the Dojo's own two models: it cannot be switched off or deleted.
+  protected?: boolean;
   thinkingEnabled: boolean;
   // Only SENT to a model whose `thinkingLevels` lists it.
   thinkingLevel?: ThinkingLevel;

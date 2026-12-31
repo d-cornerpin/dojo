@@ -421,7 +421,7 @@ export const ModelRow = ({
         help={facts}
         open={open}
         onToggle={() => setOpen(!open)}
-        control={<Switch label={`Use ${model.name}`} on={model.isEnabled} onChange={onToggle} />}
+        control={model.protected ? undefined : <Switch label={`Use ${model.name}`} on={model.isEnabled} onChange={onToggle} />}
       >
       {open && question}
       <Choice label="What it can do" value={caps} options={CAPABILITIES.map((c) => ({ v: c.key, l: c.label, tip: c.title }))} onChange={toggleCap} />
@@ -551,9 +551,9 @@ export const ModelRow = ({
       {supportsAudioGen && (
         <VoiceCatalogEditor model={model} onSaved={onPricingChange} />
       )}
-      {askDelete
+      {!model.protected && (askDelete
         ? <Question ask={`Delete "${model.name}"? It is removed from the Dojo.`} yes="Delete" onYes={handleDelete} onCancel={() => setAskDelete(false)} />
-        : <Button kind="danger" small onClick={() => setAskDelete(true)}>Delete model</Button>}
+        : <Button kind="danger" small onClick={() => setAskDelete(true)}>Delete model</Button>)}
       </Row>
       <UnsetWindowNote model={model} onSet={() => show(contextInputId(model.id))} />
       {/* No rate on file (not an explicit 0): usage counts as $0, so a paid model with a failed lookup stays visible. */}

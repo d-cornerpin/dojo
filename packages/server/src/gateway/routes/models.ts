@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { EnableModelsSchema } from '../../config/schema.js';
-import { STANDARD_ROW_STAYS, isStandardModelRow } from '../../services/local-standard.js';
+import { STANDARD_ROW_STAYS, isStandardModelRow, standardModelRowId } from '../../services/local-standard.js';
 import { HELPER_MIN_WINDOW, LOCAL_MODEL_SETTING_KEYS, agentModelCandidates, cheapestAgentModel, floorFor, reassignAffectedAgents, strandedBy } from '../../agent/main-model-floor.js';
 import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
 import type { Model } from '@dojo/shared';
@@ -58,10 +58,11 @@ export function forgetModelReferences(modelId: string): void {
 // GET /models (all models)
 modelsRouter.get('/models', (c) => {
   const db = getDb();
-  // Each model row brings its provider in the same read, so the list costs one query whatever its length.
+  // Each model row brings its provider in the same read: no row costs a query of its own.
   const rows = db.prepare(`SELECT models.*, p.id AS joined_provider_id, p.base_url AS joined_provider_base_url, p.behaves_like AS joined_provider_behaves_like, p.auth_type AS joined_provider_auth_type
     FROM models LEFT JOIN providers p ON p.id = models.provider_id WHERE models.id != 'auto' ORDER BY models.name`).all() as Array<Record<string, unknown>>;
-  const models: Model[] = rows.map(rowToModel);
+  const own = [standardModelRowId('writer'), standardModelRowId('decision')];
+  const models: Model[] = rows.map(rowToModel).map((m) => (own.includes(m.id) ? { ...m, protected: true } : m));
 
   return c.json({ ok: true, data: models });
 });
