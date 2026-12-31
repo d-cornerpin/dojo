@@ -2,14 +2,17 @@
 // value shape; an undeclared field is not redacted. The declaration sits beside input_schema, not in it,
 // because input_schema goes to the provider verbatim. Only stored copies change; the executor gets real values.
 
+import { getDb } from '../db/connection.js';
 import { currentToolName } from '../tools/aliases.js';
 import { declaredSecretFieldsByTool, getToolRegistry } from '../agent/tools/registry.js';
 import { openPageAddress } from '../agent/browser.js';
-import { getCredentialByService } from './store.js';
+import { getCredentialByService, openedCredentials } from './store.js';
 // secret-values.ts is a leaf so credentials/tools.ts reaches it without a cycle through the tool registry.
 import {
   REDACTED_CREDENTIAL,
   CREDENTIAL_NAME,
+  canBeNamed,
+  credentialName,
   noteHandedCredentialValues,
   noteFilledValues,
   hasHandedCredentialValues,
@@ -250,6 +253,26 @@ export function fillCredentialNames(agentId: string, toolName: string, args: Rec
   if (filled.missing) return { args, run: args, env: undefined, missing: filled.missing, release: () => {} };
   noteHandedCredentialValues(agentId, filled.values);
   return { args: filled.args, run: filled.run, env: filled.env, missing: null, release: noteFilledValues(agentId, filled.values) };
+}
+
+/** At start, the saved logins' values are blanked again for the agents that handled them: every field for the agent that
+ *  saved the login, and one field for each agent whose stored calls name it. */
+export function recallHandedCredentials(): void {
+  const agentsNaming = getDb().prepare(
+    `SELECT DISTINCT m.agent_id FROM messages_fts fts CROSS JOIN messages m ON m.rowid = fts.rowid
+      WHERE messages_fts MATCH ? AND m.role = 'assistant' AND instr(m.content, ?) > 0`).pluck();
+  for (const { serviceName, credentials, createdByAgentId } of openedCredentials()) {
+    for (const [field, value] of Object.entries(credentials)) {
+      if (isPublicField(field)) continue;
+      // The forms a call is filled with: the text, and the text inside an address before and in its path.
+      const text = typeof value === 'string' ? value : JSON.stringify(value);
+      const values = [text, inAddress('', text), inAddress('https://host/', text)];
+      collectLeafStrings(value, values);
+      const name = credentialName(serviceName, field);
+      const naming = canBeNamed(serviceName, field) ? agentsNaming.all(`"${name}"`, name) as string[] : [];
+      for (const agentId of [createdByAgentId, ...naming]) if (agentId) noteHandedCredentialValues(agentId, values);
+    }
+  }
 }
 
 /** Register declared secret values for the value scrub before any persist, index or broadcast; idempotent. */

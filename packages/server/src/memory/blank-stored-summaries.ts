@@ -6,18 +6,17 @@ import { getDb } from '../db/connection.js';
 import { getConfigValue, setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 import { keyNamesCredential, redactText } from '../inspect/redact.js';
-import { getCredentialByService, listCredentials } from '../credentials/store.js';
+import { openedCredentials } from '../credentials/store.js';
 import { estimateTokens } from './budget.js';
 
 const logger = createLogger('blank-stored-summaries');
 const DONE_KEY = 'stored_summaries_blanked_at';
 const PIECE = 20;
 
-/** The secret fields of every saved login, longest first; a login that cannot be opened is passed over. */
+/** The secret fields of every saved login, longest first. */
 function savedLoginSecrets(): string[] {
-  return listCredentials().flatMap(({ serviceName }) => {
-    try { return Object.entries(getCredentialByService(serviceName, null, { count: false })?.credentials ?? {}); } catch { return []; }
-  }).flatMap(([field, v]) => (typeof v === 'string' && v.length >= 6 && keyNamesCredential(field) ? [v] : []))
+  return openedCredentials().flatMap(({ credentials }) => Object.entries(credentials))
+    .flatMap(([field, v]) => (typeof v === 'string' && v.length >= 6 && keyNamesCredential(field) ? [v] : []))
     .sort((a, b) => b.length - a.length);
 }
 

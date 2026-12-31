@@ -209,6 +209,13 @@ export function listCredentials(): CredentialRecord[] {
   return rows.map(rowToRecord);
 }
 
+/** Every saved login with its values, no use counted; one that cannot be opened is passed over. */
+export function openedCredentials(): CredentialRecordWithValue[] {
+  return listCredentials().flatMap(({ serviceName }) => {
+    try { return getCredentialByService(serviceName, null, { count: false }) ?? []; } catch { return []; }
+  });
+}
+
 /** Get a credential record + decrypted value. Bumps last_accessed_at + access_count unless `count` is false. */
 export function getCredentialByService(
   serviceName: string,

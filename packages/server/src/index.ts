@@ -247,6 +247,13 @@ async function main(): Promise<void> {
   }
   runMigrations();
 
+  // Before any agent runs: what an agent is shown blanks the saved logins it handled before this start.
+  try {
+    (await import('./credentials/secret-fields.js')).recallHandedCredentials();
+  } catch (err) {
+    logger.warn('Saved logins could not be read for blanking', { error: err instanceof Error ? err.message : String(err) });
+  }
+
   await (await import('./agent/effects/transcode.js')).sweepRecordings()
     .catch(error => logger.warn('Could not remove old recordings', { error: String(error) }));
 
