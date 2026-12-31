@@ -65,13 +65,17 @@ const STATUS_WORDS = new Set([
   'kind', 'reason', 'result', 'results', 'outcome', 'state', 'progress', 'percent', 'fully', 'totally', 'really',
 ]);
 
+/** "It is closed." can be the whole true answer to a question; "closed" said of a task or alone stays a claim. */
+const CLOSED_ANSWER = /^ (?:it is|its|it was) (?:(?:already|now) )?closed(?: now| today)? $/;
+
 /** Is this text nothing but a status claim about the task ("done", "task abc12345 is complete, please
- *  validate")? Empty text is one too. A number, or any word outside the status words, is content. */
+ *  validate")? Empty text is one too. A number, a plain "it is closed", or any word outside the status words, is content. */
 export function isStatusClaimOnly(text: string, task: { id: string; title?: string | null } | null = null): boolean {
   const norm = (x: string): string => x.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}-]+/gu, ' ').trim();
   let t = ` ${norm(text.replace(/^(?:\s*\[[^\]]*\])+/, '')).replace(/\b[0-9a-f]{8}[0-9a-f-]*\b/g, ' ')} `;
   const title = norm(task?.title ?? '');
   if (title) t = t.split(` ${title} `).join(' ');
+  if (CLOSED_ANSWER.test(t)) return false;
   return (t.match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => !/\p{N}/u.test(w) && STATUS_WORDS.has(w));
 }
 
