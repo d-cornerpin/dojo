@@ -158,7 +158,7 @@ export const VoiceSetupStep = () => {
             </div>
           );
         })}
-        {!allModelsDone && !downloadStarted && <Button small onClick={() => void startDownload()}>Download voice models</Button>}
+        {!allModelsDone && !downloadStarted && <Button small disabled={!models} onClick={() => void startDownload()}>Download voice models</Button>}
         {error && <Note kind="error">{error}</Note>}
         </>) : null}
       </Row>

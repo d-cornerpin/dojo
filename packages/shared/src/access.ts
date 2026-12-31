@@ -135,6 +135,9 @@ export const MOST_RESTRICTIVE_GRANTS: AccessGrants = {
 /** The web search host: "Search the web" is reach to this host. */
 export const SEARCH_HOST = 'api.search.brave.com';
 
+/** The `system_control` names that grant AppleScript; `'*'` is not one of them. */
+export const APPLESCRIPT_GRANTS: readonly string[] = ['applescript', 'applescript_run'];
+
 const HELPER_COMMANDS = ['ls', 'cat', 'head', 'tail', 'grep', 'find', 'wc', 'echo', 'node', 'npm', 'npx', 'git', 'mv', 'cp', 'sort', 'jq', 'tee'];
 
 // The one default for every helper, made by an agent or on the dashboard: its own work folders (`/tmp`, plus

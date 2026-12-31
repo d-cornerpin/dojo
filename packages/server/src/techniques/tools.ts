@@ -417,7 +417,7 @@ export function executeTechniqueFinalize(agentId: string, classification: string
   if (!result.ok) return `Error: ${result.error}`;
 
   logger.info('Imported technique finalized', { techniqueId: technique.id }, agentId);
-  return `Technique "${technique.name}" is finalized and now in draft state. Use publish_technique to make it available to other agents, or test it first via use_technique.`;
+  return `Technique "${technique.name}" is finalized and now in draft state. Use publish_technique to publish it (which agents can use it still depends on their grants), or test it first via use_technique.`;
 }
 
 

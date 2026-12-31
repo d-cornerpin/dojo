@@ -1391,7 +1391,7 @@ export const toolDefinitions: ToolDefinition[] = [
         name: { type: 'string', description: 'New name for the agent. Omit to keep the current name.' },
         system_prompt: { type: 'string', description: 'New system prompt (role, personality, instructions). REPLACES the existing prompt entirely, include everything you want kept. Omit to keep the current prompt.' },
         model_id: { type: 'string', description: 'New model ID to assign, or "auto" for auto-routing. Call list_models for valid IDs. Omit to keep the current model.' },
-        permissions: { type: 'object', description: 'Permission fields to MERGE (only include what changes): file_read/file_write ("*" or path array), exec_allow/exec_deny (command arrays), network_domains ("*"|"none"|array), can_spawn_agents, can_assign_permissions, system_control (array of "mouse"/"keyboard"/"screen"/"applescript"/"web_browse" or ["*"]).' },
+        permissions: { type: 'object', description: 'Permission fields to MERGE (only include what changes): file_read/file_write ("*" or path array), exec_allow/exec_deny (command arrays), network_domains ("*"|"none"|array), can_spawn_agents, can_assign_permissions, system_control (array of "mouse"/"keyboard"/"screen"/"applescript"/"web_browse" or ["*"]; "*" does not include AppleScript, so name "applescript" as well to grant it).' },
         tools: { type: 'object', description: 'Tool-access policy to MERGE: { allow?: string[], deny?: string[] } of tool names.' },
         grants: {
           type: 'object',
@@ -2068,7 +2068,7 @@ export const toolDefinitions: ToolDefinition[] = [
             manual_steps: { type: 'array', items: { type: 'string' }, description: 'Free-text steps the importing trainer must walk the user through (signups, hardware setup, etc.).' },
           },
         },
-        publish: { type: 'boolean', description: 'TRUE = save and publish immediately so other agents can use_technique it. FALSE (default) = save as draft, only usable after a separate publish_technique call. Pass TRUE whenever the user expects the technique to be usable now.' },
+        publish: { type: 'boolean', description: 'TRUE = save and publish immediately so agents granted it can use_technique it. FALSE (default) = save as draft, only usable after a separate publish_technique call. Pass TRUE whenever the user expects the technique to be usable now.' },
         differs_from: { type: 'object', description: 'Nightly learning only.', properties: { technique: { type: 'string' }, how: { type: 'string' } } },
       },
       required: ['name', 'display_name', 'description', 'instructions'],
@@ -2135,7 +2135,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'publish_technique',
-    description: 'Publish a draft technique, making it available to all agents. **Trainer agent and main agent only**, other callers get refused with a redirect.',
+    description: 'Publish a draft technique. Which agents can use it still depends on their grants. **Trainer agent and main agent only**, other callers get refused with a redirect.',
     effects: [{ kind: 'fs_write', from: 'derived:the technique directory named by args.name' }],
     input_schema: {
       type: 'object',
