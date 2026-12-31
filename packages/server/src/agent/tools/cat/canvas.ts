@@ -16,6 +16,7 @@ import { queueLinkArtifact, queueScreenChip } from '../../pending-attachments.js
 import { resolvePath, sharePathGuard } from '../../path-guards.js';
 import { statOf } from '../../path-resolve.js';
 import { auditLog, permissionDeniedMessage, registerSharedFile, toDashboardPath, queueCanvasDocAttachment } from '../util.js';
+import { currentAddress, unseenCanvasWords } from '../../v2/turn-address.js';
 import { isScreenShareEnabled } from '../../../screen-share/manager.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { homeDir } from '../../../home.js';
@@ -76,7 +77,7 @@ export const canvasHandlers: ToolHandlerMap = {
     setCurrentCanvas(agentId, { kind: 'canvas', html, url, path: canvasPath, title });
     if (canvasPath) queueCanvasDocAttachment(agentId, canvasPath, url ?? null);
     if (canvasPath && url) queueLinkArtifact(agentId, canvasPath, { url }, 'shown');
-    content = `Canvas opened in the user's right dock${title ? ` ("${title}")` : ''}. The user can now see it.${canvasPath ? ' Edits you make to this file (file_write/file_patch/file_append) will refresh the canvas automatically.' : ''} Call canvas_read if you need to look at it yourself.`;
+    content = `Canvas opened in the user's right dock${title ? ` ("${title}")` : ''}. ${unseenCanvasWords(currentAddress(agentId)) ?? 'The user can now see it.'}${canvasPath ? ' Edits you make to this file (file_write/file_patch/file_append) will refresh the canvas automatically.' : ''} Call canvas_read if you need to look at it yourself.`;
     return { content, isError };
   },
 

@@ -150,7 +150,17 @@ export function fileHandoverWords(addr: TurnAddress | undefined): string {
   if (addr.deliveryChannel === 'imessage') {
     return `send them with the file in one imessage_send to ${addr.senderId ?? 'the person you are answering'}, the file's path in attachments. `;
   }
+  // A web address is never read aloud, and only the owner is offered a text during a call.
+  if (addr.deliveryChannel === 'phone') return addr.isOwner ? 'offer to text it. ' : 'say in a few words what it is. ';
   return 'give its link from share_file. ';
+}
+
+/** What a result says of a document it opened in the canvas when the reply leaves on a text or a call, where the
+ *  person may have no dashboard open; null when they have it in front of them. */
+export function unseenCanvasWords(addr: TurnAddress | undefined): string | null {
+  if (!addr || !ROUTED.has(addr.deliveryChannel)) return null;
+  return `The person is reached by ${deliveryLabel(addr.deliveryChannel)} and may have no dashboard open: do not tell them it is on their screen. `
+    + `Give them what it says in your reply, or reply in a few lines and ${fileHandoverWords(addr).trimEnd()}`;
 }
 
 /** The addressee's name on a person turn, else "the user"; `cap` starts a sentence. */

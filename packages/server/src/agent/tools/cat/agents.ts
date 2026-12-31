@@ -69,7 +69,7 @@ import { writeGrants } from '../../access/materialize.js';
 import { A2A_INTENTS, ACCESS_CHANNELS, FINAL_REPLY_INTENTS, REPLY_NEEDED_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
 import type { AccessChannel, AccessGrants } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
-import { refuseAgentModel, windowOf, floorFor } from '../../main-model-floor.js';
+import { refuseAgentModel, windowOf, floorFor, notForAgentsReasonOf, HELPER_MIN_WINDOW } from '../../main-model-floor.js';
 import { getModelThinking } from '../../model.js';
 import { windowPercentShown } from '../../v2/steps/pre-call-gates/context-gates.js';
 import { CONTEXT_THRESHOLD } from '../../../memory/budget.js';
@@ -1371,6 +1371,7 @@ export const agentsHandlers: ToolHandlerMap = {
       SELECT m.id, m.name, m.api_model_id, p.name as provider_name, p.type as provider_type,
              m.input_cost_per_m, m.output_cost_per_m, m.context_window,
              m.max_output_tokens, m.thinking_enabled, m.capabilities, p.auth_type,
+             m.num_ctx_override, m.num_ctx_recommended,
              m.pricing_unit, m.cost_per_unit, m.cost_per_megapixel
       FROM models m
       JOIN providers p ON p.id = m.provider_id
@@ -1387,7 +1388,9 @@ export const agentsHandlers: ToolHandlerMap = {
       const capStr = usableCapabilities(m.capabilities as string | null, m.auth_type as string | null).join(', ') || 'text';
       const thinking = m.thinking_enabled ? 'thinking' : '';
       const features = [capStr, thinking, ctx, maxOut].filter(Boolean).join(', ');
-      return `- ${m.name} (ID: ${m.id}), ${m.provider_name} (${m.provider_type}), ${costStr} | ${features}`;
+      const notForHelpers = notForAgentsReasonOf(m, HELPER_MIN_WINDOW);
+      const mark = notForHelpers ? ` | cannot run a helper: ${notForHelpers}` : '';
+      return `- ${m.name} (ID: ${m.id}), ${m.provider_name} (${m.provider_type}), ${costStr} | ${features}${mark}`;
     }).join('\n') || 'No enabled models found.';
     return { content, isError };
   },
