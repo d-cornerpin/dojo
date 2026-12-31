@@ -613,7 +613,11 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       if (agentResult.ok && statusFrameSeqRef.current === seq) {
         turnEnded = agentResult.data.status !== 'working';
         setIsWorking(!turnEnded);
-        if (turnEnded) setAwaitingUserReply(false);   // its idle may have been lost with the connection
+        // The frames a page missed (away, or just opened) are made up for by the answer's own facts.
+        const awaited = agentResult.data.awaited;
+        if (awaited) setTurnUserFacing(awaited.turnForPerson);
+        if (turnEnded) setAwaitingUserReply(false);
+        else if (awaited) setAwaitingUserReply(awaited.turnForPerson || awaited.ownerWaiting);
       }
       // Ask on the way in too (a returner mid-render beats the next lifecycle edge); background
       // half only: turns never emit `agent:jobs` (the latch's clearing edge); a turn latch strands Stop.

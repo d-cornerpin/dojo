@@ -142,6 +142,8 @@ export interface AgentDetail extends Agent {
   /** Calls a stop would cut NOW, live off the abort registry. `background` outlives its turn, so an `idle` row
    *  can be stoppable; absent = no claim, not zero. See `stop-affordance.ts`. */
   inFlight?: { turn: number; background: number };
+  /** GET /agents/:id only, while a turn runs: does it answer a person, and does an owner's message wait behind it. */
+  awaited?: { turnForPerson: boolean; ownerWaiting: boolean };
   /** Lifetime totals read from real history (GET /agents/:id only); absent on the list route. */
   lifetime?: { answered: number; tasks: number; runs: number };
   /** How full the window was at the last measure; null before any since the server started (GET /agents/:id only). */

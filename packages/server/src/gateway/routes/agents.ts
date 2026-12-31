@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
 import { getAgentRuntime, stopByOwner, stopSaid } from '../../agent/runtime.js';
 import { liveWork } from '../../agent/live-work.js';
+import { turnUserFacing } from '../../agent/agent-status.js';
+import { getWaitingHumanConversations } from '../../agent/v2/counterparty.js';
 import { terminateAgent } from '../../agent/spawner.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
@@ -73,11 +75,15 @@ agentsRouter.get('/:id', (c) => {
   }
 
   const agent = rowToAgentDetail(row);
+  // Whether the chat is still waited on: what the running turn answers, and whether the owner's words wait behind it.
+  const forPerson = turnUserFacing(id);
+  const awaited = forPerson === undefined ? undefined
+    : { turnForPerson: forPerson, ownerWaiting: getWaitingHumanConversations(id).some((c) => c.owner) };
   // `effectiveScope` is what getAgentPermissions returns (defaults, identity rules and the artifact dir
   // applied); `permissions` stays the stored blob. `effectiveGrants` is what the agent may reach.
   return c.json({
     ok: true,
-    data: { ...agent, effectiveScope: getAgentPermissions(id), effectiveGrants: getAccessGrants(id), lifetime: agentLifetime(id), windowPercent: windowPercentShown(id) },
+    data: { ...agent, effectiveScope: getAgentPermissions(id), effectiveGrants: getAccessGrants(id), lifetime: agentLifetime(id), windowPercent: windowPercentShown(id), awaited },
   });
 });
 
