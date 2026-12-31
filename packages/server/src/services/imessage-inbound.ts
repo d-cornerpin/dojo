@@ -13,6 +13,7 @@ import { handleIMCommand } from './imessage-commands.js';
 import { tellAgentWhatDojoSent } from '../agent/dojo-voice.js';
 import { v4 as uuidv4 } from 'uuid';
 import { recordInboundMeta } from '../agent/v2/inbound-channel.js';
+import { renderInstant } from '../memory/message-stamp.js';
 import { insertMessageIfAbsent, sweepById, type NewMessage } from '../memory/message-store.js';
 import { replaceAskTitleFromModel } from '../work/ask-title.js';
 import { isContentFreeCourtesy } from '../agent/v2/classifiers/inbound-courtesy.js';
@@ -38,6 +39,8 @@ export interface InboundIMessageInput {
   staleSentAtIso?: string | null;
   /** When the sender sent it (ms since 1970), if known: the command intercept does not run a command older than 15 minutes. */
   sentAtMs?: number | null;
+  /** It waited for its file while later texts of the same person were taken. */
+  overtaken?: boolean;
 }
 
 export type InboundIMessageOutcome =
@@ -103,13 +106,17 @@ export async function processInboundIMessage(
   const updateDiscipline = senderRecord?.is_primary
     ? `This is ${ownerSenderName}, your primary user, texting you directly via iMessage. Reply here; no separate update or permission is needed.`
     : '';
+  // Rows are stored and dated by arrival, so a text that later ones passed says when it was sent.
+  const sentBefore = input.overtaken
+    ? `This was sent ${renderInstant(input.sentAtMs) ?? 'earlier'}, BEFORE the later texts from them that you already have: it waited for its file.`
+    : '';
   // No delivery header: the engine auto-routes the model's terminal text back via iMessage (reply-destination.ts).
   // The SOURCE tag below carries policy and sender identity.
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
   // A message of files alone repeats no words, so it is never taken for a loop.
   const held = cleanedText && senderRecord && !senderRecord.is_primary ? loopHold(sender, senderRecord.name ?? sender, theirText) : null;
   let msgContent = senderRecord
-    ? [`[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat.`, held ? '' : replyHint, updateDiscipline].filter(Boolean).join(' ') + `] ${held ? `${held} ` : ''}${theirText}`
+    ? [`[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat.`, held ? '' : replyHint, updateDiscipline, sentBefore].filter(Boolean).join(' ') + `] ${held ? `${held} ` : ''}${theirText}`
     : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.

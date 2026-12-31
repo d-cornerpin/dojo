@@ -30,7 +30,7 @@ import { maybeSendBusyAck } from './imessage-busy-line.js';
 import { processInboundIMessage } from './imessage-inbound.js';
 
 // Attachment-readiness race: the file can land seconds after its chat.db row, so before advancing past a message
-// that claims attachments every file must be on disk; else retry next poll, up to MAX_ATTACHMENT_RETRIES (~60 s).
+// that claims attachments every file must be on disk; else it alone waits, up to MAX_ATTACHMENT_RETRIES (~60 s).
 
 const MAX_ATTACHMENT_RETRIES = 12;
 const deferredAttachmentRetries = new Map<number, number>();
@@ -177,7 +177,7 @@ async function pollMessages(): Promise<void> {
         WHERE m.ROWID > ?
           AND m.is_from_me = 0
         ORDER BY m.ROWID ASC
-        LIMIT 10
+        LIMIT ${RECENT_GUID_LIMIT}
       `).all(lastSeenRowId) as Array<{
         ROWID: number;
         text: string | null;
@@ -206,7 +206,11 @@ async function pollMessages(): Promise<void> {
       // (b) the persist path, inside the SAME SQLite transaction as the message INSERT. A crash before the commit
       // leaves no row and an unmoved cursor (re-read); a crash after it leaves both durable and the boot re-drain
       // serves the waiting row, so the cursor is never past an unpersisted message.
+      // While a row waits for its file, the rows after it are handled, but the cursor stays before the waiting row and
+      // the guid ring passes over the handled ones on the next read (so a read is never longer than the ring).
+      let fileAwaited = false;
       const advancePastRow = (rowId: number): void => {
+        if (fileAwaited) return;
         lastSeenRowId = rowId;
         saveLastSeenRowId(rowId);
         deferredAttachmentRetries.delete(rowId);
@@ -254,7 +258,7 @@ async function pollMessages(): Promise<void> {
         // Sync-re-insert dedup: an iCloud re-insert of an already forwarded message (fresh ROWID, same guid) is skipped and
         // the cursor advances. Before the attachment gate so a long-gone attachment file cannot wedge it.
         if (msg.guid && recentGuidSet.has(msg.guid)) {
-          logger.info('iMessage skipped, guid already processed (likely iCloud sync re-insert, advancing cursor past it)', {
+          logger.debug('iMessage skipped, guid already processed (likely iCloud sync re-insert, advancing cursor past it)', {
             rowid: msg.ROWID,
             guid: msg.guid,
           });
@@ -270,8 +274,8 @@ async function pollMessages(): Promise<void> {
           continue;
         }
 
-        // Attachment-readiness gate: if chat.db claims attachments that are not there yet, break out of this poll WITHOUT
-        // advancing lastSeenRowId so the next poll retries, bounded by MAX_ATTACHMENT_RETRIES.
+        // Attachment-readiness gate: if chat.db claims attachments that are not there yet, leave this row for the next
+        // poll to retry, bounded by MAX_ATTACHMENT_RETRIES.
         const flagged = msg.cache_has_attachments === 1;
         if (approved && flagged) {
           const readiness = isMessageAttachmentReady(chatDb, msg.ROWID);
@@ -285,7 +289,8 @@ async function pollMessages(): Promise<void> {
                 maxRetries: MAX_ATTACHMENT_RETRIES,
                 reason: readiness.reason,
               });
-              break; // stop processing this cycle, do NOT advance lastSeenRowId
+              fileAwaited = true;
+              continue;
             }
             // Give up: process the message without attachments so a broken download cannot wedge the bridge.
             logger.warn('iMessage attachment never became ready, processing without it', {
@@ -336,12 +341,13 @@ async function pollMessages(): Promise<void> {
             sender,
             cleanedText,
             attachmentResult,
-            advanceRowId: msg.ROWID,
+            advanceRowId: fileAwaited ? null : msg.ROWID,
             // A stale reconnect replay is ingested as a note, never a turn.
             wakeAgent: !isStaleReplay,
             externalMessageId: (msg as { guid?: string | null }).guid ?? null,
             staleSentAtIso: isStaleReplay && sentAtMs !== null ? new Date(sentAtMs).toISOString() : null,
             sentAtMs,
+            overtaken: messages.some(m => m.ROWID > msg.ROWID && m.chat_identifier === sender && m.guid !== null && recentGuidSet.has(m.guid)),
           });
         } catch (err) {
           // Persist failed: the message is NOT stored and the cursor was NOT advanced (rolled back). Retry this row next
@@ -375,7 +381,7 @@ async function pollMessages(): Promise<void> {
 
         // Dispatched: the processor already advanced imessage_last_rowid atomically; sync the in-memory cursor.
         rememberProcessedGuid(msg.guid); // dedup a later iCloud re-insert
-        lastSeenRowId = msg.ROWID;
+        if (!fileAwaited) lastSeenRowId = msg.ROWID;
         deferredAttachmentRetries.delete(msg.ROWID);
         persistRetries.delete(msg.ROWID);
         woke ||= inboundOutcome.wakes;
