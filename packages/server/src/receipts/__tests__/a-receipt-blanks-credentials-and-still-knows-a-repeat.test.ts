@@ -113,6 +113,7 @@ describe('a receipt blanks credentials and still knows a repeat', () => {
 
   it('the look for a send on record after a crash finds the same words and no others', async () => {
     await texted(WITH);
+    testDb().prepare('UPDATE deliveries SET receipt_id = NULL').run();   // the crash came before the send's own row was written
     const look = (sentText: string) => receiptOfSend(AGENT, { tool: 'imessage_send', recipient: PERSON, sentText, rootKind: 'ask', rootId: 'm-im', since: '2000-01-01 00:00:00' });
     expect(look(WITH)).not.toBeNull();
     expect(look(BLANKED)).not.toBeNull();

@@ -192,7 +192,7 @@ export function getOwedMidTurnArrivals(
   convKey: string,
   pickupSeq: number,
   // `id` rides out with the row: quoted prose is otherwise the only trace, and no predicate reads it.
-): Array<{ rowid: number; id: string; content: string; conversationId: string | null }> {
+): Array<{ rowid: number; id: string; content: string }> {
   const db = getDb();
   const sessionStart = sessionStartOf(agentId);
   const rows = db.prepare(
@@ -208,7 +208,7 @@ export function getOwedMidTurnArrivals(
     // Same authorized-human gate as getWaitingHumanConversations: only an authorized ask is owed a reply.
     if (o.kind !== 'user' || !o.authorized) continue;
     if (conversationKey(o.channel, o.senderId, o.senderName, o.threadId) !== convKey) continue;
-    owed.push({ rowid: r.rowid, id: r.id, content: r.content, conversationId: r.conversation_id });
+    owed.push({ rowid: r.rowid, id: r.id, content: r.content });
   }
   return owed;
 }

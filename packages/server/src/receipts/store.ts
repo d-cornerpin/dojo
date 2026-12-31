@@ -131,6 +131,13 @@ export function amendReceipt(id: string, detail: Record<string, unknown>): void 
   } catch (err) { logger.error('Failed to correct tool receipt', { id, error: err instanceof Error ? err.message : String(err) }); }
 }
 
+/** SQL: a send already recorded as delivered holds this receipt, so it proves no other send. */
+const HELD_BY_A_SEND = "EXISTS (SELECT 1 FROM deliveries d WHERE d.agent_id = tool_receipts.agent_id AND d.receipt_id = tool_receipts.id AND d.outcome = 'delivered')";
+
+/** The provider's message with this id is a send already recorded as delivered. */
+export const isARecordedSend = (agentId: string, providerId: string): boolean => getDb().prepare(
+  `SELECT 1 FROM tool_receipts WHERE agent_id = ? AND provider_id = ? AND ${HELD_BY_A_SEND}`).get(agentId, providerId) !== undefined;
+
 /** The receipt of a send on record as gone, or null. Null means unknown, never "not sent": a failed write leaves no row.
  *  `verified` on the call id form asks the engine's verified record only: an agent-to-agent send counts as work only then. */
 export function receiptOfSend(agentId: string, by: { callId: string; verified?: boolean }
@@ -139,7 +146,7 @@ export function receiptOfSend(agentId: string, by: { callId: string; verified?: 
     ? getDb().prepare(`SELECT id FROM tool_receipts WHERE agent_id = ? AND call_id = ?${by.verified ? ' AND verified = 1' : ''} LIMIT 1`)
       .get(agentId, by.callId)
     : getDb().prepare(`SELECT id FROM tool_receipts WHERE agent_id = ? AND tool = ? AND recipient = ? AND sent_text = ?
-        AND root_kind = ? AND root_id = ? AND created_at >= ? LIMIT 1`)
+        AND root_kind = ? AND root_id = ? AND created_at >= ? AND NOT ${HELD_BY_A_SEND} LIMIT 1`)
       .get(agentId, by.tool, by.recipient, receiptWords(agentId, by.sentText), by.rootKind, by.rootId, by.since);
   return (row as { id: string } | undefined)?.id ?? null;
 }

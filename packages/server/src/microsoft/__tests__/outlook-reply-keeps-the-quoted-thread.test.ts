@@ -60,3 +60,9 @@ describe.each([
     expect(b.message?.attachments).toHaveLength(1);
   });
 });
+
+it('the receipt of a reply holds the id its sent copy is found by', async () => {
+  mockDb.current!.prepare("INSERT INTO agents (id, name) VALUES ('a1', 'A Worker')").run();
+  await executeMicrosoftWriteTool('outlook_reply', { message_id: 'm1', body: 'note' }, 'a1', 'A Worker');
+  expect(mockDb.current!.prepare('SELECT provider_id FROM tool_receipts').all()).toEqual([{ provider_id: '<d@x>' }]);
+});

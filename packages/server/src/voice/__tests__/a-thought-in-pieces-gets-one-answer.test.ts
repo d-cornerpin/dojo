@@ -1,6 +1,6 @@
 // One thought said with pauses, or typed in several quick messages: the pieces that come before the turn's first model
 // call are read and answered together, and spoken ones stand in the chat as one message; one that comes after that call
-// has begun gets a turn of its own.
+// has begun gets a turn of its own. Typed and spoken messages that wait together are read and answered together too.
 // Through the real voice socket, chat route, text-message intake, runtime, reply sender and settlement; the models, the
 // recogniser, the detector and the Messages program are stand-ins.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ let whileGettingReady: (() => Promise<void>) | null = null;   // before the agen
 let whileAnswering: (() => Promise<void>) | null = null;
 let isWork = (_words: string): boolean => false;
 const calls: string[] = [];
+let answers = (_request: string): boolean => true;   // the judgment whether the reply deals with a request beside the first
 let messagesWorks = true;
 let toolCalls: object[] = [];   // what the next model call asks for
 
@@ -37,14 +38,14 @@ vi.mock('../../memory/embeddings.js', async (orig) => ({ ...(await orig<object>(
 vi.mock('../../agent/decision-provider.js', async (orig) => ({ ...(await orig<object>()), getDecisionProvider: () => ({ baseUrl: 'http://127.0.0.1:9', model: 'stand-in', modelId: 'm-decide', providerId: 'p' }) }));
 vi.mock('../../agent/decide.js', async (orig) => ({
   ...(await orig<object>()),
-  decide: async (state: { message?: string }, questions: Record<string, unknown>) => {
+  decide: async (state: { message?: string; request?: string }, questions: Record<string, unknown>) => {
     const inbound = 'needs_several_steps' in questions;
     if (inbound) {
       judgedWords.push(state.message ?? '');
       const arrive = whileJudging; whileJudging = null;
       await arrive?.();
     }
-    const yes = (k: string): boolean => k === 'answered' || (k === 'needs_several_steps' && isWork(state.message ?? ''));
+    const yes = (k: string): boolean => (k === 'answered' && answers(state.request ?? '')) || (k === 'needs_several_steps' && isWork(state.message ?? ''));
     return Object.fromEntries(Object.keys(questions).map((k) => [k, { type: 'noul', noul: yes(k) ? 1 : 0 }]));
   },
 }));
@@ -76,6 +77,7 @@ const { getJwtSecret } = await import('../../config/loader.js');
 const { verifyAndOpenVoiceSession, handleVoiceMessage, closeVoiceSession } = await import('../voice-ws.js');
 const { chatRouter } = await import('../../gateway/routes/chat.js');
 const { insertMessage } = await import('../../memory/message-store.js');
+const { resolveOrCreateConversation } = await import('../../memory/conversations.js');
 const { getAgentRuntime, stopByOwner } = await import('../../agent/runtime.js');
 const { onBroadcast } = await import('../../gateway/ws.js');
 const { processInboundIMessage } = await import('../../services/imessage-inbound.js');
@@ -93,8 +95,8 @@ async function speak(text: string): Promise<void> {
   await handleVoiceMessage(ws as never, Buffer.from(new Float32Array(8000).buffer));
   await control('utterance_end');
 }
-async function type(content: string, attachments?: object[]): Promise<void> {
-  const r = await chatRouter.request(`/${box.MAIN}/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, attachments }) });
+async function type(content: string, attachments?: object[], agent = box.MAIN): Promise<void> {
+  const r = await chatRouter.request(`/${agent}/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, attachments }) });
   expect(r.status).toBe(200);
 }
 const SENDER = '+12025550198';
@@ -118,7 +120,8 @@ beforeAll(() => {
   box.openBox();
   box.db().prepare("INSERT INTO providers (id, name, type, auth_type) VALUES ('p', 'P', 'anthropic', 'api_key')").run();
   box.db().prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled) VALUES ('m', 'p', 'm', 'm', '["tools","vision"]', 200000, 1)`).run();
-  box.db().prepare("UPDATE agents SET model_id = 'm' WHERE id = ?").run(box.MAIN);
+  box.db().prepare("INSERT INTO agents (id, name, status, config, classification) VALUES ('agent-other', 'other', 'idle', '{}', 'sensei')").run();
+  box.db().prepare("UPDATE agents SET model_id = 'm'").run();
   const setting = box.db().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)');
   setting.run('imessage_enabled', 'true');
   setting.run('imessage_approved_senders', JSON.stringify([{ address: SENDER, name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
@@ -128,7 +131,7 @@ afterAll(() => { closeVoiceSession(ws as never); box.closeBox(); });
 beforeEach(() => {
   n += 1; PIECES = [`I want to repaint shed ${n}.`, `the green one, ${n}.`, `and then fence ${n}.`];
   calls.length = 0; judgedWords.length = 0;
-  whileJudging = whileGettingReady = whileAnswering = null; isWork = () => false; messagesWorks = true;
+  whileJudging = whileGettingReady = whileAnswering = null; isWork = () => false; answers = () => true; messagesWorks = true;
   from = { seq: Number(all('SELECT COALESCE(MAX(seq), 0) FROM messages')[0]), turn: Number(all('SELECT COALESCE(MAX(turn_number), 0) FROM turns')[0]) };
 });
 
@@ -233,16 +236,98 @@ describe.each([['spoken', speak], ['typed', type]] as const)('a %s piece', (_doo
   });
 });
 
-describe.each([['typed', type, speak], ['spoken', speak, type]] as const)('a %s message', (_door, say, sayOtherwise) => {
-  it('and a late one by the other door are answered once each, by their own turns', async () => {
+describe.each([['typed', type, speak], ['spoken', speak, type]] as const)('a %s message and one by the other door', (_door, say, sayOtherwise) => {
+  const readAloud = (): unknown[] => all("SELECT DISTINCT turn_number - ? FROM deliveries WHERE turn_number > ? AND tool = 'speech-out' AND outcome = 'delivered'", from.turn, from.turn);
+
+  it('get one turn and one answer, read aloud, when the second comes before the first model call', async () => {
     whileGettingReady = () => sayOtherwise(PIECES[1]);
     await say(PIECES[0]);
     await quiet();
+    expect(turns()).toEqual([PIECES[0]]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(PIECES[1]);
+    expect(calls[0]).not.toContain('YOUR OTHER LIVE THREADS');
+    expect(calls[0]).not.toContain('[other conversation]');
+    expect(calls[0]).toContain('Reply destination: voice');
+    expect(calls[0]).toContain('Voice mode (this turn)');
+    expect(said()).toEqual(['Sounds good, number 1.']);
+    expect(readAloud()).toEqual([1]);
+    expect(requests()).toEqual(['done', 'done']);
+  });
+
+  it('get one turn and one answer, read aloud, when both waited while the agent was busy', async () => {
+    whileAnswering = async () => { await say(PIECES[1]); await sayOtherwise(PIECES[2]); };
+    await type(PIECES[0]);
+    await quiet();
     expect(turns()).toEqual([PIECES[0], PIECES[1]]);
     expect(calls).toHaveLength(2);
-    expect(calls[0]).not.toContain(PIECES[1]);
+    expect(calls[1]).toContain(PIECES[2]);
     expect(said()).toEqual(['Sounds good, number 1.', 'Sounds good, number 2.']);
-    expect(requests()).toEqual(['done', 'done']);
+    expect(readAloud()).toEqual([2]);
+    expect(requests()).toEqual(['done', 'done', 'done']);
+  });
+
+  it('bring back a request by the second door that had stood down', async () => {
+    await sayOtherwise(PIECES[0]);
+    await quiet();
+    box.db().prepare("UPDATE work SET state = 'blocked', closed_at = NULL, result_delivery_id = NULL WHERE root_id = (SELECT id FROM messages WHERE content = ?)").run(PIECES[0]);
+    answers = (request) => !request.includes(PIECES[0]);
+    whileGettingReady = () => sayOtherwise(PIECES[2]);
+    await say(PIECES[1]);
+    await settled(['done', 'done', 'done']);
+    expect(turns()).toEqual([PIECES[0], PIECES[1], PIECES[0]]);
+  });
+
+  it('get a turn each when the reply leaves the second out', async () => {
+    answers = (request) => !request.includes(PIECES[1]);
+    whileGettingReady = () => sayOtherwise(PIECES[1]);
+    await say(PIECES[0]);
+    await quiet();
+    await settled(['done', 'done']);
+    expect(turns()).toEqual([PIECES[0], PIECES[1]]);
+  });
+});
+
+describe('a typed and a spoken message of the owner that wait together', () => {
+  it('get one answer when the spoken one was said in two pieces while the agent was busy', async () => {
+    whileAnswering = async () => { await type(PIECES[1]); await speak(PIECES[2]); await speak('That is all.'); };
+    await type(PIECES[0]);
+    await quiet();
+    expect(await shown()).toEqual([PIECES[0], PIECES[1], `${PIECES[2]} That is all.`]);
+    expect(turns()).toEqual([PIECES[0], PIECES[1]]);
+    expect(calls).toHaveLength(2);
+    expect(requests()).toEqual(['done', 'done', 'done']);
+  });
+
+  /** What the first turn took up beside the message it began with. */
+  const takenUp = (): unknown[] => all("SELECT m.content FROM work_events e JOIN work w ON w.id = e.work_id JOIN messages m ON m.id = w.root_id WHERE json_extract(e.payload, '$.marker') = 'taken_up' AND json_extract(e.payload, '$.turn') = ? AND m.seq > ?", from.turn + 1, from.seq);
+  /** Somebody's words on `channel` from `sender`, stored as their door stores them. */
+  const byDoor = (channel: 'imessage' | 'phone', sender: string, relation: string) => async (): Promise<void> => {
+    insertMessage({ agentId: box.MAIN, role: 'user', content: PIECES[2], lane: 'owner', channel, senderId: sender, authorized: true,
+      conversationId: resolveOrCreateConversation(box.MAIN, { channel, counterpartyId: sender }), inboundMeta: JSON.stringify({ channel, accountKind: 'agent', authorized: true, relation, sender }) } as Parameters<typeof insertMessage>[0]);
+    void getAgentRuntime().handleMessage(box.MAIN, '');
+  };
+  it.each([
+    ['a text message of a contact', byDoor('imessage', '+12025550177', 'known_contact')],
+    ['a phone call of a contact', byDoor('phone', '+12025550177', 'known_contact')],
+    ['a phone call of the owner', byDoor('phone', SENDER, 'owner')],
+  ])('are not joined by %s', async (_what, arrives) => {
+    whileGettingReady = async () => { await speak(PIECES[1]); await arrives(); };
+    await type(PIECES[0]);
+    await quiet();
+    expect(takenUp()).toEqual([PIECES[1]]);
+    expect(turns().slice(0, 2)).toEqual([PIECES[0], PIECES[2]]);
+    expect(requests().slice(0, 2)).toEqual(['done', 'done']);
+  });
+
+  it('are not joined by a message to another agent', async () => {
+    whileGettingReady = async () => { await speak(PIECES[1]); await type(PIECES[2], undefined, 'agent-other'); };
+    await type(PIECES[0]);
+    await quiet();
+    expect(takenUp()).toEqual([PIECES[1]]);
+    expect(all('SELECT t.agent_id FROM turns t JOIN messages m ON m.id = t.root_id WHERE m.content = ?', PIECES[2])).toEqual(['agent-other']);
+    expect(calls.filter((c) => c.includes(PIECES[2]) && c.includes(PIECES[0]))).toEqual([]);
+    expect(requests()).toEqual(['done', 'done', 'done']);
   });
 });
 

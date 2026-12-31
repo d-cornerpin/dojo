@@ -6,6 +6,7 @@ import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
 import { conversationLabel } from './party-label.js';
+import { servedOwnerMessageIds } from './served-ask.js';
 import { recordedInstant } from './message-stamp.js';
 import { listChannelStatuses } from '../services/capability-registry.js';
 import { toolCategoryGranted } from '../agent/access/read.js';
@@ -31,7 +32,7 @@ export interface OtherThreadsRead {
   route: string;
 }
 
-/** Waiting threads first, then those touched since the agent's last turn here, never the served one or a2a.
+/** Waiting threads first, then those touched since the agent's last turn here, never one the turn answers or a2a.
  *  Activity comes from `messages`: `conversations` has no last-activity column every door maintains.
  *  The unary plus keeps the per-conversation lookup on the (conversation_id, seq) index, not a scan of the agent's rows. */
 export function readOtherThreads(agentId: string, currentConversationId: string | null): OtherThreadsRead {
@@ -49,8 +50,9 @@ export function readOtherThreads(agentId: string, currentConversationId: string 
        FROM conversations c
        JOIN messages n ON n.seq = (SELECT MAX(m.seq) FROM messages m WHERE m.conversation_id = c.id AND +m.agent_id = ?)
       WHERE c.agent_id = ? AND c.channel <> 'a2a' AND c.id <> COALESCE(?, '')
+        AND NOT EXISTS (SELECT 1 FROM messages s WHERE s.id IN (SELECT value FROM json_each(?)) AND s.conversation_id = c.id)
       ORDER BY last_at DESC`,
-  ).all(agentId, agentId, currentConversationId) as Array<{
+  ).all(agentId, agentId, currentConversationId, JSON.stringify(servedOwnerMessageIds(agentId))) as Array<{
     conversation_id: string; channel: string; last_at: number; last_role: string | null;
   }>;
 

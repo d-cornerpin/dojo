@@ -91,7 +91,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext, ready: () =>
   const {
     db, agent, configuredModelId, isAutoRouted, contextModelId, contextWindow,
     waitingConvs, isHumanContinuation, chosenConvKey, triggerRow, lastUserMessageContent,
-    triggerWorkId, triggerConversationId, revertTriggerStampOnAbort, latestUserSource,
+    triggerWorkId, triggerConversationId, revertTriggerStampOnAbort,
     latestTtsEngine, inboundChannel, unrepliedAssign, mostRecentInbound, mostRecentIsA2A,
     hasUnansweredUser, isA2ATurn, pendingEngineEvent, isEngineTurn, settledContextWakeTurn,
     isNotificationTurn, a2aReplyContext, a2aReplyAssignMessageId, counterparty, turnNumber,
@@ -100,6 +100,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext, ready: () =>
     startAckArmedAtMs, startAckRepliedNow, fireStartAckIfOwed, finalizeContext,
     teardownContext, preCallGatesContext,
   } = preflight.outputs;
+  let { latestUserSource } = preflight.outputs;
 
 
   try {
@@ -133,6 +134,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext, ready: () =>
         turnCtx.state = assembled.state;
         if (assembled.directive === 'exit') break;
         const { assembled: ctx, messages, systemPrompt, volatileFrom, modelContext: mctx, steerAwaitingConfirm, assemblyTurnContext, selection, personSaid } = assembled;
+        latestUserSource = assemblyTurnContext.latestUserSource;
         // Capability gate, retry-fallback and true streaming; the model was chosen in `assemble`. `abandon` leaves
         // the turn: returning skips finalize and only the `finally` runs. Six inputs come from `assemble` this round.
         turnCtx.state = advance(turnCtx.state!, { phase: 'callLLM' });

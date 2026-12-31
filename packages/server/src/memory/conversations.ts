@@ -43,6 +43,11 @@ export function conversationIdentityOf(
   };
 }
 
+/** SQL: the conversations answered together with conversation `id`: itself, and for what the owner types or says at the
+ *  dashboard both of these, which are two rows but one talk with him. */
+export const answeredWithSql = (id: string): string => `(SELECT ${id} UNION SELECT y.id FROM conversations x JOIN conversations y ON y.agent_id = x.agent_id
+  WHERE x.id = ${id} AND x.channel IN ('dashboard', 'voice') AND y.channel IN ('dashboard', 'voice'))`;
+
 /** The channel conversation `id` belongs to; null when there is no such row or it cannot be read. */
 export function channelOfConversation(id: string | null | undefined): string | null {
   try {

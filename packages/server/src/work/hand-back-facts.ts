@@ -7,7 +7,7 @@ import { getDb } from '../db/connection.js';
 import { appendWorkEvent } from './store.js';
 import { formatTimeForAgent } from '../services/format-time.js';
 import { changesSomething } from '../agent/tools/registry.js';
-import { outboundChannelForTool, outboundRecipientForTool } from '../agent/v2/outbound.js';
+import { isOfConversation, outboundChannelForTool, outboundRecipientForTool } from '../agent/v2/outbound.js';
 import { argsForPeople } from '../credentials/secret-fields.js';
 import { receiptOfSend } from '../receipts/store.js';
 import { isOwnerOn } from '../services/owner-on.js';
@@ -60,11 +60,16 @@ function effectsOf(agentId: string, turnNumber: number | null): DeadTurnEffect[]
     });
 }
 
-/** Is this send to the person the request serves: the owner when its root message is his, else that message's sender. */
-function toPersonServed(e: DeadTurnEffect, root: Parameters<typeof ownerWords>[0] | undefined): boolean {
+type Root = Parameters<typeof ownerWords>[0] & { conversation_id: string | null };
+
+/** Is this send to the person the request serves: into the request's own mail thread or Teams chat, else to the owner
+ *  when its root message is his, else to that message's sender. */
+function toPersonServed(e: DeadTurnEffect, root: Root | undefined): boolean {
   const channel = outboundChannelForTool(e.name);
-  const recipient = outboundRecipientForTool(e.name, e.input as Record<string, unknown> | undefined);
-  if (!root || !channel || !recipient) return false;
+  const args = e.input as Record<string, unknown> | undefined;
+  const recipient = outboundRecipientForTool(e.name, args) ?? args?.message_id;   // a mail reply names the mail it answers
+  if (!root || !channel || typeof recipient !== 'string') return false;
+  if (isOfConversation(root.conversation_id, recipient)) return true;
   return ownerWords(root, 0) !== null ? isOwnerOn(channel, recipient) : recipientIdsMatch(recipient, root.sender_id);
 }
 
@@ -92,8 +97,8 @@ interface HandBackRecord {
 /** Record, on the ask itself, what its dead turn left behind. */
 export function recordHandBack(o: { id: string; agent_id: string; turn_number: number | null; effectful_calls: number }, by: string): void {
   const effects = effectsOf(o.agent_id, o.turn_number);
-  const root = getDb().prepare(`SELECT ${ROW_COLS} FROM messages WHERE id = (SELECT root_id FROM work WHERE id = ?)`)
-    .get(o.id) as Parameters<typeof ownerWords>[0] | undefined;
+  const root = getDb().prepare(`SELECT ${ROW_COLS}, conversation_id FROM messages WHERE id = (SELECT root_id FROM work WHERE id = ?)`)
+    .get(o.id) as Root | undefined;
   const rec: HandBackRecord = {
     marker: HAND_BACK_MARKER, turn: o.turn_number, by,
     effects: effects.map((e) => describeEffect(e, toPersonServed(e, root))),

@@ -19,6 +19,7 @@ import { markServedByRowid, recordServingTurnByRowid } from '../memory/message-s
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
 // file through its own graph, so importing it from there could read it before it is initialized.
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
+import { answeredWithSql } from '../memory/conversations.js';
 import { afterCommit, withUnit } from '../db/unit.js';
 import { relayPiecesWhole } from '../agent/a2a-transport.js';
 import { tellGaveUp } from '../agent/v2/gave-up-line.js';
@@ -165,8 +166,8 @@ export function sentToSameContact(agentId: string, turn: number, conversationId:
   return JSON.stringify(sent.filter((d) => [d.recipient, d.person].some((to) => to !== null && recipientIdsMatch(asker.id, to))).map((d) => d.id));
 }
 
-/** The evidence: a delivered send in the ask's own conversation, or to another address of its contact, on the
- *  adjudicated turn, written after the ask was in that turn's view. */
+/** The evidence: a delivered send in the ask's own talk (`answeredWithSql`), or to another address of its contact, on
+ *  the adjudicated turn, written after the ask was in that turn's view. */
 function qualifyingDelivery(
   ask: AskRow, turnNumber: number | null,
 ): { id: string; tool: string } | null {
@@ -175,7 +176,7 @@ function qualifyingDelivery(
   return (getDb().prepare(
     `SELECT d.id AS id, d.tool AS tool FROM deliveries d
       WHERE d.agent_id = ? AND d.turn_number = ?
-        AND ((d.conversation_id = ? AND ${CHANNEL_MATCHES}) OR d.id IN (SELECT value FROM json_each(?)))
+        AND ((d.conversation_id IN ${answeredWithSql('(SELECT conversation_id FROM work WHERE id = ?)')} AND ${CHANNEL_MATCHES}) OR d.id IN (SELECT value FROM json_each(?)))
         AND d.outcome = 'delivered'
         AND d.tool NOT IN (${excluded.map(() => '?').join(', ')})
         AND ${NOT_A_TOOL_CHIP}
@@ -183,7 +184,7 @@ function qualifyingDelivery(
         AND ${NOT_A_START_ACK}
         AND ${IN_VIEW_BEFORE_THIS_DELIVERY}
       ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(ask.agent_id, turnNumber, ask.conversation_id, sentToSameContact(ask.agent_id, turnNumber, ask.conversation_id), ...excluded, ask.root_id, ask.id) as
+  ).get(ask.agent_id, turnNumber, ask.id, ask.id, sentToSameContact(ask.agent_id, turnNumber, ask.conversation_id), ...excluded, ask.root_id, ask.id) as
     { id: string; tool: string } | undefined) ?? null;
 }
 
@@ -507,13 +508,13 @@ export function handBackAsk(workId: string, p: TurnEnd & { agentId: string; turn
   return out('reopened', p.reason);
 }
 
-/** Each request of the conversation stood down with nothing outstanding is reopened for its own turn when the person
- *  wrote a message after the hold, never taken up by the new message's. An inherited ask stays parked; it closes only
- *  through its own door. */
+/** Each request of the talk (`answeredWithSql`) stood down with nothing outstanding is reopened for its own turn when
+ *  the person wrote a message in its conversation after the hold, never taken up by the new message's. An inherited ask
+ *  stays parked; it closes only through its own door. */
 export function liftStandDowns(agentId: string, conversationId: string | null | undefined): void {
-  const held = getDb().prepare(`SELECT h.id AS id FROM work h WHERE h.agent_id = @agentId AND h.kind = 'ask' AND h.state = 'blocked' AND h.conversation_id = @conversationId
+  const held = getDb().prepare(`SELECT h.id AS id FROM work h WHERE h.agent_id = @agentId AND h.kind = 'ask' AND h.state = 'blocked' AND h.conversation_id IN ${answeredWithSql('@conversationId')}
     AND (SELECT MAX(e.id) FROM work_events e WHERE e.work_id = h.id AND e.kind = 'transition')
-      < (SELECT MAX(o.id) FROM work n JOIN work_events o ON o.work_id = n.id AND o.kind = 'opened' WHERE n.agent_id = @agentId AND n.kind = 'ask' AND n.conversation_id = @conversationId)`)
+      < (SELECT MAX(o.id) FROM work n JOIN work_events o ON o.work_id = n.id AND o.kind = 'opened' WHERE n.agent_id = @agentId AND n.kind = 'ask' AND n.conversation_id = h.conversation_id)`)
     .all({ agentId, conversationId: conversationId ?? null }) as Array<{ id: string }>;
   for (const { id } of held) serveHeldAgain(id, 'the person wrote again');
 }

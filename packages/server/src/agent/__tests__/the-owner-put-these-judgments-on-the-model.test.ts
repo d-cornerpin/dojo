@@ -1,5 +1,5 @@
 // The owner put these judgments on the small local decision model, each with its own lines: yes at or above the yes
-// line, no below the no line, and between them no verdict, so the caller takes the harmless action (for three questions
+// line, no below the no line, and between them no verdict, so the caller takes the harmless action (for one question
 // its word list decides there: `in-the-unsure-band-the-word-list-decides.test.ts`). Each is driven through its real
 // entry point with the decision endpoint answering scripted probabilities. With no decision model installed nothing
 // is dialled and the rule (or no verdict) stands. Every other question is its rule.

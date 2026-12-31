@@ -165,9 +165,10 @@ export async function deliverDueReplies(now: number): Promise<void> {
 /** One try. The lease is taken first, so a row a crash leaves behind is due again only after it. True if delivered. */
 async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
   const leased = getDb().prepare(
-    `UPDATE deliveries SET attempts = attempts + 1, next_attempt_at = ?, updated_at = datetime('now')
+    `UPDATE deliveries SET attempts = attempts + 1, next_attempt_at = ?, updated_at = datetime('now'),
+        payload_json = CASE WHEN attempts = 0 AND json_valid(payload_json) THEN json_set(payload_json, '$.triedFrom', ?) ELSE payload_json END
       WHERE id = ? AND outcome = 'pending' AND next_attempt_at <= ?`,
-  ).run(now + LEASE_MS, row.id, now).changes === 1;
+  ).run(now + LEASE_MS, Date.now(), row.id, now).changes === 1;
   if (!leased) return false;
   repliesMidSend.add(row.id);
   try {
@@ -200,7 +201,8 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
   }
 }
 
-interface Payload { text: string; address: ReplyAddress; files?: string[]; filesSent?: string[]; smsFromPart?: number }
+/** `triedFrom`: when its first try began, so the same words sent before are not taken for it. */
+interface Payload { text: string; address: ReplyAddress; files?: string[]; filesSent?: string[]; smsFromPart?: number; triedFrom?: number }
 
 /** The row's payload with its words as they leave (`withoutLocalLinks`). The row keeps the model's own words, so what
  *  was already sent is compared in those. */
@@ -221,21 +223,21 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
     // A send waits between its tries, and an answer can be lost on the way back, so every try after the first looks
     // for the words where they would have gone before they go again. With files the look proves the words only, and
     // the files go, as with the receipt check.
-    const since = Date.parse(row.created_at.replace(' ', 'T') + 'Z');
+    const since = payload.triedFrom ?? Date.parse(row.created_at.replace(' ', 'T') + 'Z');
     const a = payload.address;
     if ((a.channel === 'imessage' || a.channel === 'email') && row.attempts > 0 && wordsWent === null && to !== null) {
       const body = a.channel === 'imessage' ? (await import('../../services/imessage-bridge.js')).stripSystemTags(payload.text) : payload.text;
-      const state = !body ? 'unknown'
+      const found = !body ? 'unknown'
         : a.channel === 'imessage' ? messagesVerdictSince(to, body, since, true).state
         : await (await import('../../services/mail-sent-check.js')).mailReplyInSent(row.agent_id, a, body, since);
-      if (state === 'pending' || state === 'unreadable') {
-        const why = state === 'pending' ? HELD_BY_MESSAGES : SENT_UNREADABLE;
+      if (found === 'pending' || found === 'unreadable') {
+        const why = found === 'pending' ? HELD_BY_MESSAGES : SENT_UNREADABLE;
         return { delivered: false, final: false, detail: why, why, receiptId: null };
       }
-      if (state === 'sent') {
+      if (found === 'sent' || typeof found === 'object') {
         const tool = a.channel === 'imessage' ? 'imessage_send' : a.service === 'gmail' ? 'gmail_reply' : 'outlook_reply';
         const { writeToolReceipt } = await import('../../receipts/store.js');
-        const receiptId = writeToolReceipt({ agentId: row.agent_id, tool, tier: 3, verified: false, basis: 'refetch', recipient: to, sentText: body, detail: { route: 'auto', textLength: body.length } });
+        const receiptId = writeToolReceipt({ agentId: row.agent_id, tool, tier: 3, verified: false, basis: 'refetch', providerId: typeof found === 'object' ? found.id : null, recipient: to, sentText: body, detail: { route: 'auto', textLength: body.length } });
         if (!payload.files?.length) return { delivered: true, final: true, detail: `found in ${a.channel === 'imessage' ? 'Messages' : 'Sent'}; not sent again`, receiptId };
         wordsWent = receiptId;
       }
@@ -368,7 +370,7 @@ async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string
   if (a.channel === 'sms') {
     const { sendSms } = await import('../../twilio/client.js');
     const { getDefaultFromNumber } = await import('../../twilio/auth.js');
-    const res = await sendSms(to, text, a.from ?? getDefaultFromNumber() ?? '', undefined, smsFromPart, smsSince);
+    const res = await sendSms(to, text, a.from ?? getDefaultFromNumber() ?? '', undefined, smsFromPart, smsSince === undefined ? undefined : { agentId, ms: smsSince });
     if (!res.ok) return { ok: false, final: res.final || (!!res.status && res.status >= 400 && res.status < 500 && res.status !== 429), detail: res.error, nextPart: res.nextPart };
     const sid = res.data.sid;
     writeToolReceipt({ agentId, tool: 'sms_send', tier: 1, verified: !!sid, basis: sid ? 'provider-id' : 'http-status', providerId: sid ?? null, recipient: to, sentText: text, detail: { route: 'auto', textLength: text.length } });

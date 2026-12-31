@@ -245,12 +245,17 @@ export function recordAtDoor(observed: DoorObservation): LedgerOutcome {
   return { kind: 'no_change', reason: 'folded-into-open-scope', deliveryId: scope.deliveryId, detail: 'a crossing of an open send, recorded when the send ends' };
 }
 
+/** A mail or a Teams chat, by the id a send tool names it with, belongs to this conversation. */
+export const isOfConversation = (conversationId: string | null | undefined, id: string): boolean => getDb().prepare(
+  `SELECT 1 FROM messages WHERE conversation_id = @conversationId AND external_message_id = @id
+   UNION SELECT 1 FROM conversations WHERE id = @conversationId AND thread_root = @id`).get({ conversationId: conversationId ?? null, id }) !== undefined;
+
 /** A mail reply's addressee and thread, known only once the message it answers has been read. A reply to a mail of the
  *  send's own conversation stays there, whatever address its Reply-To names. */
 export function noteReplyTarget(messageId: string, recipientId: string | null | undefined, threadRoot: string | null | undefined): void {
   const scope = outboundContext.getStore();
   if (!scope || !recipientId || !threadRoot) return;
-  if (getDb().prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND external_message_id = ?').get(scope.intent.conversationId ?? null, messageId)) return;
+  if (isOfConversation(scope.intent.conversationId, messageId)) return;
   scope.seen.recipientId ??= recipientId;
   scope.seen.threadRoot ??= threadRoot;
 }

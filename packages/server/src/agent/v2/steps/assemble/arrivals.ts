@@ -29,14 +29,13 @@ export function recordTakenUp(agentId: string, turnNumber: number): void {
   if (messageIds.length > 0) broadcast({ type: 'chat:taken_up', agentId, messageIds });
 }
 
-/** Takes up what the person wrote in this conversation since the mark; false after a Stop, when nothing came, or when some
- *  of it came by another door (typed beside spoken), which this turn's answer cannot close. The wake queued since
- *  `pickedUpAt` is dropped when nothing else arrived and nobody else waits, or it would start a turn with nothing to do. */
+/** Takes up what the person wrote in this conversation since the mark, typed or spoken; false after a Stop or when nothing
+ *  came. The wake queued since `pickedUpAt` is dropped when nothing else arrived and nobody else waits, or it would
+ *  start a turn with nothing to do. */
 export function takeUpArrivals(agentId: string, turnCtx: TurnContext, pickedUpAt: number): boolean {
   const key = turnCtx.convKey;
   if (!key || isStopFenced(agentId)) return false;
-  const late = getOwedMidTurnArrivals(agentId, key, turnCtx.pickupSeq ?? 0);
-  if (late.length === 0 || late.some((m) => m.conversationId !== turnCtx.conversationId)) return false;
+  if (getOwedMidTurnArrivals(agentId, key, turnCtx.pickupSeq ?? 0).length === 0) return false;
   takePickUpMark(agentId, turnCtx);
   recordTakenUp(agentId, turnCtx.turnNumber!);
   liftStandDowns(agentId, turnCtx.conversationId);

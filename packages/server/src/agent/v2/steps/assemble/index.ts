@@ -19,6 +19,7 @@ import { createLogger } from '../../../../logger.js';
 import { injectTechniqueAndGapHints, putTechniqueBack } from './technique-hints.js';
 import { techniqueRoomTokens } from '../../../../memory/technique-room.js';
 import { recordWorkVerdict } from './work-verdict.js';
+import { turnAnswersSpokenRequest } from '../../../../memory/served-ask.js';
 import { servedAskRows, takeUpArrivals, type AskRow } from './arrivals.js';
 import { injectAttachments } from './attachments.js';
 import { runSteerCheckpoint } from './steer-checkpoint.js';
@@ -88,7 +89,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   const {
     agentId, turnCtx, turnNumber, db, contextModelId, contextWindow, counterparty,
     chosenConvKey, hasUnansweredUser, isA2ATurn, isEngineTurn,
-    isNotificationTurn, lastUserMessageContent, latestTtsEngine, latestUserSource,
+    isNotificationTurn, lastUserMessageContent, latestTtsEngine,
     mostRecentIsA2A, pendingEngineEvent, mostRecentInbound, waitingConvs, engineStartAckDeliveredThisTurn,
     startAckRepliedNow, isAutoRouted,
   } = ctxIn;
@@ -97,7 +98,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   // Intent companion: a quick conversational ask must not spin up a tracked task that then churns.
   // A spoken turn, on a call or in voice mode, waits for no small local model (the embedder law): the word
   // list answers this one pre-model line until the judgment's verdict, recorded unawaited below, has landed.
-  const spokenTurn = onCall(agentId) || latestUserSource === 'voice';
+  const spokenTurn = onCall(agentId) || ctxIn.latestUserSource === 'voice';
   // Before the first model call, what the person adds meanwhile joins the turn and is judged with the rest.
   const pickedUpAt = turnCtx.pickupSeq ?? 0;
   let askRows: AskRow[], personSaid: string, conversationalTurn: boolean;
@@ -110,6 +111,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   } while (state.loopCount === 1 && askRows.length > 0 && (takeUpArrivals(agentId, turnCtx, pickedUpAt)
     || servedAskRows(agentId, lastUserMessageContent!).map(personWords).join('\n') !== personSaid));
   turnCtx.readingBegan = true;
+  const latestUserSource = turnAnswersSpokenRequest(agentId) ? 'voice' : ctxIn.latestUserSource;   // a spoken one may have joined
   // Keep THIS turn's trigger row whole, by row identity, never a category (engine: `pendingEngineEvent`,
   // notification: `mostRecentInbound`): on a sparse tail gisting it empties the tail. Older notices still gist.
   let engineEventKeepFullId: string | null = null;
