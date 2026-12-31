@@ -92,9 +92,7 @@ trackerRouter.post('/projects', async (c) => {
 
     return c.json({ ok: true, data: result }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to create project', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The project was not created. Try again.' });
   }
 });
 
@@ -321,9 +319,7 @@ trackerRouter.post('/tasks', async (c) => {
     }
     return c.json({ ok: true, data: task }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to create task', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The task could not be saved. Look at the board, then try again if it is not there.' });
   }
 });
 
@@ -466,9 +462,7 @@ trackerRouter.put('/tasks/:id', async (c) => {
     const task = getTask(id);
     return c.json({ ok: true, data: task });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to update task', { error: msg, taskId: id });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The change to this task was not saved. Reload the page and try again.' });
   } finally {
     if (moved) announceReassignment({ taskId: id, ...moved, byAgentId: null });
   }
@@ -504,9 +498,7 @@ trackerRouter.post('/projects/:id/close', async (c) => {
     const result = closeProjectAndOpenTasks({ projectId: id, taskStatus: status as 'complete' | 'cancelled', reason });
     return c.json({ ok: true, data: result });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to close project', { error: msg, projectId: id });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The project could not be closed. Reload the page and try again.' });
   }
 });
 

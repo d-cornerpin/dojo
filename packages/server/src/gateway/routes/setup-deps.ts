@@ -60,6 +60,8 @@ function cmdOutput(cmd: string, timeout = 5000): string {
 
 // Dependencies
 
+const OLLAMA_SILENT = 'Ollama did not answer. Start Ollama on this Mac, then try again.';
+
 // GET /deps/check: check all dependencies
 setupDepsRouter.get('/deps/check', async (c) => {
   const nodeVersion = cmdOutput('node --version');
@@ -148,9 +150,7 @@ setupDepsRouter.post('/deps/install/:dep', async (c) => {
         return c.json({ ok: false, error: `Unknown dependency: ${dep}` }, 400);
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error(`Failed to install ${dep}`, { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'That could not be installed. Check the internet connection, then try again.' });
   }
 });
 
@@ -164,7 +164,7 @@ setupDepsRouter.get('/ollama/models', async (c) => {
     const data = await resp.json() as { models?: Array<{ name: string; size: number; details?: { parameter_size?: string } }> };
     return c.json({ ok: true, data: (data.models ?? []).filter((m) => m.name !== STANDARD_DECISION_MODEL.windowTag).map((m) => ({ ...m, protected: isStandardTag(m.name) })) });   // no Remove for the Dojo's own window tag
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 502, message: 'Cannot connect to Ollama' });
+    return routeFailure(c, logger, err, { status: 502, message: OLLAMA_SILENT });
   }
 });
 
@@ -219,11 +219,10 @@ setupDepsRouter.post('/ollama/pull', async (c) => {
       currentPullProgress = null;
       return c.json({ ok: true, data: { model, pulled: true, status: outcome.status } });
     }
-    if (outcome.stalled) return routeFailure(c, logger, new Error(outcome.error), { status: 500 });
     logger.warn('Manual model pull failed', { model, error: outcome.error });
     return c.json({ ok: false, error: plainPullError(outcome.error, current?.line) }, 500);
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: OLLAMA_SILENT });
   }
 });
 
@@ -240,7 +239,7 @@ setupDepsRouter.delete('/ollama/models/:name', async (c) => {
     if (!resp.ok) return c.json({ ok: false, error: 'Failed to delete model' }, 500);
     return c.json({ ok: true, data: { deleted: name } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: OLLAMA_SILENT });
   }
 });
 
@@ -378,7 +377,7 @@ setupDepsRouter.post('/permissions/request/:perm', async (c) => {
     }
     return c.json({ ok: true });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The settings window could not be opened. Open System Settings, Privacy & Security, yourself.' });
   }
 });
 

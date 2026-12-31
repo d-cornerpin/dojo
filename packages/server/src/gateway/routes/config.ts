@@ -338,7 +338,7 @@ configRouter.post('/agent-sdk/verify', async (c) => {
     return c.json({ ok: true, data: result });
   } catch (err) {
     noteRouteFailure(c, logger, err);
-    return c.json({ ok: true, data: { authenticated: false, error: err instanceof Error ? err.message : String(err) } });
+    return c.json({ ok: true, data: { authenticated: false, error: 'The sign-in could not be checked. Try again.' } });
   }
 });
 

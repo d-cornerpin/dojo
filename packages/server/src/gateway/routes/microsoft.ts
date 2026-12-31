@@ -36,7 +36,7 @@ import {
 } from '../../microsoft/accounts.js';
 import { queryMicrosoftActivity, getTodayMsActivityCounts, getLastMsActivityTimestamp } from '../../microsoft/activity-log.js';
 import { pagePort } from '../../services/tunnel.js';
-import { routeFailure } from './route-failure.js';
+import { routeFailure, SETTING_NOT_SAVED } from './route-failure.js';
 
 const logger = createLogger('ms-routes');
 
@@ -123,7 +123,7 @@ microsoftRouter.post('/connect', async (c) => {
     logger.info('Microsoft auth URL generated', { target, redirectUri });
     return c.json({ ok: true, data: { authUrl, redirectUri, kind: target.kind, accountId: target.accountId ?? null } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'Microsoft sign-in could not be started. Check the Microsoft settings, then try again.' });
   }
 });
 
@@ -206,7 +206,7 @@ microsoftRouter.put('/services', async (c) => {
     setEnabledMsServices(body, parseSlot(c.req.query('slot')));
     return c.json({ ok: true, data: { slot: parseSlot(c.req.query('slot')) } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400, message: 'Invalid request body' });
+    return routeFailure(c, logger, err, { status: 400, message: SETTING_NOT_SAVED });
   }
 });
 
@@ -245,7 +245,7 @@ microsoftRouter.put('/watch-email', async (c) => {
 
     return c.json({ ok: true, data: { accountId: accountId ?? null, slot, enabled: body.enabled } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400, message: 'Invalid request body' });
+    return routeFailure(c, logger, err, { status: 400, message: SETTING_NOT_SAVED });
   }
 });
 
@@ -269,7 +269,7 @@ microsoftRouter.put('/send-email', async (c) => {
     logger.info('Outlook email-sending toggled', { accountId: accountId ?? slot, enabled: body.enabled });
     return c.json({ ok: true, data: { accountId: accountId ?? null, slot, enabled: body.enabled } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400, message: 'Invalid request body' });
+    return routeFailure(c, logger, err, { status: 400, message: SETTING_NOT_SAVED });
   }
 });
 

@@ -29,7 +29,7 @@ providerBalancesRouter.get('/openrouter/credits', async (c) => {
     if (!read.ok) return c.json({ ok: false, error: read.error }, 502);
     return c.json({ ok: true, data: read.data });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The OpenRouter balance could not be read. Try again in a minute.' });
   }
 });
 
@@ -63,7 +63,7 @@ providerBalancesRouter.get('/deepseek/balance', async (c) => {
     if (!read.ok) return c.json({ ok: false, error: read.error }, 502);
     return c.json({ ok: true, data: read.data });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The DeepSeek balance could not be read. Try again in a minute.' });
   }
 });
 

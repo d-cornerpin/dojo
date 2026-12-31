@@ -7,6 +7,7 @@ import { setTrackerStatus } from '../work/tracker-store.js';
 import { workSettled, isStateConflict, type WorkOutcome, type WorkPatchOutcome } from '../work/store.js';
 import { stateToStatus } from '../work/tracker-view.js';
 import { createLogger } from '../logger.js';
+import { PlainError } from '../plain-error.js';
 
 const logger = createLogger('finished-task-schedule');
 
@@ -50,7 +51,7 @@ export function armScheduleOnOwnerSave(taskId: string, arm: () => WorkPatchOutco
   } catch (err) {
     if (err instanceof ReopenRefused) return finished ? `the task is finished and could not be reopened to take the new schedule: ${err.message}` : `the schedule could not be saved: ${err.message}`;
     logger.error('owner schedule save failed and was rolled back', { taskId, error: err instanceof Error ? err.message : String(err) });
-    throw new Error('the new schedule could not be saved, and nothing was changed.');
+    throw new PlainError('the new schedule could not be saved, and nothing was changed.');
   }
   return null;
 }

@@ -19,8 +19,10 @@ import { tellOwner } from '../healer/owner-notices.js';
 import { TECHNIQUES_DIR, embedTechniqueIntent } from './store.js';
 import { slugifyTechniqueName } from './technique-dir.js';
 import { extractPackageEntries, undoExtraction, type ExtractedWrite, ensureFolder, makeNewFolder, removeFolder, writeFolderText, readFolderText } from './share-disk.js';
+import { PlainError } from '../plain-error.js';
 
 const logger = createLogger('technique-share-import');
+const DAMAGED = 'This technique package is damaged; nothing was imported. Export it again, then retry.';
 
 const PACKAGE_FORMAT = 'dojo-technique';
 const SUPPORTED_VERSION = 1;
@@ -66,7 +68,7 @@ async function readSkillFolder(zip: Zip): Promise<{ manifest: ImportedManifest; 
   let header: { name?: unknown; description?: unknown } | null = null;
   try { header = open >= 0 && close > open ? YAML.parse(lines.slice(open + 1, close).join('\n')) : null; } catch { /* no usable header */ }
   const { name, description } = header ?? {};
-  if (typeof name !== 'string' || !name.trim()) throw new Error('A skill folder needs a name in its SKILL.md header; nothing was imported.');
+  if (typeof name !== 'string' || !name.trim()) throw new PlainError('A skill folder needs a name in its SKILL.md header; nothing was imported.');
   return {
     manifest: { format: 'skill-folder', version: 1, technique: { id: slugifyTechniqueName(name), name, description: typeof description === 'string' ? description : null, tags: [], version: 1, author_agent_name: null }, exported_at: new Date().toISOString(), placeholders: [] },
     mapPath: (p) => { if (isMacSidecar(p)) return null; const rel = p.slice(prefix.length); return rel === 'SKILL.md' ? 'TECHNIQUE.md' : rel || null; },
@@ -85,7 +87,7 @@ function pickAvailableId(desiredId: string): string {
     const candidate = `${desiredId}-${n}`;
     if (!exists(candidate)) return candidate;
   }
-  throw new Error(`Could not find a free id for "${desiredId}": too many duplicates`);
+  throw new PlainError(`Could not find a free id for "${desiredId}": too many duplicates`);
 }
 
 /**
@@ -101,33 +103,33 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
   try {
     zip = await (await import('unzipper')).default.Open.buffer(zipBuffer);
   } catch (err) {
-    throw new Error(`Not a valid zip file: ${err instanceof Error ? err.message : String(err)}`);
+    throw new PlainError('This is not a zip file that can be opened; nothing was imported. Export the technique again, then retry.', { cause: err });
   }
 
   const manifestEntry = zip.files.find((f) => f.path === 'manifest.json');
   const skill = manifestEntry ? null : await readSkillFolder(zip);
   if (!manifestEntry && !skill) {
-    throw new Error('Not a Dojo technique package: manifest.json missing.');
+    throw new PlainError('Not a Dojo technique package: manifest.json missing.');
   }
 
   let manifest: ImportedManifest;
   try {
     manifest = skill ? skill.manifest : JSON.parse((await manifestEntry!.buffer()).toString('utf-8'));
   } catch (err) {
-    throw new Error(`manifest.json is not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
+    throw new PlainError(DAMAGED, { cause: err });
   }
 
   if (!skill && manifest.format !== PACKAGE_FORMAT) {
-    throw new Error(`Not a Dojo technique package (manifest.format="${manifest.format}", expected "${PACKAGE_FORMAT}").`);
+    throw new PlainError('This file is not a Dojo technique package; nothing was imported.');
   }
   if (typeof manifest.version !== 'number' || manifest.version > SUPPORTED_VERSION) {
-    throw new Error(`Unsupported technique package version ${manifest.version}. This Dojo supports up to version ${SUPPORTED_VERSION}.`);
+    throw new PlainError('This technique was made by a newer Dojo. Update this Dojo, then import it again.');
   }
   if (!manifest.technique?.id || !manifest.technique?.name) {
-    throw new Error('manifest.json is missing technique.id or technique.name.');
+    throw new PlainError(DAMAGED);
   }
   if (typeof manifest.technique.name !== 'string') {
-    throw new Error('manifest.json technique name must be text; nothing was imported.');
+    throw new PlainError(DAMAGED);
   }
 
   // ── 2. Pick a free slug & make the target directory ──
@@ -150,7 +152,7 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
 
     if (!hasInstructions) {
       // Every technique needs TECHNIQUE.md (the catch below undoes the extraction)
-      throw new Error('Package is missing TECHNIQUE.md.');
+      throw new PlainError('Package is missing TECHNIQUE.md.');
     }
 
     // ── 4. Persist the import manifest for the Trainer to read during setup ──

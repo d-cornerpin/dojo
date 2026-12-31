@@ -23,6 +23,7 @@ import { getDashboardPasswordHash, getJwtSecret } from '../../config/loader.js';
 import { broadcast } from '../ws.js';
 import { createLogger } from '../../logger.js';
 import { homeDir } from '../../home.js';
+import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('migration-routes');
 bindImportCardMarker(fs, path.join(homeDir(), '.dojo-import-stuck.json')); // beside ~/.dojo, so the card outlives a restart
@@ -64,9 +65,7 @@ migrationRouter.post('/export', async (c) => {
       },
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Export failed', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The export did not finish. Check the free disk space, then try again.' });
   }
 });
 
@@ -88,9 +87,7 @@ migrationRouter.post('/manifest', async (c) => {
     const manifest = await readManifestFromZip(tmpPath);
     return c.json({ ok: true, data: manifest });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Manifest read failed', { error: msg });
-    return c.json({ ok: false, error: msg }, 400);
+    return routeFailure(c, logger, err, { status: 400, message: 'That file could not be read as a Dojo export. Choose the export file again.' });
   } finally {
     if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch { /* ignore */ } }
   }
@@ -123,9 +120,7 @@ migrationRouter.post('/preflight', async (c) => {
 
     return c.json({ ok: true, data: { manifest, integrityOk, passwordOk, diskOk, freeBytes, needBytes } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Preflight failed', { error: msg });
-    return c.json({ ok: false, error: msg }, 400);
+    return routeFailure(c, logger, err, { status: 400, message: 'That export file could not be checked. Choose the file again, then retry.' });
   } finally {
     if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch { /* ignore */ } }
   }
@@ -176,9 +171,11 @@ migrationRouter.post('/import', async (c) => {
     restartDojo('a migration import finished');
     return c.json({ ok: true, data: { manifest, checks } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Import failed', { error: msg });
-    return c.json({ ok: false, error: msg }, err instanceof ImportAlreadyRunningError ? 409 : 500);
+    const { stuck } = err as { stuck?: string };   // what could not be put back, in the person's words
+    return routeFailure(c, logger, err, {
+      status: err instanceof ImportAlreadyRunningError ? 409 : 500,
+      message: stuck ? `The import did not finish. ${stuck}` : 'The import did not finish. Check the password and the file, then try again.',
+    });
   } finally {
     if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch { /* ignore */ } }
   }
@@ -216,9 +213,7 @@ migrationRouter.post('/import/recheck', async (c) => {
     const checks = await runPostMigrationChecks(manifest);
     return c.json({ ok: true, data: { checks } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Post-migration re-check failed', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The checks could not be run again. Restart the Dojo, then retry.' });
   }
 });
 
@@ -264,15 +259,13 @@ migrationRouter.post('/run-dependency-setup', (c) => {
     child.on('error', (err) => {
       installing = false;
       try { fs.unlinkSync(scriptPath); } catch { /* ignore */ }
-      broadcast({ type: 'migration:depsetup', data: { done: true, ok: false, error: err.message } });
+      broadcast({ type: 'migration:depsetup', data: { done: true, ok: false, error: 'The setup could not be started. Try again.' } });
       logger.error('Dependency setup failed to start', { error: err.message });
     });
     logger.info('Dependency setup started');
     return c.json({ ok: true, data: { started: true } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Dependency setup failed to launch', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The setup could not be started. Try again.' });
   }
 });
 

@@ -154,7 +154,7 @@ vaultRouter.post('/dream', async (c) => {
     if (reason && DREAM_SKIPPED[reason].error) return c.json({ ok: false, error: DREAM_SKIPPED[reason].text }, 409);
     return c.json({ ok: true, data: { dreamerId, message: reason ? DREAM_SKIPPED[reason].text : 'Dreamer agent spawned' } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The memory review could not be started. Try again.' });
   }
 });
 

@@ -22,7 +22,7 @@ import { WORK_ORDER_INTENTS } from '../../memory/store.js';
 import { unreadSpokenMessage } from '../../memory/served-ask.js';
 import { replyReference } from '../../memory/reply-reference.js';
 import { activityChanged } from '../../services/activity.js';
-import { invalidBody } from './route-failure.js';
+import { invalidBody, routeFailure } from './route-failure.js';
 
 const logger = createLogger('chat-routes');
 
@@ -330,9 +330,7 @@ chatRouter.post('/:agentId/new-session', async (c) => {
     logger.info('New session started', { agentId, agentName: result.name, archiveId: result.archiveId });
     return c.json({ ok: true, data: { archiveId: result.archiveId, sessionStartedAt: result.boundary } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to start new session', { agentId, error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'A new session could not be started. Try again.' });
   }
 });
 

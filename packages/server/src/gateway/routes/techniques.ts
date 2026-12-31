@@ -70,7 +70,7 @@ techniquesRouter.post('/', async (c) => {
     });
     return c.json({ ok: true, data: technique }, 201);
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400 });
+    return routeFailure(c, logger, err, { status: 400, message: 'The technique was not saved. Try again.' });
   }
 });
 
@@ -100,7 +100,7 @@ techniquesRouter.put('/:id', async (c) => {
     });
     return c.json({ ok: true, data: updated });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400 });
+    return routeFailure(c, logger, err, { status: 400, message: 'The change to this technique was not saved. Try again.' });
   }
 });
 
@@ -131,7 +131,7 @@ techniquesRouter.post('/:id/publish', (c) => {
     if (!published) return c.json({ ok: false, error: 'Technique not found' }, 404);
     return c.json({ ok: true, data: published });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 400 });
+    return routeFailure(c, logger, err, { status: 400, message: 'The technique could not be published. Try again.' });
   }
 });
 
@@ -226,9 +226,7 @@ techniquesRouter.post('/import', async (c) => {
     const result = await importTechnique(buffer);
     return c.json({ ok: true, data: result }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Technique import failed', { error: msg });
-    return c.json({ ok: false, error: msg }, 400);
+    return routeFailure(c, logger, err, { status: 400, message: 'The technique was not imported. Try the file again.' });
   }
 });
 
@@ -252,9 +250,7 @@ techniquesRouter.post('/:id/export', async (c) => {
     if (leftOut.length > 0) headers['Access-Control-Expose-Headers'] = [...leftOut.map(([name]) => name), 'Content-Disposition'].join(', ');
     return new Response(webStream, { headers });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Technique export failed', { error: msg, id });
-    return c.json({ ok: false, error: msg }, 400);
+    return routeFailure(c, logger, err, { status: 400, message: 'The technique could not be exported. Try again.' });
   }
 });
 

@@ -64,9 +64,7 @@ setupRouter.post('/complete', async (c) => {
     logger.warn('Refused to complete setup: no primary agent exists yet', { primaryId });
     return c.json({
       ok: false,
-      error: 'Setup cannot complete before the primary agent is created, because every other '
-        + 'agent is parented to it. Create it first (POST /api/setup/provision-agent, which the '
-        + 'setup wizard calls for you) and then complete setup.',
+      error: 'Setup cannot finish before your primary agent has been created. Go back a step, create it, then finish.',
     }, 400);
   }
 

@@ -221,9 +221,7 @@ async function append(c: Context, agentId: string, uploadId: string, chunkIndex:
     logger.info('Upload finished', { uploadId, agentId, filename: session.filename, size: uploaded.size, category: uploaded.category });
     return c.json({ ok: true, data: uploaded });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Chunk write failed', { uploadId, chunkIndex, error: msg });
-    return c.json({ ok: false, error: `Chunk write failed: ${msg}` }, 500);
+    return routeFailure(c, logger, err, { message: 'The file could not be saved. Check the free disk space, then upload it again.' });
   } finally {
     session.writing = false;
   }

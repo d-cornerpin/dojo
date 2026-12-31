@@ -114,6 +114,6 @@ describe('a cut model pull names the bound that ended it', () => {
     })));
     const outcome = pullOllamaModel('some-model:4b');
     await vi.advanceTimersByTimeAsync(61_000);
-    expect(await outcome).toEqual({ ok: false, stalled: true, error: 'the pull sent no progress within 60s and was stopped' });
+    expect(await outcome).toEqual({ ok: false, error: 'the pull sent no progress within 60s and was stopped' });
   });
 });

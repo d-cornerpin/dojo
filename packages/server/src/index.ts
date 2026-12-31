@@ -2,6 +2,7 @@ import { serve, type ServerType } from '@hono/node-server';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Server as HttpServer } from 'node:http';
+import type { WebSocketServer } from 'ws';
 import { fileURLToPath } from 'node:url';
 import { createLogger, setLogBroadcast, setLogScrub } from './logger.js';
 import { redactText } from './inspect/redact.js';
@@ -174,6 +175,53 @@ async function main(): Promise<void> {
   // Until the real app is built at the end of boot, every request gets the 503 starting answer.
   let appFetch: ((request: Request, env: unknown) => Response | Promise<Response>) | null = null;
   const server = await bindPortFirst((request, env) => (appFetch ? appFetch(request, env) : startingAnswer(request)));
+  // The stop is listened for as soon as the port is held, so one that arrives during start-up closes what has
+  // started. A step that runs without yielding (a migration, the copy before it) finishes first.
+  let wss: WebSocketServer | undefined = undefined;   // made at the end of start-up
+  let timeoutInterval: ReturnType<typeof setInterval> | undefined = undefined;
+  let shuttingDown = false;
+  const shutdown = (): void => {
+    // A second SIGTERM/SIGINT must not run the whole sequence again (second close, second closeDb).
+    if (shuttingDown) { logger.info('Shutdown already in progress'); return; }
+    shuttingDown = true;
+    logger.info('Shutting down...');
+    clearInterval(timeoutInterval);
+    // STEP 1: stop the work clocks first: during server.close's wait for connections the reaper and
+    // scheduler would keep waking agents and writing rows. Each stop is idempotent and guarded.
+    stopBackgroundClocks();
+    // STEP 2: stop the worker threads: process.exit() joins a worker and nothing preempts a native sqlite
+    // call, so an FTS rebuild would hang the exit until SIGKILL. stopFtsRepair stops at the next chunk
+    // boundary; both no-op when idle.
+    if (stopFtsRepair()) logger.info('asked the background FTS repair to stop; it will be redone on the next boot');
+    void terminateReaderPool();
+    // Tell the video poll loops (up to thirty minutes, mostly asleep) to stand down BEFORE closeDb, so
+    // none wakes on a closed handle. Rows stay open and the next boot's resume adopts them.
+    import('./services/video-poller-lifetime.js').then(m => m.stopVideoJobPoller()).catch(() => {});
+    import('./services/tunnel.js').then(m => m.stopTunnel()).catch(() => {});
+    // STEP 3: close the gateway so server.close() can finish: the ws server owns its clients and an
+    // upgraded socket keeps the http server open, which would stall until the supervisor SIGKILLs before
+    // closeDb (gateway/close-servers.ts). `serve()` is always HTTP/1 here, so the cast is sound.
+    // process.exit(0) is reached on EVERY path.
+    void closeServers(server as unknown as HttpServer, wss)
+      .catch((err) => {
+        logger.error('Closing the gateway failed during shutdown', { error: err instanceof Error ? err.message : String(err) });
+      })
+      .then(async () => {
+        try {
+          const { closeDb } = await import('./db/connection.js');
+          closeDb();
+        } catch (err) {
+          logger.error('Closing the database failed during shutdown', { error: err instanceof Error ? err.message : String(err) });
+        }
+        logger.info('Shutdown complete');
+      })
+      .catch(() => {})
+      .finally(() => process.exit(0));
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
   // Stamped only by the process that holds the port, so a second copy never names itself as the server.
   writeBootStamp();
   keepMacAwake();
@@ -627,7 +675,8 @@ async function main(): Promise<void> {
   });
 
   // 6. Boot is done: hand the already-listening socket its real handler (it answered 503 until now).
-  const { app, injectWebSocket, wss } = createServer();
+  const { app, injectWebSocket, wss: gatewaySockets } = createServer();
+  wss = gatewaySockets;
   appFetch = app.fetch;
   injectWebSocket(server);
   logger.info('Dojo Agent Platform is serving');
@@ -746,54 +795,11 @@ async function main(): Promise<void> {
     logger.warn('Runtime sweeps failed to start', { error: err instanceof Error ? err.message : String(err) });
   }
 
-  const timeoutInterval = setInterval(() => {
+  timeoutInterval = setInterval(() => {
     try { checkTimeouts(); } catch (err) {
       logger.error('Timeout checker failed', { error: err instanceof Error ? err.message : String(err) });
     }
   }, 30_000);
-
-  let shuttingDown = false;
-  const shutdown = (): void => {
-    // A second SIGTERM/SIGINT must not run the whole sequence again (second close, second closeDb).
-    if (shuttingDown) { logger.info('Shutdown already in progress'); return; }
-    shuttingDown = true;
-    logger.info('Shutting down...');
-    clearInterval(timeoutInterval);
-    // STEP 1: stop the work clocks first: during server.close's wait for connections the reaper and
-    // scheduler would keep waking agents and writing rows. Each stop is idempotent and guarded.
-    stopBackgroundClocks();
-    // STEP 2: stop the worker threads: process.exit() joins a worker and nothing preempts a native sqlite
-    // call, so an FTS rebuild would hang the exit until SIGKILL. stopFtsRepair stops at the next chunk
-    // boundary; both no-op when idle.
-    if (stopFtsRepair()) logger.info('asked the background FTS repair to stop; it will be redone on the next boot');
-    void terminateReaderPool();
-    // Tell the video poll loops (up to thirty minutes, mostly asleep) to stand down BEFORE closeDb, so
-    // none wakes on a closed handle. Rows stay open and the next boot's resume adopts them.
-    import('./services/video-poller-lifetime.js').then(m => m.stopVideoJobPoller()).catch(() => {});
-    import('./services/tunnel.js').then(m => m.stopTunnel()).catch(() => {});
-    // STEP 3: close the gateway so server.close() can finish: the ws server owns its clients and an
-    // upgraded socket keeps the http server open, which would stall until the supervisor SIGKILLs before
-    // closeDb (gateway/close-servers.ts). `serve()` is always HTTP/1 here, so the cast is sound.
-    // process.exit(0) is reached on EVERY path.
-    void closeServers(server as unknown as HttpServer, wss)
-      .catch((err) => {
-        logger.error('Closing the gateway failed during shutdown', { error: err instanceof Error ? err.message : String(err) });
-      })
-      .then(async () => {
-        try {
-          const { closeDb } = await import('./db/connection.js');
-          closeDb();
-        } catch (err) {
-          logger.error('Closing the database failed during shutdown', { error: err instanceof Error ? err.message : String(err) });
-        }
-        logger.info('Shutdown complete');
-      })
-      .catch(() => {})
-      .finally(() => process.exit(0));
-  };
-
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
 }
 
 main().catch((err) => {

@@ -94,7 +94,7 @@ describe('after an import, search answers from the new data', () => {
     const res = await migrationRouter.request('/import', {
       method: 'POST', body, headers: { 'x-export-password': encodeURIComponent(PASSWORD) },
     });
-    expect(await res.json()).toMatchObject({ ok: false, error: expect.stringContaining('a change failed') });
+    expect(await res.json()).toMatchObject({ ok: false, error: expect.stringContaining('The import did not finish.') });
     expect(fs.readFileSync(path.join(live, 'before.txt'), 'utf-8')).toBe('old');
     expect(fs.existsSync(path.join(live, 'notes'))).toBe(false);
     vi.runAllTimers();

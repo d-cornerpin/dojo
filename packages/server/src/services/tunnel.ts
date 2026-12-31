@@ -559,8 +559,8 @@ export function stopTunnel(): void {
       proc.once('exit', () => clearTimeout(t));
     } catch { /* ignore */ }
     tunnelProcess = null;
+    removeTunnelPidfile();   // with no child of ours, the record of a left-over one stays for the next start
   }
-  removeTunnelPidfile();
   tunnelStatus = 'inactive';
   tunnelUrl = null;
   tunnelError = null;

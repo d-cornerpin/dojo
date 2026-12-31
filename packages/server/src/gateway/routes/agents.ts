@@ -16,7 +16,7 @@ import { isPrimaryAgent, getPrimaryAgentId } from '../../config/platform.js';
 import { setAgentModel } from '../../agent/model-switch.js';
 import type { AccessGrants, AgentDetail, Model } from '@dojo/shared';
 import { cloneGrants } from '@dojo/shared';
-import { noteRouteFailure } from './route-failure.js';
+import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { resolveChildScope, validateManifest } from '../../agent/scope.js';
 import { caseVariantClash, caseVariantClashMessage } from '../../agent/tool-helpers.js';
 import { purgeAgentRows } from '../../agent/purge.js';
@@ -221,9 +221,7 @@ agentsRouter.post('/', async (c) => {
     broadcast({ type: 'agent:created', data: detail });
     return c.json({ ok: true, data: detail }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to create agent', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The agent could not be created. Look at the agent list, then try again if it is not there.' });
   }
 });
 

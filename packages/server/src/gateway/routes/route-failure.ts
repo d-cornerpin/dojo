@@ -4,14 +4,14 @@
 import type { Context } from 'hono';
 import type { ZodError } from 'zod';
 import type { createLogger } from '../../logger.js';
+import { PlainError } from '../../plain-error.js';
 
 type Logger = ReturnType<typeof createLogger>;
 
 export interface RouteFailureOptions {
   status?: 400 | 401 | 403 | 404 | 409 | 422 | 500 | 502 | 503;
-  /** What the client is told when that must differ from what is logged. */
-  message?: string;
-  prefix?: string;
+  /** What the person is told, unless the error is itself written for them; the error's own text is only logged. */
+  message: string;
   level?: 'warn' | 'error';
 }
 
@@ -24,12 +24,11 @@ export function routeFailure(
   c: Context<any>,
   logger: Logger,
   err: unknown,
-  opts: RouteFailureOptions = {},
+  opts: RouteFailureOptions,
 ): Response {
   const status = opts.status ?? 500;
-  const detail = errorMessageOf(err);
   noteRouteFailure(c, logger, err, opts.level ?? (status >= 500 ? 'error' : 'warn'), status);
-  const message = opts.message ?? `${opts.prefix ?? ''}${detail}`;
+  const message = err instanceof PlainError ? err.message : opts.message;
   return c.json({ ok: false, error: message }, status);
 }
 
@@ -44,14 +43,17 @@ export function noteRouteFailure(
 ): void {
   const method = safeRead(() => c.req.method) ?? '?';
   const path = safeRead(() => c.req.path) ?? '?';
+  const agentId = safeRead(() => c.req.param('agentId') ?? '');   // files the line under its agent
   logger[level](`${method} ${path} failed: ${errorMessageOf(err)}`, {
     method,
     path,
     ...(status === undefined ? {} : { status }),
     error: errorMessageOf(err),
     stack: err instanceof Error ? err.stack?.split('\n').slice(0, 4).join(' | ') : undefined,
-  });
+  }, ...(agentId ? [agentId] : []));
 }
+
+export const SETTING_NOT_SAVED = 'That setting was not saved. Try again.';
 
 /** What a client is told when its body fails its schema. */
 export function invalidBody(error: ZodError): { ok: false; error: string } {

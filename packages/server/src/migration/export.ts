@@ -16,6 +16,7 @@ import { homeDir } from '../home.js';
 import { TOOLBOX_LEDGER_FILE } from '../agent/effects/toolbox-ledger.js';
 import { readableBytes } from '../db/migration-backup.js';
 import { freeBytesAt, treeSize } from '../update/disk-preflight.js';
+import { PlainError } from '../plain-error.js';
 
 const logger = createLogger('migration-export');
 
@@ -93,7 +94,7 @@ export async function createExport(password: string): Promise<{ filePath: string
   const need = 4 * moved.reduce((sum, folder) => sum + treeSize(path.join(DOJO_DIR, folder)), dbBytes);
   const free = freeBytesAt(os.tmpdir());
   if (free !== null && free < need) {
-    throw new Error(`Not enough free disk space to export: it needs about ${readableBytes(need)} and this disk has ${readableBytes(free)} free. Nothing was exported.`);
+    throw new PlainError(`Not enough free disk space to export: it needs about ${readableBytes(need)} and this disk has ${readableBytes(free)} free. Nothing was exported.`);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-export-'));
   const outputPath = exportOutputPath(new Date().toLocaleDateString('en-CA'));

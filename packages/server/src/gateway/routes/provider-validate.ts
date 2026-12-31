@@ -64,7 +64,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
       logger.info('Provider validation: checking Ollama', { providerId: id, baseUrl });
       const response = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(5000) });
       if (!response.ok) {
-        return c.json({ ok: false, error: `Ollama responded with status ${response.status}` }, 400);
+        throw Object.assign(new Error(`Ollama responded with status ${response.status}`), { status: response.status });
       }
       const data = await response.json() as { models?: Array<{ name: string; size: number; details?: { parameter_size?: string; family?: string } }> };
       const ollamaModels = data.models ?? [];
@@ -105,7 +105,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
       const { checkSdkAuth } = await import('../../providers/anthropic-sdk-auth.js');
       const sdkResult = await checkSdkAuth();
       if (!sdkResult.authenticated) {
-        return c.json({ ok: false, error: `Agent SDK auth failed: ${sdkResult.error ?? 'not authenticated'}` }, 400);
+        throw Object.assign(new Error(`Agent SDK auth failed: ${sdkResult.error ?? 'not authenticated'}`), { status: 401 });
       }
       logger.info('Provider validation: Agent SDK auth verified', { providerId: id });
 
@@ -144,7 +144,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
 
       if (!response.ok) {
         const errText = await response.text().catch(() => '');
-        return c.json({ ok: false, error: `OpenAI API responded with status ${response.status}: ${errText.slice(0, 200)}` }, 400);
+        throw Object.assign(new Error(`OpenAI API responded with status ${response.status}: ${errText.slice(0, 200)}`), { status: response.status });
       }
 
       logger.info('Provider validation: OpenAI API call succeeded', { providerId: id });
@@ -175,7 +175,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
 
       if (!modelsResponse.ok) {
         const errText = await modelsResponse.text().catch(() => '');
-        return c.json({ ok: false, error: `API responded with status ${modelsResponse.status}: ${errText.slice(0, 200)}` }, 400);
+        throw Object.assign(new Error(`API responded with status ${modelsResponse.status}: ${errText.slice(0, 200)}`), { status: modelsResponse.status });
       }
 
       logger.info('Provider validation: OpenAI-compatible API call succeeded', { providerId: id });
@@ -240,6 +240,9 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
       error: errorMsg,
       detail: errorDetail,
     });
-    return c.json({ ok: false, error: 'Validation failed: ' + errorMsg }, 400);
+    const status = (err as { status?: number }).status;
+    return c.json({ ok: false, error: status === 401 || status === 403
+      ? 'The provider did not accept the key or sign-in. Enter it again in Settings, then save.'
+      : 'The provider could not be checked. Check that the address is right and the provider is running, then try again.' }, 400);
   }
 });

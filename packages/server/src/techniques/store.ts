@@ -28,13 +28,14 @@ import { getOwnerName } from '../config/platform.js';
 export { getTechnique, resolveTechniqueRef, techniqueDirectory, isUnpublishedImport } from './technique-dir.js';
 import { supportingFileTargets } from './technique-folder.js';
 import { makeNewFolder, removeFolder } from './share-disk.js';
+import { PlainError } from '../plain-error.js';
 export type { TechniqueMetadata } from './technique-dir.js';
 
 const logger = createLogger('technique-store');
 
 // Thrown when TECHNIQUE.md references files that are not inside the technique dir and not declared in
 // dependencies.json; tools.ts turns it into a structured refusal for the agent.
-export class TechniqueValidationError extends Error {
+export class TechniqueValidationError extends PlainError {
   constructor(public refusalText: string) {
     super(refusalText);
     this.name = 'TechniqueValidationError';
@@ -104,11 +105,11 @@ export function createTechnique(params: CreateTechniqueParams): TechniqueMetadat
   // Check for duplicate
   const existing = db.prepare('SELECT id FROM techniques WHERE id = ?').get(id);
   if (existing) {
-    throw new Error(`Technique "${id}" already exists`);
+    throw new PlainError(`Technique "${id}" already exists`);
   }
 
   const fileTargets = supportingFileTargets(dirPath, params.files);
-  if (typeof fileTargets === 'string') throw new Error(fileTargets);
+  if (typeof fileTargets === 'string') throw new PlainError(fileTargets);
   // Refuses a folder that already exists, so a failed save can only ever remove a folder it made itself.
   makeNewFolder(dirPath);
   try {
@@ -298,7 +299,7 @@ export function updateTechnique(id: string, updates: Partial<{
   if (updates.name !== undefined) {
     const trimmed = updates.name.trim();
     if (trimmed.length === 0) {
-      throw new Error('Technique name cannot be empty');
+      throw new PlainError('Technique name cannot be empty');
     }
     setClauses.push('name = ?');
     params.push(trimmed);

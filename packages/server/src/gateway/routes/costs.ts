@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { createLogger } from '../../logger.js';
 import { getCostSummary } from '../../costs/tracker.js';
 import { getBudgets, budgetLimitOf, setDailyLimit, setAgentLimit } from '../../costs/budget.js';
+import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('costs-routes');
 const costsRouter = new Hono();
@@ -26,9 +27,7 @@ costsRouter.get('/summary', (c) => {
     const summary = getCostSummary(period);
     return c.json({ ok: true, data: summary });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to get cost summary', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The costs could not be loaded. Reload the page.' });
   }
 });
 
@@ -38,9 +37,7 @@ costsRouter.get('/budget', (c) => {
     const budgets = getBudgets();
     return c.json({ ok: true, data: budgets });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to get budgets', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The budgets could not be loaded. Reload the page.' });
   }
 });
 
@@ -57,9 +54,7 @@ costsRouter.put('/budget/global', async (c) => {
     await setDailyLimit(limitUsd);
     return c.json({ ok: true, data: { scope: 'global', limitUsd, period: 'daily' } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to set global budget', { error: msg });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The budget was not saved. Try again.' });
   }
 });
 
@@ -83,9 +78,7 @@ costsRouter.put('/budget/agent/:agentId', async (c) => {
     await setAgentLimit(agentId, limitUsd, period);
     return c.json({ ok: true, data: { agentId, limitUsd, period } });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to set agent budget', { error: msg, agentId });
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The budget was not saved. Try again.' });
   }
 });
 

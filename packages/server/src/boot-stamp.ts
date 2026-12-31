@@ -92,7 +92,7 @@ export function exitToRestart(): void {
   try { fs.writeFileSync(bootStampPath(), `${JSON.stringify({ ...stampOnDisk(), restartedAt: new Date().toISOString() }, null, 2)}\n`, 'utf-8'); } catch { /* the next start reads a crash */ }
   // Nobody outside is counting, so end a stuck stop ourselves after the 20 seconds launchd would give it.
   setTimeout(() => process.exit(0), 20_000).unref();
-  if (!process.emit('SIGTERM')) process.exit(0); // still booting: there is no stop handler yet
+  if (!process.emit('SIGTERM')) process.exit(0); // the port is not held yet: nothing has started
 }
 
 /** Write the stamp; never throws, since a box that cannot write it must still boot. */

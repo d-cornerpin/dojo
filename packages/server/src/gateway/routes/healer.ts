@@ -120,7 +120,7 @@ healerRouter.post('/run', async (c) => {
     const result = await runHealingCycle();
     return c.json({ ok: true, data: result });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The health check could not be run. Try again.' });
   }
 });
 
@@ -134,7 +134,7 @@ healerRouter.post('/report/send', async (c) => {
     }
     return c.json({ ok: true, data: { message: 'Report sent and archived' } });
   } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
+    return routeFailure(c, logger, err, { message: 'The report could not be sent. Check the email set up in Settings, then try again.' });
   }
 });
 

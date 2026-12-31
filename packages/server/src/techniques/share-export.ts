@@ -5,6 +5,7 @@
 import { Readable, PassThrough } from 'node:stream';
 // Readable is part of the return type so callers know they can pipe it.
 import { createLogger } from '../logger.js';
+import { PlainError } from '../plain-error.js';
 import { getTechnique } from './store.js';
 import { collectTechniqueFiles, withManifest, packageNotes, readFolderText, type FileEntry } from './share-disk.js';
 import { scrubFiles, type Redaction } from './scrub.js';
@@ -237,7 +238,7 @@ export async function exportTechnique(
   // Every file and the description go through the scrubber below, so the manifest joins the walked files BEFORE it.
   const entries = withManifest(collected.entries, technique.directoryPath, withMissingFilesAsSteps(manifestOnDisk, missingFiles));
   if (entries.length === 0) {
-    throw new Error(`Technique "${techniqueId}" has no files to export`);
+    throw new PlainError(`Technique "${techniqueId}" has no files to export`);
   }
 
   const about: FileEntry = { relPath: DESCRIPTION, absSourcePath: DESCRIPTION, isBinary: false, content: technique.description ?? '' };

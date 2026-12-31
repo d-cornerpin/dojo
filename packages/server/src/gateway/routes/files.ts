@@ -7,6 +7,7 @@ import { getDb } from '../../db/connection.js';
 import { canvasMayRead } from '../../services/canvas-html.js';
 import { LINK_COPIES_DIR } from '../../services/public-share.js';
 import { createLogger } from '../../logger.js';
+import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('files-routes');
 
@@ -31,9 +32,7 @@ filesRouter.get('/:agentId', (c) => {
     `).all(agentId, LINK_COPIES_DIR) as typeof files;
     files = rows.filter((row) => fs.existsSync(row.path) && canvasMayRead(row.path));
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to load the files list', { agentId, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
+    return routeFailure(c, logger, err, { message: 'The files could not be loaded. Reload the page.' });
   }
 
   return c.json({ ok: true, data: { files } });
