@@ -3,6 +3,7 @@
 // it enforces the per-thread hop cap, semantic dedup and requires_response routing.
 
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { liveAgentsNamed, liveAgentNamesNear, resolveAgentDisplayName } from './tool-helpers.js';
@@ -62,6 +63,7 @@ import { compileAskerFromMeta } from '../work/compile-asker.js';
 import { deliveryLabel } from './v2/turn-address.js';
 import type { ReplyDestination } from './v2/reply-destination.js';
 import { cosineSimilarity } from '../vault/bounded-reads.js';
+import { embeddingModelKey } from '../memory/embedding-model.js';
 import { servedRequestThreadFrom } from './a2a-own-turn.js';
 import { agentUploadDir, copyUpload, storedUpload, buildContentWithAttachments, type UploadedFile } from '../gateway/upload-store.js';
 import { guessMimeType } from '../services/email-attachments.js';
@@ -146,10 +148,23 @@ function recordThreadDelivery(
 }
 
 
+// Each recently compared note's vector, so a later note on the thread waits for its own embedding only. The key is
+// a digest, so no words are kept; past the newest 64 the oldest goes, and is embedded again if it is asked for.
+const noteVectors = new Map<string, Float32Array>();
+
+async function noteVector(text: string, agentId: string): Promise<Float32Array> {
+  const key = createHash('sha256').update(`${embeddingModelKey()}\n${text.trim()}`).digest('hex');
+  const known = noteVectors.get(key);
+  if (known) return known;
+  const { generateEmbedding } = await import('../memory/embeddings.js');
+  const vector = await generateEmbedding(text.trim(), { agentId });
+  noteVectors.set(key, vector);
+  if (noteVectors.size > 64) noteVectors.delete(noteVectors.keys().next().value!);
+  return vector;
+}
+
 async function checkSemanticDedup(payload: string, threadId: string, fromAgent: string): Promise<boolean> {
   try {
-    const { generateEmbedding } = await import('../memory/embeddings.js');
-
     // Last N messages FROM THE SAME SENDER only: the signal is one sender repeating, not an echo.
     const db = getDb();
     // Only RECENT messages participate: a deliberate re-ask minutes later is a legitimate wake.
@@ -163,13 +178,13 @@ async function checkSemanticDedup(payload: string, threadId: string, fromAgent: 
 
     if (recentMessages.length === 0) return false;
 
-    const newEmbedding = await generateEmbedding(payload, { agentId: fromAgent });
+    const newEmbedding = await noteVector(payload, fromAgent);
 
     for (const msg of recentMessages) {
       const msgPayload = extractPayloadFromA2AMessage(msg.content);
       if (!msgPayload || msgPayload.length < 10) continue;
 
-      const existingEmbedding = await generateEmbedding(msgPayload, { agentId: fromAgent });
+      const existingEmbedding = await noteVector(msgPayload, fromAgent);
       const similarity = cosineSimilarity(newEmbedding, existingEmbedding);
 
       if (similarity > DEDUP_SIMILARITY_THRESHOLD) {
