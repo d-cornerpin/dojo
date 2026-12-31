@@ -87,10 +87,12 @@ export function stampOnDisk(): Partial<BootStamp> {
   try { return JSON.parse(fs.readFileSync(bootStampPath(), 'utf-8')) as BootStamp; } catch { return {}; }
 }
 
-/** The Dojo's own restart: the stamp says so for the next start, then the process ends and launchd starts it again. */
+/** The Dojo's own restart: the stamp says so for the next start, then the server stops as it does on SIGTERM and launchd starts it again. */
 export function exitToRestart(): void {
   try { fs.writeFileSync(bootStampPath(), `${JSON.stringify({ ...stampOnDisk(), restartedAt: new Date().toISOString() }, null, 2)}\n`, 'utf-8'); } catch { /* the next start reads a crash */ }
-  process.exit(0);
+  // Nobody outside is counting, so end a stuck stop ourselves after the 20 seconds launchd would give it.
+  setTimeout(() => process.exit(0), 20_000).unref();
+  if (!process.emit('SIGTERM')) process.exit(0); // still booting: there is no stop handler yet
 }
 
 /** Write the stamp; never throws, since a box that cannot write it must still boot. */
