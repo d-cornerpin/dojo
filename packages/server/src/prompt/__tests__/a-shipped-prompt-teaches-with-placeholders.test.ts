@@ -43,7 +43,7 @@ import { getDepthPrompt } from '../../memory/summarize.js';
 
 const dreamerSoul = (): string => fs.readFileSync(new URL('../../../../../templates/DREAMER-SOUL.md', import.meta.url), 'utf-8');
 const cycleMessage = (): string =>
-  buildDreamerCycleMessage('', 0, 1, { totalEntries: 0, pinnedCount: 0, permanentCount: 0 } as never, []);
+  buildDreamerCycleMessage('', 0, 1, { totalEntries: 0, pinnedCount: 0, permanentCount: 0 } as never, 0);
 const compactionPrompt = (): string => getDepthPrompt(0, 500);
 
 /** THE EXAMPLE SLOTS. A new shipped prompt that teaches a party shape belongs here. */

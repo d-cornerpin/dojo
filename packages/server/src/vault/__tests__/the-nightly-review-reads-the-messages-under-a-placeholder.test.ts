@@ -12,7 +12,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { UNCONDENSED_KIND } from '../../memory/uncondensed-head.js';
 import { archiveAgentConversation } from '../archive.js';
-import { getUnprocessedConversations } from '../archive-store.js';
+import { getUnprocessedConversationMeta, openUnprocessed } from '../archive-store.js';
 import { batchArchives } from '../dream-batches.js';
 
 beforeEach(() => {
@@ -34,7 +34,7 @@ describe('the nightly review reads the messages under a placeholder note', () =>
     mockDb.current!.prepare("INSERT INTO summary_messages (summary_id, message_id) VALUES ('note', ?)").run(id);
     archiveAgentConversation('primary', true);
 
-    const text = batchArchives(getUnprocessedConversations(), 200_000).map((b) => b.text).join('\n');
+    const text = batchArchives(openUnprocessed(getUnprocessedConversationMeta().map((m) => m.id)), 200_000).map((b) => b.text).join('\n');
     expect(text).toContain(SAID);
     expect(text).not.toContain('NOT YET CONDENSED');
   });

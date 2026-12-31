@@ -198,20 +198,10 @@ async function main(): Promise<void> {
     }
   })();
 
-  // One-shot technique-dependency audit: messages the trainer once (config flag) to verify the files named
-  // in TECHNIQUE.md and populate dependencies.json. Deferred so the trainer is initialized.
+  // Deferred so it runs after migrations and seeds.
   setTimeout(() => {
     void (async () => {
-      try {
-        const { runTechniqueDependencyAuditOnce } = await import('./techniques/audit-migration.js');
-        await runTechniqueDependencyAuditOnce();
-      } catch (err) {
-        logger.warn('Technique dependency audit dispatch failed (non-fatal)', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      // One-time notice: Google accounts on the pre-broker OAuth client need a reconnect (after migrations
-      // and seeds).
+      // One-time notice: Google accounts on the pre-broker OAuth client need a reconnect.
       try {
         const { notifyGoogleReauthOnce } = await import('./google/reauth-notice.js');
         notifyGoogleReauthOnce();

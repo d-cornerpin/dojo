@@ -7,7 +7,7 @@ const mockDb = vi.hoisted(() => ({ current: null as Database.Database | null }))
 vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current, getDbPath: () => ':memory:' }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { archiveConversation, getUnprocessedConversations } from '../archive-store.js';
+import { archiveConversation, getUnprocessedConversationMeta, openUnprocessed } from '../archive-store.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { batchArchives } from '../dream-batches.js';
 
@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); mockDb.current?.close(); mockDb.current = null; });
 
 it('shows every time of an evening talk as its local day', () => {
-  const [{ text }] = batchArchives(getUnprocessedConversations(), 200_000);
+  const [{ text }] = batchArchives(openUnprocessed(getUnprocessedConversationMeta().map((m) => m.id)), 200_000);
   expect(text).toContain('the lamp goes back');
   expect(text).not.toContain('2026-11-18');
   expect(text.match(/Nov 17, 2026, 09:30\sPM UTC-05:00/g), 'two in the range, two in the summary, one on the message').toHaveLength(5);

@@ -5,7 +5,6 @@
 // make the receiving agent auto-create a project from the engine's own handoff text.
 const ENGINE_MESSAGE_PREFIXES: readonly string[] = [
   '[ENGINE RENAME REQUEST]',
-  '[PLATFORM MIGRATION]',
   '[TECHNIQUE IMPORT]',
   '[A2A:',
   '[scheduler:',

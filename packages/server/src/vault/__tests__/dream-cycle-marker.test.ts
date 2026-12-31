@@ -54,11 +54,11 @@ vi.mock('../../agent/runtime.js', () => ({
 }));
 vi.mock('../../agent/v2/counterparty.js', () => ({ rehomeUnclaimedEngineEvents: vi.fn() }));
 
-// The store is the archive/report boundary. getUnprocessedConversations is the
+// The store is the archive/report boundary. getUnprocessedConversationMeta is the
 // first archive-touching call the sweep makes AFTER the marker gate, so its call
 // count is the clean observable for whether the gate let execution through.
 const store = vi.hoisted(() => ({
-  getUnprocessedConversations: vi.fn(),
+  openUnprocessed: vi.fn((): VaultConversation[] => []),
   getUnprocessedConversationMeta: vi.fn(),
   getUnprocessedConversationById: vi.fn(),
   getUnprocessedConversationCount: vi.fn(),
@@ -181,7 +181,7 @@ describe('runDreamerContinuationSweep marker gate (P2a)', () => {
 
     // The gate returns before any archive is inspected: no drain is started.
     expect(store.getUnprocessedConversationMeta).not.toHaveBeenCalled();
-    expect(store.getUnprocessedConversations).not.toHaveBeenCalled();
+    expect(store.openUnprocessed).not.toHaveBeenCalled();
     expect(store.markConversationProcessed).not.toHaveBeenCalled();
     // The sweep never opens the marker itself (only the nightly cycle may).
     expect(isDreamCycleOpen()).toBe(false);
@@ -198,9 +198,9 @@ describe('runDreamerContinuationSweep marker gate (P2a)', () => {
 
     // Passed the gate (reached the archive query) ...
     // Event-loop discipline (2026-07-19): the sweep reads METADATA, never the
-    // full-blob loader, on its 5-minute tick.
+    // conversation texts, on its 5-minute tick when nothing is queued.
     expect(store.getUnprocessedConversationMeta).toHaveBeenCalled();
-    expect(store.getUnprocessedConversations).not.toHaveBeenCalled();
+    expect(store.getUnprocessedConversationById).not.toHaveBeenCalled();
     // ... and finalized the leaked-open cycle: report written, marker cleared.
     expect(store.createDreamReport).toHaveBeenCalledTimes(1);
     expect(isDreamCycleOpen()).toBe(false);
