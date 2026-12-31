@@ -385,29 +385,10 @@ async function main(): Promise<void> {
     // Every boot: an ask left claimed by a turn that ended is settled again; one whose reply is still queued waits.
     try {
       const { healStuckClaims } = await import('./work/ask-remediation.js');
-      const { counts } = healStuckClaims();
+      const counts = healStuckClaims();
       if (counts.candidates > 0) logger.warn('Boot: asks left claimed by an ended turn were settled again', counts);
     } catch (err) {
       logger.warn('Boot ask heal failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
-    }
-    // 4b1c. One-shot ask-ledger remediation (a `config` row disarms it). Position is load-bearing: AFTER
-    // the staleness sweep (its handed-back rows are never met by the reboot-swarm guard) and BEFORE the
-    // owed clock armed below (the same boot that hands an ask back serves it).
-    try {
-      const { runArmedAskRemediation } = await import('./work/ask-remediation.js');
-      const remediation = runArmedAskRemediation();
-      if (remediation) {
-        logger.warn(
-          'Boot: ask-ledger remediation ran: '
-          + `stuck-claimed ${remediation.stuckClaimed.candidates} (closed ${remediation.stuckClaimed.closed}, held ${remediation.stuckClaimed.held}, handed back ${remediation.stuckClaimed.reopened}); `
-          + `answered-then-abandoned corrected ${remediation.answeredThenAbandoned.corrected}; `
-          + `compile-pending flags cleared ${remediation.compilePendingOrphans.cleared}/${remediation.compilePendingOrphans.candidates}; `
-          + `chip receipts ${remediation.chipReceipts.candidates} (re-pointed ${remediation.chipReceipts.repointed}, handed back ${remediation.chipReceipts.reopened}, ambiguous ${remediation.chipReceipts.handedUp}). `
-          + `${remediation.reopenedIds.length} ask(s) are owed again and the owed clock serves them.`,
-        );
-      }
-    } catch (err) {
-      logger.warn('Boot ask-ledger remediation failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
     }
   }
 

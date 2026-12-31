@@ -54,9 +54,7 @@ vi.mock('../../db/connection.js', async () => {
 
 import { runMigrations } from '../../db/migrations.js';
 import { askIdForMessage, claimAsk, stampClaimingTurn } from '../store.js';
-import {
-  settleAsk, settleAsksAtTurnFinalize, askAnswerEvidence,
-} from '../ask-settlement.js';
+import { settleAsk, settleAsksAtTurnFinalize } from '../ask-settlement.js';
 import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
@@ -288,24 +286,29 @@ describe('ARM 3 — the sixth narrowing behaves byte-identically on unstamped ro
 // ARM 4 — THE NARROWING NAMES ONE VALUE, NOT THE COLUMN
 // ════════════════════════════════════════════════════════════════════════
 
-describe('ARM 4 — the seventh narrowing, alone, read through the authority own predicate', () => {
+describe('ARM 4 — the seventh narrowing, alone, read through the authority', () => {
+  const receiptAtDelivery = (): string | null => {
+    settleAsk(askIdForMessage('m-1'), { agentId: AGENT, turnNumber: 4, at: 'delivery' });
+    return receiptOf('m-1');
+  };
+
   it('refuses a delivery whose message carries origin_intent=engine_start_ack', () => {
     claimedAsk('m-1', 4);
     ackDelivery('d-ack', 'msg-ack', 'On it — starting now.');
-    expect(askAnswerEvidence(askIdForMessage('m-1'), 4)).toBeNull();
+    expect(receiptAtDelivery()).toBeNull();
   });
 
   it('passes the identical delivery with the stamp absent', () => {
     claimedAsk('m-1', 4);
     bubbleDelivery('d-ack', 'msg-ack', 'On it — starting now.', { turn: 4 });
-    expect(askAnswerEvidence(askIdForMessage('m-1'), 4)?.id).toBe('d-ack');
+    expect(receiptAtDelivery()).toBe('d-ack');
   });
 
   it('passes a delivery carrying a DIFFERENT origin_intent — the column is not the rule', () => {
     claimedAsk('m-1', 4);
     bubbleDelivery('d-other', 'msg-other', 'Renaming that task.',
       { turn: 4, originIntent: 'pm_rename' });
-    expect(askAnswerEvidence(askIdForMessage('m-1'), 4)?.id).toBe('d-other');
+    expect(receiptAtDelivery()).toBe('d-other');
   });
 
   it('CONTROL: a channel send carries no message row, so the stamp rule cannot reach it', () => {
@@ -314,6 +317,6 @@ describe('ARM 4 — the seventh narrowing, alone, read through the authority own
       `INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, conversation_id, outcome, created_at)
        VALUES ('d-email', ?, 4, 'send_email', 'email', ?, 'delivered', datetime('now'))`,
     ).run(AGENT, CONV);
-    expect(askAnswerEvidence(askIdForMessage('m-1'), 4)?.id).toBe('d-email');
+    expect(receiptAtDelivery()).toBe('d-email');
   });
 });

@@ -187,15 +187,6 @@ function qualifyingDelivery(
     { id: string; tool: string } | undefined) ?? null;
 }
 
-/** The same evidence read, exported for `ask-remediation.ts` (terminal rows `settleAsk` refuses). */
-export function askAnswerEvidence(
-  workId: string, turnNumber: number | null,
-): { id: string; tool: string } | null {
-  const ask = readAsk(workId);
-  if (!ask || ask.kind !== 'ask') return null;
-  return qualifyingDelivery(ask, turnNumber);
-}
-
 /** SQL fragment shared by the delivery and join arms; literal so it prepares under the conformance walk. */
 const NOT_A_TOOL_CHIP =
   `NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = d.message_id AND m.display_kind IN (${
