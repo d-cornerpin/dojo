@@ -132,8 +132,8 @@ it('an answer with words around its JSON is read, and one in plain words is pass
   expect(await screenRead('a', {})).toMatch(/A Save button on the left[\s\S]*No checked screen points/);
 });
 
-it('without a model that can see the agent gets the picture as a file, and the answer names the setting', async () => {
+it('without a model that can see no picture is left on the Mac, and the answer names the setting', async () => {
   model.id = '';
-  expect(await screenRead('a', {})).toMatch(/^Screenshot saved to: .*\n.*allback vision model/);
-  expect(existsSync(file)).toBe(true);
+  expect(await screenRead('a', {})).toMatch(/^No picture was taken: .*allback vision model/);
+  expect(existsSync(file)).toBe(false);
 });

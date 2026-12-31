@@ -143,9 +143,9 @@ it('two places with the same words are told apart by where they are', async () =
   const view = await picture();
   expect(view).toMatch(/\] Delete \(at -400, 150\), \[r\d+\] Delete \(at -400, 450\), \[r\d+\] Save\s/);
 });
-it('a model that cannot see gets no picture: the agent reads where the file is and which setting to choose', async () => {
+it('a model that cannot see gets no picture: the agent reads which setting to choose', async () => {
   sees.mockReturnValue(null);
-  expect(await mac('display', { app: 'Trips' })).toMatch(/^Screenshot saved to: .*\nNo model that can see is set/);
+  expect(await mac('display', { app: 'Trips' })).toMatch(/^No picture was taken: no model that can see is set/);
   expect(answer).not.toHaveBeenCalled();
 });
 it('without the permission to record the screen one line names the step', async () => {

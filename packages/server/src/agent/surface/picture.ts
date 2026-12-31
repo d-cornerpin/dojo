@@ -107,9 +107,9 @@ function onScreen(points: Named[], profile: Profile, size: Pair, box: Region): N
 
 async function read(agentId: string, { region, query, window }: Look): Promise<string> {
   const model = getEffectiveVisionModel(agentId);
+  if (!model) return `No picture was taken: no model that can see is set. Set a fallback vision model in ${settingsPath('fallbackVision')}, or switch this agent to a model that can see.`;
   const file = await takeScreenPicture({ region, windowId: window?.id, agentId });
   if (!file) throw new Error(window && !(await window.open()) ? 'the window closed or changed before the picture was taken. Use state, then display again.' : SCREEN_PERMISSION_WORDS);
-  if (!model) return `Screenshot saved to: ${file}\nNo model that can see is set. Set a fallback vision model in ${settingsPath('fallbackVision')}, or switch this agent to a model that can see.`;
   const id = `point_profile:${JSON.stringify([model.modelId, model.providerId, model.apiModelId])}`;
   const ask = async (picture: Buffer, question: string, scope?: AbortScope) => {
     const { text, cutNote } = await askPicture(agentId, model, { type: 'base64', media_type: 'image/png', data: picture.toString('base64') }, question, SYSTEM, undefined, scope);
