@@ -64,7 +64,7 @@ function videoRow(): { status: string; duration_seconds: number | null; cost_usd
 /** Runs the real poll loop to its end: the first poll answers `completed`, so the loop ends on the finished row. */
 async function driveToSuccess(): Promise<void> {
   answerWith((url) => url.endsWith('/content')
-    ? new Response(Buffer.from('fake-mp4-bytes'), { status: 200 })
+    ? new Response(Buffer.from('\0\0\0\x18ftypmp42'), { status: 200 })
     : json(STATUS));
   const { enqueueVideoJob } = await import('../video-job-poller.js');
   await enqueueVideoJob('vid_len');
@@ -141,7 +141,7 @@ describe('a finished video whose download fails for a moment', () => {
     answerWith((url) => {
       if (!url.endsWith('/content')) return json(STATUS);
       const status = statuses.shift() ?? 200;
-      return new Response(Buffer.from('fake-mp4-bytes'), { status });
+      return new Response(Buffer.from('\0\0\0\x18ftypmp42'), { status });
     });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { enqueueVideoJob } = await import('../video-job-poller.js');

@@ -47,18 +47,13 @@ import { userWords, currentAddress } from '../../v2/turn-address.js';
 import { outsideSpan } from '../../../tools/external-content.js';
 import { ownModel } from '../../../memory/writer.js';
 
-/** Videos being handed to their provider: they have no job row yet. */
-const submitting = new Set<{ agentId: string; usd: number }>();
-const openUsd = (agentId?: string): number =>
-  [...submitting].reduce((sum, v) => sum + (!agentId || v.agentId === agentId ? v.usd : 0), openMediaUsd(agentId));
-
 /** The one spending-limit check for a media job (a free model is never over a limit): the refusal the tool returns, or null to go ahead.
  *  The job is judged at the model's price for its length or text where that is known, else at one flat call; jobs still running count as spent. */
 function limitRefusal(agentId: string, what: string, modelId: string, seconds?: number, text?: string): string | null {
   const price = clipCharge(modelId, seconds, text).costUsd;
-  const over = exceededBudget(agentId, price ?? WALL_ESTIMATE_USD, modelId, openUsd);
+  const over = exceededBudget(agentId, price ?? WALL_ESTIMATE_USD, modelId, openMediaUsd);
   if (!over) return null;
-  const open = openUsd(over.scope === 'agent' ? agentId : undefined);
+  const open = openMediaUsd(over.scope === 'agent' ? agentId : undefined);
   const which = over.scope === 'global' ? 'The daily spending limit' : `This agent's ${over.period} spending limit`;
   const why = over.spend < over.limitUsd && price !== null ? `would be passed by this ${what}, about $${price.toFixed(2)}` : 'is reached';
   return `${which} ${why} ($${over.spend.toFixed(2)} spent${open > 0 ? ` and about $${open.toFixed(2)} in jobs still running,` : ''} of $${over.limitUsd.toFixed(2)}), so no ${what} was started. ` +
@@ -388,8 +383,6 @@ const handlers = {
       }
     }
 
-    const handing = { agentId, usd: clipCharge(modelChoice.modelId, Number(validation.normalized.duration)).costUsd ?? 0 };
-    submitting.add(handing);
     const submit = await submitVideoJob({
       modelId: modelChoice.modelId,
       agentId,
@@ -398,7 +391,7 @@ const handlers = {
       paramSpec,
       canonicalParams: validation.normalized,
       refImagePath,
-    }).finally(() => submitting.delete(handing));
+    });
 
     if (!submit.ok) {
       // Honest stop identity: a submit the user stopped is not a provider refusal,

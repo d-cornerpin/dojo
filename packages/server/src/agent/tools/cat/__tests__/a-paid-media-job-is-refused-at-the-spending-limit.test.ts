@@ -145,7 +145,7 @@ describe('a paid media job is refused at the spending limit', () => {
     expect(submitVideo).toHaveBeenCalledTimes(1);
   });
 
-  it('a video still running, or still being handed over, counts as spent until it ends', async () => {
+  it('a video still running counts as spent until it ends', async () => {
     mockDb.current!.exec(`
       UPDATE cost_records SET cost_usd = 24;
       INSERT INTO providers (id, name, type, base_url, auth_type) VALUES ('fake-provider', 'Cloud', 'openai-compatible', 'https://api.example.com/v1', 'none');
@@ -160,15 +160,9 @@ describe('a paid media job is refused at the spending limit', () => {
     expect(submitVideo).not.toHaveBeenCalled();
 
     mockDb.current!.exec("UPDATE video_jobs SET status = 'failed'");
-    let answer: (v: unknown) => void = () => undefined;
-    submitVideo.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
-    const first = video();
-    expect((await video()).content).toContain('about $0.80 in jobs still running');
-    answer({ ok: false, error: 'provider said no' });
-    await first;
     submitVideo.mockResolvedValueOnce({ ok: false, error: 'provider said no' });
     await video();
-    expect(submitVideo).toHaveBeenCalledTimes(2);
+    expect(submitVideo).toHaveBeenCalledTimes(1);
   });
 
   it('an agent limit counts only that agent\'s running jobs', async () => {

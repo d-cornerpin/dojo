@@ -516,7 +516,7 @@ describe('§6 controls — none of the above is satisfiable by disabling the pol
 
   it('CONTROL: an un-stopped poller still delivers a completed render', async () => {
     answerWith((url) => (url.includes('/content')
-      ? new Response(new Uint8Array([0, 0, 0, 24]), { status: 200, headers: { 'content-type': 'video/mp4' } })
+      ? new Response(Buffer.from('\0\0\0\x18ftypmp42'), { status: 200, headers: { 'content-type': 'video/mp4' } })
       : json({ status: 'completed', seconds: 8 })));
     const { enqueueVideoJob } = await import('../video-job-poller.js');
     const jobId = queueJob();

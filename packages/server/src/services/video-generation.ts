@@ -2,7 +2,7 @@
 //   1. submitVideoJob()      POST /v1/videos              -> provider job id
 //   2. pollProviderVideo()   GET  /v1/videos/{id}         -> status / progress
 //   3. fetchVideoAsset()     GET  /v1/videos/{id}/content -> mp4 bytes
-// submitVideoJob writes a `video_jobs` row (status='queued'); the poller in video-job-poller.ts owns legs
+// submitVideoJob writes the job's charge, then a `video_jobs` row (status='queued'); the poller in video-job-poller.ts owns legs
 // 2 and 3 and the chat delivery. Base URL and credential are resolved from the DB by provider_id.
 
 import fs from 'node:fs';
@@ -16,6 +16,9 @@ import { openAiCompatibleUrl } from './openai-compatible-url.js';
 import { isOpenRouterHost } from '../agent/model-contract.js';
 import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { jobLineage } from './generation-jobs.js';
+import { classifyProviderError, neverConnected, noAnswerBehind } from '../agent/provider-error.js';
+import { recordCost, clipCharge } from '../costs/tracker.js';
+import { redactText } from '../inspect/redact.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
 import { phasedTransferDeadline } from './transfer-deadline.js';
 import type { GenerationParamSpec } from '@dojo/shared';
@@ -108,6 +111,28 @@ const COMMON_HEADERS = (credential: string): Record<string, string> => ({
   'X-Title': 'Dojo Agent Platform',
 });
 
+/** A video job's one charge in the ledger, under the job's id: written before the provider is asked and restated
+ *  when more is known. `refused` restates it to nothing: the provider made no job. Returns the priced cost. */
+export function recordVideoCost(
+  job: { id: string; agent_id: string; model_id: string; provider_id: string }, seconds: number, refused = false,
+): number | null {
+  const charge = clipCharge(job.model_id, seconds);
+  recordCost({
+    id: job.id,
+    agentId: job.agent_id,
+    modelId: job.model_id,
+    providerId: job.provider_id,
+    inputTokens: 0,
+    outputTokens: 0,
+    latencyMs: 0,
+    requestType: 'video_generation',
+    units: charge.units,
+    costUsd: refused ? 0 : undefined,
+    outOfTurn: true,
+  });
+  return charge.costUsd;
+}
+
 /** Submit a new video job: writes a `video_jobs` row (status='queued') and returns the dojo job id. */
 export async function submitVideoJob(req: SubmitVideoRequest): Promise<SubmitVideoResult> {
   // The 'turn' scope: this leg runs inside `video_create`, which is still waiting, and no job exists yet.
@@ -169,15 +194,25 @@ async function dialVideoSubmit(req: SubmitVideoRequest, slot: AgentCallSlot): Pr
     wire, hasRefImage: hasRef, promptLength: req.prompt.length,
   });
 
+  const jobId = `vid_${uuidv4().replace(/-/g, '').slice(0, 16)}`;
+  // The length asked for is kept: it prices the video when the provider reports none.
+  const asked = Number(req.canonicalParams.duration);
+  const seconds = Number.isFinite(asked) && asked > 0 ? asked : null;
+  const job = { id: jobId, agent_id: req.agentId, model_id: model.id, provider_id: provider.id };
+  // Nothing is awaited between the limit check in `video_create` and this charge, so a second video sees it.
+  recordVideoCost(job, seconds ?? 0);
+
   let response: Response;
   try {
     response = await fetch(endpoint, requestInit);
   } catch (err) {
     if (slot.cutByStop()) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
+    if (neverConnected(classifyProviderError(err))) recordVideoCost(job, 0, true);
     return { ok: false, error: `Video submit request failed: ${err instanceof Error ? err.message : String(err)}`, code: 'HTTP_ERROR' };
   }
 
   if (!response.ok) {
+    if (!noAnswerBehind(response.status)) recordVideoCost(job, 0, true);
     const errText = await response.text().catch(() => '');
     return { ok: false, error: `Video provider returned HTTP ${response.status}: ${errText.slice(0, 400)}`, code: 'HTTP_ERROR' };
   }
@@ -195,16 +230,13 @@ async function dialVideoSubmit(req: SubmitVideoRequest, slot: AgentCallSlot): Pr
     return { ok: false, error: 'Video provider response had no job id.', code: 'NO_JOB_ID' };
   }
 
-  const jobId = `vid_${uuidv4().replace(/-/g, '').slice(0, 16)}`;
-  // The length asked for is kept: it prices the video when the provider reports none.
-  const asked = Number(req.canonicalParams.duration);
   getDb().prepare(`
     INSERT INTO video_jobs
       (id, agent_id, model_id, provider_id, provider_job_id, prompt, title, status, attempt_count,
        source_message_id, turn_number, task_id, conversation_id, duration_seconds)
     VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?, ?, ?)
   `).run(jobId, req.agentId, model.id, provider.id, providerJobId, req.prompt, req.title ?? null,
-    ...jobLineage(req.agentId), Number.isFinite(asked) && asked > 0 ? asked : null);
+    ...jobLineage(req.agentId), seconds);
 
   logger.info('Video gen: job queued', { jobId, providerJobId, agentId: req.agentId });
   return { ok: true, jobId, providerJobId, status: 'queued' };
@@ -362,6 +394,14 @@ async function dialVideoAsset(slot: AgentCallSlot, providerId: string, providerJ
   }
   deadline.done();
   if (bytes.length === 0) return { ok: false, error: 'Asset download returned an empty body.' };
+  // A video opens with its format's mark (`ftyp` for mp4 and mov, a number for webm): an error message does not.
+  if (bytes.toString('latin1', 4, 8) !== 'ftyp' && bytes.toString('hex', 0, 4) !== '1a45dfa3') {
+    const type = response.headers.get('content-type') ?? 'no content type';
+    // Its words are quoted without any web address: a link to a stored file can carry its own key.
+    const said = /json|text|xml/i.test(type)
+      ? `: ${redactText(bytes.toString('utf8', 0, 4000)).replace(/https?:[^\s"'<>]+/gi, '(link left out)').slice(0, 300)}` : '';
+    return { ok: false, error: `Asset download brought a reply that is not a video file (${type})${said}` };
+  }
 
   const filename = `${uuidv4()}.mp4`;
   const filePath = path.join(GENERATED_DIR, filename);
