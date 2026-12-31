@@ -226,9 +226,9 @@ export async function processInboundIMessage(
       },
     });
 
-    // Courtesy damping: a KNOWN AGENT sender volleying content-free courtesy (a stock sign-off, or one of our own
-    // ack-pool lines) must not wake a full turn. The row is already persisted; dispatch is skipped and a system
-    // marker keeps history legible. Human senders and agent messages with real content fall through.
+    // Courtesy damping: a KNOWN AGENT sender volleying content-free courtesy (a stock sign-off) must not wake
+    // a full turn. The row is already persisted; dispatch is skipped and a system marker keeps history legible.
+    // Human senders and agent messages with real content fall through.
     const dampCourtesy =
       wakeAgent &&
       !!senderRecord?.is_agent &&

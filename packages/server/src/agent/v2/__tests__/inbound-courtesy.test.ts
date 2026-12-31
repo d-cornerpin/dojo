@@ -1,13 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { isContentFreeCourtesy } from '../classifiers/inbound-courtesy.js';
-import {
-  START_ACK_POOL,
-  PROGRESS_ACK_POOL,
-  A2A_HANDOFF_ACK_POOL,
-  COMPLETION_ACK_POOL,
-} from '../ack-copy.js';
 
-describe('isContentFreeCourtesy: pleasantry family (a)', () => {
+describe('isContentFreeCourtesy: pleasantry family', () => {
   const positives = [
     'Talk soon',
     'Talk soon!',
@@ -38,26 +32,6 @@ describe('isContentFreeCourtesy: pleasantry family (a)', () => {
       expect(isContentFreeCourtesy(t)).toBe(true);
     });
   }
-});
-
-describe('isContentFreeCourtesy: exact ack-pool match (b)', () => {
-  const allPool = [
-    ...START_ACK_POOL,
-    ...PROGRESS_ACK_POOL,
-    ...A2A_HANDOFF_ACK_POOL,
-    ...COMPLETION_ACK_POOL,
-  ];
-  for (const line of allPool) {
-    it(`matches engine ack verbatim: ${JSON.stringify(line)}`, () => {
-      expect(isContentFreeCourtesy(line)).toBe(true);
-    });
-  }
-  it('matches an ack line with surrounding whitespace (trimmed)', () => {
-    expect(isContentFreeCourtesy(`  ${START_ACK_POOL[0]}  `)).toBe(true);
-  });
-  it('does NOT match a paraphrased ack line', () => {
-    expect(isContentFreeCourtesy('On it, give me a couple minutes please.')).toBe(false);
-  });
 });
 
 describe('isContentFreeCourtesy: conservative rejections', () => {

@@ -38,6 +38,7 @@ import { inboundIMessageText } from '../../tools/inbound-fences.js';
 const FRIEND = '+14045550102';
 const OWNER = '+12025550198';
 const SHOP = '+14045550177';
+const PEER = '+14045550188';
 const CARD = `loop:${FRIEND}`;
 
 /** The row text an inbound text from the friend is about to become: its words sit inside the fence. */
@@ -54,7 +55,7 @@ beforeAll(() => {
   db.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification)
               VALUES ('primary', 'Primary', 'm', 'idle', '{}', 'sensei')`).run();
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
-    .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'open_book' }, { address: FRIEND, name: 'Friend', sharing_level: 'dont_overshare' }, { address: SHOP, name: 'Shop', sharing_level: 'dont_overshare' }]));
+    .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'open_book' }, { address: FRIEND, name: 'Friend', sharing_level: 'dont_overshare' }, { address: SHOP, name: 'Shop', sharing_level: 'dont_overshare' }, { address: PEER, name: 'Peer', sharing_level: 'dont_overshare', is_agent: true }]));
 });
 
 /** The agent's reply to that number, recorded as every send is. */
@@ -131,6 +132,16 @@ const ownerWritesOnDashboard = (words: string): void => {
 };
 
 describe('the hold in the inbound wake path', () => {
+  it('holds another agent too, once a line of its came back a fourth time between other lines', async () => {
+    woke = 0;
+    for (let i = 1; i <= 3; i++) {
+      await wake(PEER, "On it. I'll let you know when it's done.", `GUID-peer-${i}`);
+      await wake(PEER, `Part ${'abc'[i - 1]} is ready`, `GUID-peer-part-${i}`);
+    }
+    expect(woke).toBe(6);
+    await wake(PEER, "On it. I'll let you know when it's done.", 'GUID-peer-4');
+    expect(woke).toBe(6);
+  });
   it('holds none of a series of alike updates that nothing answered', async () => {
     woke = 0;
     for (let i = 1; i <= 5; i++) {
