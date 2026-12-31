@@ -7,7 +7,7 @@ import { recordCost } from '../costs/tracker.js';
 import { openAgentCall } from './abortable-call.js';
 import { getDecisionProvider, type DecisionProvider } from './decision-provider.js';
 import { localWorkBegins } from '../services/ollama-lock.js';
-import { decisionKeepAlive, SMALL_MAC_REST_MINUTES } from '../services/dojo-working-memory.js';
+import { decisionKeepAlive, LONG_REST_MINUTES } from '../services/dojo-working-memory.js';
 import { MEASURED_CHARS_PER_TOKEN, tokensAt } from '../services/token-density.js';
 import { fenceExternal } from '../tools/external-content.js';
 
@@ -29,7 +29,7 @@ const lastCall = new Map<string, { at: number; answered: boolean }>();
 /** On a Mac where the model rests: no call for so long (a minute early, as Ollama's clock is not ours) or none since the
  *  start, so Ollama has put it away and its load is waited for. */
 const isResting = (model: string): boolean => decisionKeepAlive() !== -1
-  && Date.now() - (lastCall.get(model)?.at ?? 0) >= (SMALL_MAC_REST_MINUTES - 1) * 60_000;
+  && Date.now() - (lastCall.get(model)?.at ?? 0) >= (LONG_REST_MINUTES - 1) * 60_000;
 const note = (model: string, answered: boolean): void => { lastCall.set(model, { at: Date.now(), answered }); };
 const isResident = (model: string): boolean => lastCall.get(model)?.answered === true && !isResting(model);
 let loading: Promise<unknown> | undefined;

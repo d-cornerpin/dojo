@@ -46,13 +46,13 @@ export function writerAssignedSummaries(): boolean {
     && !!db.prepare("SELECT 1 FROM agents WHERE (model_id IS NULL OR model_id IN ('', 'auto', '__auto__')) AND status != 'terminated' LIMIT 1").get();
 }
 
-/** How long the writer stays after a job: for ever where there is room; on a small Mac, longer while an agent may answer with it. */
-export function writerKeepAlive(assigned = writerAssignedSummaries()): -1 | `${number}m` {
-  return os.totalmem() > STANDARD_FLOOR_BYTES ? -1 : assigned ? `${SMALL_MAC_REST_MINUTES}m` : '5m';
+/** How long the writer stays after a job: 30 minutes, or 5 on a small Mac while no agent may answer with it. */
+export function writerKeepAlive(assigned = writerAssignedSummaries()): `${number}m` {
+  return assigned || os.totalmem() > STANDARD_FLOOR_BYTES ? `${LONG_REST_MINUTES}m` : '5m';
 }
-export const SMALL_MAC_REST_MINUTES = 30;
-/** The decision model stays as long as a writer that an agent may answer with. */
-export const decisionKeepAlive = (): ReturnType<typeof writerKeepAlive> => writerKeepAlive(true);
+export const LONG_REST_MINUTES = 30;
+/** The decision model stays for ever where there is room; on a small Mac it rests. */
+export const decisionKeepAlive = (): -1 | `${number}m` => os.totalmem() > STANDARD_FLOOR_BYTES ? -1 : `${LONG_REST_MINUTES}m`;
 
 /** The writer's reserved room in tokens: the summary window if summaries are assigned to it, else the smallest. */
 export async function writerReservedWindowTokens(configuredNumCtx: number | null, assigned = writerAssignedSummaries()): Promise<number> {

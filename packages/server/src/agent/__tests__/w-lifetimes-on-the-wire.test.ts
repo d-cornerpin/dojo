@@ -42,7 +42,7 @@ describe('lifetime sent', () => {
   for (const gib of [8, 16, 18, 24]) for (const [name, arrange, shared] of ways) {
     it(`${gib} GiB, writer assigned to ${name}`, async () => {
       mac(gib); await up(); arrange();
-      const want = gib > 16 ? -1 : shared ? '30m' : '5m';
+      const want = gib > 16 || shared ? '30m' : '5m';
       for (const p of UTILITY_PURPOSES) { await call('m-writer', p); expect([p, o.bodies.at(-1)!.body.keep_alive]).toEqual([p, want]); }
       await call('m-writer'); expect(o.bodies.at(-1)!.body.keep_alive).toBeUndefined();            // an agent's turn on the writer
       await call('m-writer', 'agent_turn'); expect(o.bodies.at(-1)!.body.keep_alive).toBeUndefined();
@@ -60,6 +60,11 @@ describe('a runner that keeps lifetimes as Ollama does', () => {
     await call('m-writer'); await sleep(600); expect(o.loaded.get(WRITER)?.life).toBe(Infinity);   // an agent turn changes nothing
     await call('m-writer', 'ask_title'); expect(o.loaded.get(WRITER)?.life).toBe(5);
     await sleep(500); expect(o.loaded.has(WRITER)).toBe(false);
+  });
+  it('a larger Mac gives the writer back after 30 quiet minutes, one kept for ever too', async () => {
+    mac(128); await up(Infinity, 20); o.preload(WRITER, Infinity);   // a "minute" is 20 ms
+    await call('m-writer', 'ask_title'); expect(o.loaded.get(WRITER)?.life).toBe(30);
+    await sleep(900); expect(o.loaded.has(WRITER)).toBe(false);
   });
   it('an agent turn after an engine job inherits its lifetime and restarts its clock', async () => {
     mac(16); await up(Infinity, 60);

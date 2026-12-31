@@ -286,7 +286,7 @@ describe('the Dojo\'s standard writer requests a lifetime on the wire', () => {
   });
 
   afterEach(() => { vi.restoreAllMocks(); });
-  it.each([[16, false, '5m'], [24, false, -1], [16, true, '30m']] as const)('writer on %i GiB with assignment %s', async (gb, assigned, lifetime) => {
+  it.each([[16, false, '5m'], [24, false, '30m'], [16, true, '30m']] as const)('writer on %i GiB with assignment %s', async (gb, assigned, lifetime) => {
     vi.spyOn(realOs, 'totalmem').mockReturnValue(gb * 2 ** 30);
     if (assigned) mockDb.current!.prepare("UPDATE agents SET model_id = 'm-std-writer' WHERE id = 'a-fixture'").run();
     await callModel({
