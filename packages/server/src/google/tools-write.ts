@@ -3,7 +3,7 @@
 // ════════════════════════════════════════
 
 import { formatForPlainTextChannel } from '@dojo/shared';
-import { noteReplyTarget } from '../agent/v2/outbound.js';
+import { inOutboundScope, noteReplyTarget, outsideOutbound, recordAtDoor } from '../agent/v2/outbound.js';
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { googleRead, googleWrite } from './client.js';
 import { collectAttachmentParts, gmailHeader, type GmailMessagePart } from './gmail-attachments.js';
@@ -605,13 +605,15 @@ function buildRfc2822Email(
     attachments?: readonly LocalAttachment[];
   },
 ): string {
+  // A line break inside a value would start a header of its own.
+  const oneLine = (value: string): string => String(value).replace(/[\r\n]+/g, ' ');
   const headers: string[] = [];
-  headers.push(`To: ${encodeAddressHeader(to)}`, ...platformSendHeaderLines());   // every send carries a recorded id
-  headers.push(`Subject: ${encodeHeaderValue(subject)}`);
-  if (options?.cc) headers.push(`Cc: ${encodeAddressHeader(options.cc)}`);
-  if (options?.bcc) headers.push(`Bcc: ${encodeAddressHeader(options.bcc)}`);
-  if (options?.inReplyTo) headers.push(`In-Reply-To: ${options.inReplyTo}`);
-  if (options?.references) headers.push(`References: ${options.references}`);
+  headers.push(`To: ${encodeAddressHeader(oneLine(to))}`, ...platformSendHeaderLines());   // every send carries a recorded id
+  headers.push(`Subject: ${encodeHeaderValue(oneLine(subject))}`);
+  if (options?.cc) headers.push(`Cc: ${encodeAddressHeader(oneLine(options.cc))}`);
+  if (options?.bcc) headers.push(`Bcc: ${encodeAddressHeader(oneLine(options.bcc))}`);
+  if (options?.inReplyTo) headers.push(`In-Reply-To: ${oneLine(options.inReplyTo)}`);
+  if (options?.references) headers.push(`References: ${oneLine(options.references)}`);
 
   const attachments = options?.attachments ?? [];
   if (attachments.length === 0) {
@@ -854,7 +856,19 @@ async function getOrCreateDriveFolder(
   return { ok: true, id: data.id };
 }
 
+// The Drive copy is not the mail: its calls record no send, and its failure records that the mail did not go.
 async function uploadAttachmentToDrive(
+  att: LocalAttachment,
+  agentId: string,
+  agentName: string,
+  slot: string,
+): ReturnType<typeof copyToDrive> {
+  const up = await outsideOutbound(() => copyToDrive(att, agentId, agentName, slot));
+  if (!up.ok && inOutboundScope()) recordAtDoor({ outcome: 'failed', channel: 'email', provider: 'gmail', detail: up.error });
+  return up;
+}
+
+async function copyToDrive(
   att: LocalAttachment,
   agentId: string,
   agentName: string,

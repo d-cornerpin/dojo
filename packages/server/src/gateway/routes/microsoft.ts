@@ -194,8 +194,12 @@ microsoftRouter.put('/services', async (c) => {
   try {
     const accountId = c.req.query('accountId');
     const body = await c.req.json() as Partial<{ outlook: boolean; calendar: boolean; onedrive: boolean; teams: boolean; contacts: boolean; onenote: boolean; tasks: boolean }>;
+    const acc = accountId ? getMicrosoftAccount(accountId) : getPrimaryMicrosoftAccount(parseSlot(c.req.query('slot')));
+    if (body.teams && acc?.accountType === 'msa') {
+      return c.json({ ok: false, error: 'Teams works only with a work or school Microsoft account.' }, 400);
+    }
     if (accountId) {
-      if (!getMicrosoftAccount(accountId)) return c.json({ ok: false, error: 'Unknown account.' }, 400);
+      if (!acc) return c.json({ ok: false, error: 'Unknown account.' }, 400);
       setEnabledMsServicesForAccount(accountId, body);
       return c.json({ ok: true, data: { accountId } });
     }

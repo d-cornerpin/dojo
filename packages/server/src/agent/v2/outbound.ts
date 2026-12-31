@@ -148,7 +148,7 @@ export function withOutboundAsyncIfAbsent<T>(intent: OutboundIntent, fn: () => P
   return withOutboundAsync(intent, fn);
 }
 
-/** Run work that outlives the send it was started in: what it sends is its own, not part of that send's row. */
+/** Run work that is not part of the send it was started in, because it outlives it or reaches nobody: no door folds it into that send's row. */
 export const outsideOutbound = <T>(fn: () => T): T => outboundContext.exit(fn);
 
 /** Run a send under a declared identity. Its doors fold in; when it ends it writes one row with the verdict:
